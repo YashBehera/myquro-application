@@ -79,6 +79,7 @@ export const PaymentOptionsSheet: React.FC<PaymentOptionsSheetProps> = ({
   const handlePayNow = (method: string) => {
     handleSelect(method);
     handleCloseAll();
+    onProceedToPayWithMethod?.(method);
   };
 
   const handleCloseAll = () => {

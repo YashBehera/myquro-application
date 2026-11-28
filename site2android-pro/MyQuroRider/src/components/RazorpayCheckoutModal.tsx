@@ -51,8 +51,57 @@ export const RazorpayCheckoutModal: React.FC<RazorpayCheckoutModalProps> = ({
 }) => {
   const insets = useSafeAreaInsets();
   const [webLoading, setWebLoading] = useState(true);
+  const webViewRef = React.useRef<WebView>(null);
+
+  const openExternalUpiUrl = (rawUrl: string): boolean => {
+    const raw = String(rawUrl || '').trim();
+    if (!raw) return false;
+    const lower = raw.toLowerCase();
+
+    if (lower.startsWith('intent://')) {
+      const hashIdx = raw.indexOf('#Intent;');
+      const body = hashIdx >= 0 ? raw.slice('intent://'.length, hashIdx) : raw.slice('intent://'.length);
+      const meta = hashIdx >= 0 ? raw.slice(hashIdx + '#Intent;'.length) : '';
+      const schemeMatch = meta.match(/(?:^|;)scheme=([^;]+)/);
+      const pkgMatch = meta.match(/(?:^|;)package=([^;]+)/);
+      const fallbackMatch = meta.match(/(?:^|;)S\.browser_fallback_url=([^;]+)/);
+      const targetScheme = schemeMatch?.[1] || (pkgMatch?.[1]?.includes('nbu.paisa') ? 'tez' : 'upi');
+      const primaryUrl = `${targetScheme}://${body}`;
+      const genericUpiUrl = `upi://${body}`;
+      const fallbackUrl = fallbackMatch?.[1] ? decodeURIComponent(fallbackMatch[1]) : null;
+      Linking.openURL(primaryUrl)
+        .catch(() => Linking.openURL(genericUpiUrl))
+        .catch(() => (fallbackUrl ? Linking.openURL(fallbackUrl) : undefined))
+        .catch(() => {});
+      return true;
+    }
+
+    if (
+      lower.startsWith('upi://') ||
+      lower.startsWith('tez://') ||
+      lower.startsWith('gpay://') ||
+      lower.startsWith('phonepe://') ||
+      lower.startsWith('paytm://') ||
+      lower.startsWith('paytmmp://') ||
+      lower.startsWith('bhim://') ||
+      lower.startsWith('credpay://') ||
+      lower.startsWith('amazonpay://') ||
+      lower.startsWith('whatsapp://') ||
+      lower.startsWith('supermoney://')
+    ) {
+      Linking.openURL(raw).catch(() => {
+        const qIdx = raw.indexOf('?');
+        if (qIdx !== -1 && !lower.startsWith('upi://')) {
+          Linking.openURL(`upi://pay${raw.slice(qIdx)}`).catch(() => {});
+        }
+      });
+      return true;
+    }
+    return false;
+  };
 
   const checkoutHtml = useMemo(() => {
+    const isUpiOnly = prefill?.method === 'upi';
     const serialized = JSON.stringify({
       key: keyId,
       amount: Math.round(amountPaise),
@@ -65,6 +114,32 @@ export const RazorpayCheckoutModal: React.FC<RazorpayCheckoutModalProps> = ({
         contact: prefill?.contact || '',
         ...(prefill?.method ? { method: prefill.method } : {}),
       },
+      ...(isUpiOnly
+        ? {
+            method: {
+              upi: true,
+              card: false,
+              netbanking: false,
+              wallet: false,
+              emi: false,
+              paylater: false,
+            },
+            config: {
+              display: {
+                blocks: {
+                  upi_block: {
+                    name: 'Pay using UPI App',
+                    instruments: [{ method: 'upi', flows: ['intent', 'collect', 'qr'] }],
+                  },
+                },
+                sequence: ['block.upi_block'],
+                preferences: {
+                  show_default_blocks: false,
+                },
+              },
+            },
+          }
+        : {}),
       theme: { color: '#F2CA50' },
       modal: { confirm_close: true, escape: true },
     });
@@ -147,18 +222,7 @@ export const RazorpayCheckoutModal: React.FC<RazorpayCheckoutModalProps> = ({
   };
 
   const handleShouldStartLoad = (req: any): boolean => {
-    const url = String(req?.url || '');
-    if (
-      url.startsWith('upi://') ||
-      url.startsWith('tez://') ||
-      url.startsWith('phonepe://') ||
-      url.startsWith('paytmmp://') ||
-      url.startsWith('bhim://')
-    ) {
-      Linking.openURL(url).catch(() => {});
-      return false;
-    }
-    return true;
+    return !openExternalUpiUrl(String(req?.url || ''));
   };
 
   if (!visible || !keyId || !orderId) return null;
@@ -190,11 +254,17 @@ export const RazorpayCheckoutModal: React.FC<RazorpayCheckoutModalProps> = ({
             </View>
           )}
           <WebView
+            ref={webViewRef}
             originWhitelist={['*']}
             source={{ html: checkoutHtml, baseUrl: 'https://checkout.razorpay.com' }}
             onLoadEnd={() => setWebLoading(false)}
             onMessage={handleMessage}
             onShouldStartLoadWithRequest={handleShouldStartLoad}
+            onNavigationStateChange={(nav) => {
+              if (nav?.url && openExternalUpiUrl(nav.url)) {
+                webViewRef.current?.stopLoading();
+              }
+            }}
             javaScriptEnabled
             domStorageEnabled
             mixedContentMode="always"

@@ -748,6 +748,10 @@ export const PayBillScreen: React.FC<PayBillScreenProps> = ({
             contact: authState?.type === 'Authenticated' && (authState as any)?.email?.includes('@myquro.customer')
               ? (authState as any)?.email?.replace('@myquro.customer', '')
               : undefined,
+            email: authState?.type === 'Authenticated' && (authState as any)?.email && !(authState as any)?.email?.includes('@myquro.customer')
+              ? (authState as any)?.email
+              : undefined,
+            method: 'upi',
           }}
           onSuccess={handleRazorpaySuccess}
           onCancel={() => setRazorpayOrder(null)}

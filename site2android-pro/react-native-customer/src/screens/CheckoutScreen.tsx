@@ -809,7 +809,10 @@ export const CheckoutScreen: React.FC<CheckoutScreenProps> = ({
 
   // Pay & Place Order -> For online payments opens Razorpay Checkout first, then OrderPaymentLoaderScreen
   const lastTapRef = useRef<number>(0);
-  const handleProceedToPay = async () => {
+  const handleProceedToPay = async (methodOverride?: unknown) => {
+    const activePaymentMethod = typeof methodOverride === 'string' && methodOverride.trim()
+      ? methodOverride
+      : selectedPayment;
     const now = Date.now();
     if (now - lastTapRef.current < 1200 || showPaymentLoader || isProcessingPayment || razorpayOrder) {
       return;
@@ -833,7 +836,7 @@ export const CheckoutScreen: React.FC<CheckoutScreenProps> = ({
       return;
     }
 
-    const normalizedMethod = String(selectedPayment || '').trim().toLowerCase();
+    const normalizedMethod = String(activePaymentMethod || '').trim().toLowerCase();
     const isCod = normalizedMethod === 'cash' || normalizedMethod === 'cod' || normalizedMethod.includes('cash');
     if (isCod) {
       setRazorpayProof(null);
@@ -846,7 +849,7 @@ export const CheckoutScreen: React.FC<CheckoutScreenProps> = ({
       const token = authState?.type === 'Authenticated' ? authState.sessionToken : undefined;
       const order = await createRazorpayOrderOnBackend({
         amountPaise: Math.round(finalTotal * 100),
-        paymentMethod: selectedPayment,
+        paymentMethod: activePaymentMethod,
         receipt: `cust_${Date.now()}`,
         sessionToken: token,
         notes: {
@@ -1772,6 +1775,9 @@ export const CheckoutScreen: React.FC<CheckoutScreenProps> = ({
             parentSetSelectedPayment(method);
           }
           addLog(`Selected payment mode: ${method}`);
+          setTimeout(() => {
+            handleProceedToPay(method);
+          }, 150);
         }}
       />
 
@@ -2020,13 +2026,27 @@ export const CheckoutScreen: React.FC<CheckoutScreenProps> = ({
         amountPaise={razorpayOrder?.amountPaise || 0}
         description={`Order from ${displayRestaurantName}`}
         prefill={{
-          name: (authState as any)?.username || (authState as any)?.user?.name || undefined,
+          name: (authState as any)?.username || (authState as any)?.user?.name || savedAddresses[0]?.receiverName || undefined,
           contact: (authState as any)?.email?.includes('@myquro.customer')
             ? (authState as any)?.email?.replace('@myquro.customer', '')
+            : savedAddresses[0]?.receiverPhone || undefined,
+          email: (authState as any)?.email && !(authState as any)?.email?.includes('@myquro.customer')
+            ? (authState as any)?.email
             : undefined,
           method: (() => {
             const m = String(selectedPayment || '').toLowerCase();
-            if (m.includes('upi') || m.includes('gpay') || m.includes('google') || m.includes('phonepe') || m.includes('paytm')) return 'upi';
+            if (
+              m.includes('upi') ||
+              m.includes('gpay') ||
+              m.includes('google') ||
+              m.includes('phonepe') ||
+              m.includes('paytm') ||
+              m.includes('super') ||
+              m.includes('amazon') ||
+              m.includes('whatsapp')
+            ) {
+              return 'upi';
+            }
             if (m.includes('card')) return 'card';
             return undefined;
           })(),
