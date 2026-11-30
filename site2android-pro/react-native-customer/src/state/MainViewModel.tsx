@@ -13,16 +13,18 @@ import { RestaurantRepository } from '../data/RestaurantRepository';
 import { RestaurantDatabase } from '../data/RestaurantDatabase';
 import { BACKEND_URL } from '../config';
 import { SecureStorage } from '../utils/secureStorage';
-import { cleanLocationLabel } from '../services/LocationService';
+import { cleanLocationLabel, extractCityFromFormattedAddress } from '../services/LocationService';
 import {
   registerCustomerPushToken,
   unregisterCustomerPushToken,
 } from '../services/pushNotifications';
 import {
   MAX_DELIVERY_RADIUS_KM,
+  ABSOLUTE_MAX_CITY_RADIUS_KM,
   isValidCoordPair,
   computeHaversineKm,
   checkCustomerServiceability,
+  isSameCity,
 } from '../utils/serviceability';
 
 export interface SavedAddress {
@@ -91,18 +93,23 @@ interface ViewModelContextType {
   currentLocation: {
     label: string;
     address: string;
+    city?: string;
     latitude: number;
     longitude: number;
   };
   setCurrentLocation: (loc: {
     label: string;
     address: string;
+    city?: string;
     latitude: number;
     longitude: number;
   }) => void;
   userOrders: any[];
   refreshUserOrders: () => Promise<void>;
   refreshData: () => Promise<void>;
+  isVegMode: boolean;
+  toggleVegMode: () => void;
+  setIsVegMode: (enabled: boolean) => void;
 }
 
 const ViewModelContext = createContext<ViewModelContextType | undefined>(undefined);
@@ -133,19 +140,47 @@ export const ViewModelProvider: React.FC<{ children: ReactNode }> = ({ children 
   const [isAddressesLoading, setIsAddressesLoading] = useState(false);
   const [userOrders, setUserOrders] = useState<any[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [isVegMode, setIsVegModeState] = useState(false);
+
+  const setIsVegMode = (enabled: boolean) => {
+    setIsVegModeState(enabled);
+    AsyncStorage.setItem('@is_veg_mode', String(enabled)).catch(() => {});
+  };
+
+  const toggleVegMode = () => {
+    setIsVegModeState(prev => {
+      const next = !prev;
+      AsyncStorage.setItem('@is_veg_mode', String(next)).catch(() => {});
+      return next;
+    });
+  };
 
   // Global currentLocation state
-  const [currentLocation, setCurrentLocation] = useState({
+  const [currentLocation, setCurrentLocation] = useState<{
+    label: string;
+    address: string;
+    city?: string;
+    latitude: number;
+    longitude: number;
+  }>({
     label: "",
     address: "",
+    city: "",
     latitude: 0,
     longitude: 0,
   });
 
-  const updateCurrentLocation = async (loc: typeof currentLocation) => {
+  const updateCurrentLocation = async (loc: {
+    label: string;
+    address: string;
+    city?: string;
+    latitude: number;
+    longitude: number;
+  }) => {
     const cleanLoc = {
       ...loc,
       label: cleanLocationLabel(loc.label),
+      city: loc.city || extractCityFromFormattedAddress(loc.address),
     };
     setCurrentLocation(cleanLoc);
     try {
@@ -173,6 +208,7 @@ export const ViewModelProvider: React.FC<{ children: ReactNode }> = ({ children 
           setCurrentLocation({
             ...parsed,
             label: cleanLocationLabel(parsed.label),
+            city: parsed.city || extractCityFromFormattedAddress(parsed.address),
           });
         }
       } catch (err) {
@@ -195,6 +231,14 @@ export const ViewModelProvider: React.FC<{ children: ReactNode }> = ({ children 
         console.error("❌ [MainViewModel] Error loading stored addresses:", err);
       }
       // Hydrate persisted orders from cache so past orders never disappear on startup/network fluctuation
+      try {
+        const storedVeg = await AsyncStorage.getItem('@is_veg_mode');
+        if (storedVeg !== null) {
+          setIsVegModeState(storedVeg === 'true');
+        }
+      } catch (err) {
+        console.warn('❌ [MainViewModel] Error loading stored veg mode:', err);
+      }
       try {
         const storedOrders = await AsyncStorage.getItem('@myquro_persisted_user_orders');
         if (storedOrders) {
@@ -797,8 +841,9 @@ export const ViewModelProvider: React.FC<{ children: ReactNode }> = ({ children 
       }
 
       const dist = computeHaversineKm(userLat, userLng, Number(r.latitude), Number(r.longitude));
-      const svc = checkCustomerServiceability(r, userLat, userLng, MAX_DELIVERY_RADIUS_KM);
-      const eta = svc.estimatedDeliveryMinutes ?? Math.max(15, Math.min(60, Math.round(14 + dist * 3.5)));
+      const userAddr = currentLocation.address || currentLocation.label || '';
+      const svc = checkCustomerServiceability(r, userLat, userLng, ABSOLUTE_MAX_CITY_RADIUS_KM, userAddr, currentLocation.city);
+      const eta = svc.estimatedDeliveryMinutes ?? Math.max(15, Math.min(90, Math.round(14 + dist * 3.5)));
 
       return {
         ...r,
@@ -810,16 +855,23 @@ export const ViewModelProvider: React.FC<{ children: ReactNode }> = ({ children 
     });
 
     setAllRestaurantsWithMetrics(calculatedList);
-  }, [allRestaurants, currentLocation.latitude, currentLocation.longitude]);
+  }, [allRestaurants, currentLocation.latitude, currentLocation.longitude, currentLocation.address, currentLocation.label, currentLocation.city]);
 
-  // Compute live combined flows for restaurants and favorites list (enforce delivery radius when GPS is known)
+  // Compute live combined flows for restaurants and favorites list (enforce same-city & platform reachability)
   useEffect(() => {
     const hasValidUserCoords = isValidCoordPair(currentLocation?.latitude, currentLocation?.longitude);
+    const userAddr = currentLocation?.address || currentLocation?.label || '';
 
     const filtered = allRestaurantsWithMetrics.filter(res => {
+      // 1. Same-city and intra-city distance validation: Must be from the same city!
+      if (!isSameCity(userAddr, res.city, res.address, currentLocation.city)) {
+        return false;
+      }
+
       if (hasValidUserCoords) {
         if (!isValidCoordPair(res.latitude, res.longitude)) return false;
-        if (typeof res.distance !== 'number' || res.distance > MAX_DELIVERY_RADIUS_KM) return false;
+        // Allow orders even beyond 10km within same city (up to 45km), but exclude across-city/state entities
+        if (typeof res.distance !== 'number' || res.distance > ABSOLUTE_MAX_CITY_RADIUS_KM) return false;
       }
 
       const cuisineStr = Array.isArray(res.cuisine)
@@ -861,7 +913,7 @@ export const ViewModelProvider: React.FC<{ children: ReactNode }> = ({ children 
 
     setRestaurantsList(filtered);
     setFavouriteRestaurantsList(allRestaurantsWithMetrics.filter(res => res.isFavourite));
-  }, [allRestaurantsWithMetrics, searchQuery, selectedCategoryTab, selectedDishCategory, foodItems, currentLocation.latitude, currentLocation.longitude]);
+  }, [allRestaurantsWithMetrics, searchQuery, selectedCategoryTab, selectedDishCategory, foodItems, currentLocation.latitude, currentLocation.longitude, currentLocation.address, currentLocation.label, currentLocation.city]);
 
   const toggleDarkMode = () => setIsDarkMode(prev => !prev);
   const toggleBiometrics = () => setIsBiometricsEnabled(prev => !prev);
@@ -1268,7 +1320,8 @@ export const ViewModelProvider: React.FC<{ children: ReactNode }> = ({ children 
         (r) => String(r.id) === String(itemsToUse[0].restaurantId)
       );
       if (targetRestaurant) {
-        const svc = checkCustomerServiceability(targetRestaurant, deliveryLat, deliveryLng, MAX_DELIVERY_RADIUS_KM);
+        const deliveryCity = parsedNotes.city ?? currentLocation?.city;
+        const svc = checkCustomerServiceability(targetRestaurant, deliveryLat, deliveryLng, MAX_DELIVERY_RADIUS_KM, deliveryAddress, deliveryCity);
         if (!svc.isServiceable) {
           throw new Error(svc.reason || 'This restaurant does not deliver to your selected address.');
         }
@@ -1388,6 +1441,9 @@ export const ViewModelProvider: React.FC<{ children: ReactNode }> = ({ children 
         userOrders,
         refreshUserOrders,
         refreshData: loadData,
+        isVegMode,
+        toggleVegMode,
+        setIsVegMode,
       }}
     >
       {children}

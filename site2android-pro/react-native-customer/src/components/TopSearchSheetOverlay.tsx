@@ -31,6 +31,11 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useViewModel } from '../state/MainViewModel';
 import { formatRatingCount } from '../utils/ratingFormat';
 import {
+  isSameCity,
+  isValidCoordPair,
+  ABSOLUTE_MAX_CITY_RADIUS_KM,
+} from '../utils/serviceability';
+import {
   getStoredRecentSearches,
   addStoredRecentSearch,
   removeStoredRecentSearch,
@@ -113,7 +118,30 @@ export const TopSearchSheetOverlay: React.FC<TopSearchSheetOverlayProps> = ({
   onNavigateToSearchScreen,
 }) => {
   const insets = useSafeAreaInsets();
-  const { allRestaurants, foodItems, categories } = useViewModel();
+  const { allRestaurants, restaurantsList, currentLocation, foodItems, categories } = useViewModel();
+
+  const userCityOrAddr = currentLocation?.address || currentLocation?.label || '';
+  const hasUserCoords = isValidCoordPair(currentLocation?.latitude, currentLocation?.longitude);
+
+  // Filter restaurants strictly to those matching the user's locality/city!
+  const localRestaurants = useMemo(() => {
+    return allRestaurants.filter((res: Restaurant) => {
+      // Must be same city
+      if (!isSameCity(userCityOrAddr, res.city, res.address, currentLocation?.city)) {
+        return false;
+      }
+      // Must be within city delivery reach
+      if (hasUserCoords && typeof res.distance === 'number' && res.distance > ABSOLUTE_MAX_CITY_RADIUS_KM) {
+        return false;
+      }
+      return true;
+    });
+  }, [allRestaurants, userCityOrAddr, hasUserCoords, currentLocation?.city]);
+
+  const localRestIdSet = useMemo(
+    () => new Set(localRestaurants.map((r: Restaurant) => String(r.id))),
+    [localRestaurants]
+  );
 
   const [query, setQuery] = useState('');
   const [recentSearches, setRecentSearches] = useState<string[]>(DEFAULT_RECENT_SEARCHES);
@@ -268,7 +296,9 @@ export const TopSearchSheetOverlay: React.FC<TopSearchSheetOverlayProps> = ({
       onClose();
       onNavigateToSearchScreen(cleanTerm);
     } else if (onSelectRestaurant) {
-      const matchedRes = allRestaurants.find(
+      const matchedRes = localRestaurants.find(
+        (r) => r.name.toLowerCase() === cleanTerm.toLowerCase()
+      ) || allRestaurants.find(
         (r) => r.name.toLowerCase() === cleanTerm.toLowerCase()
       );
       if (matchedRes) {
@@ -290,12 +320,16 @@ export const TopSearchSheetOverlay: React.FC<TopSearchSheetOverlayProps> = ({
 
   const navigateToDishRestaurant = (dish: any) => {
     const dishName = dish.name;
-    const targetRest = allRestaurants.find(
+    const targetRest = localRestaurants.find(
       (r) =>
         String(r.id) === String(dish.restaurantId) ||
         (dish.restaurantName && r.name.toLowerCase() === dish.restaurantName.toLowerCase()) ||
         (dish.restaurantName && r.name.toLowerCase().includes(dish.restaurantName.toLowerCase())) ||
         (dish.restaurantName && dish.restaurantName.toLowerCase().includes(r.name.toLowerCase()))
+    ) || allRestaurants.find(
+      (r) =>
+        String(r.id) === String(dish.restaurantId) ||
+        (dish.restaurantName && r.name.toLowerCase() === dish.restaurantName.toLowerCase())
     );
     const targetRestId = targetRest ? targetRest.id : dish.restaurantId;
 
@@ -328,8 +362,8 @@ export const TopSearchSheetOverlay: React.FC<TopSearchSheetOverlayProps> = ({
       };
     }
 
-    // Check restaurant match
-    const res = allRestaurants.find((r) => r.name.toLowerCase().includes(q));
+    // Check restaurant match (strictly within locality / same city)
+    const res = localRestaurants.find((r) => r.name.toLowerCase().includes(q));
     if (res) {
       return {
         name: res.name,
@@ -340,8 +374,13 @@ export const TopSearchSheetOverlay: React.FC<TopSearchSheetOverlayProps> = ({
       };
     }
 
-    // Check dish match
-    const food = foodItems.find((f) => f.name && f.name.toLowerCase().includes(q));
+    // Check dish match (must belong to a local restaurant)
+    const food = foodItems.find(
+      (f) =>
+        f.name &&
+        f.name.toLowerCase().includes(q) &&
+        localRestIdSet.has(String(f.restaurantId || f.restaurant_id || ''))
+    );
     if (food) {
       return {
         name: food.name,
@@ -359,14 +398,14 @@ export const TopSearchSheetOverlay: React.FC<TopSearchSheetOverlayProps> = ({
       type: 'Search',
       image: 'https://images.unsplash.com/photo-1568901346375-23c9450c58cd?w=400&auto=format&fit=crop&q=60',
     };
-  }, [query, categories, foodItems, allRestaurants]);
+  }, [query, categories, foodItems, localRestaurants, localRestIdSet]);
 
-  // 2. Restaurants Relevant Section (Instant starting at 1 character!)
+  // 2. Restaurants Relevant Section (Strictly in the same locality/city!)
   const relevantRestaurants = useMemo(() => {
     if (query.trim().length < 1) return [];
     const q = query.toLowerCase().trim();
 
-    const matches = allRestaurants.filter((res) => {
+    const matches = localRestaurants.filter((res) => {
       const cuisineStr = Array.isArray(res.cuisine)
         ? res.cuisine.join(', ')
         : typeof res.cuisine === 'string'
@@ -384,15 +423,18 @@ export const TopSearchSheetOverlay: React.FC<TopSearchSheetOverlayProps> = ({
     });
 
     return matches.slice(0, 5);
-  }, [query, allRestaurants, foodItems]);
+  }, [query, localRestaurants, foodItems]);
 
-  // 3. Dishes Matching Query (Instant starting at 1 character!)
+  // 3. Dishes Matching Query (Filtered to local restaurants)
   const moreResults = useMemo(() => {
     if (query.trim().length < 1) return [];
     const q = query.toLowerCase().trim();
 
     const matchedDishes = foodItems.filter(
-      (food) => food.name && food.name.toLowerCase().includes(q)
+      (food) =>
+        food.name &&
+        food.name.toLowerCase().includes(q) &&
+        localRestIdSet.has(String(food.restaurantId || food.restaurant_id || ''))
     );
 
     const filtered = matchedDishes.filter(
@@ -400,7 +442,7 @@ export const TopSearchSheetOverlay: React.FC<TopSearchSheetOverlayProps> = ({
     );
 
     return filtered.slice(0, 8);
-  }, [query, foodItems, firstSuggestion]);
+  }, [query, foodItems, firstSuggestion, localRestIdSet]);
 
   if (!visible) return null;
 
@@ -668,6 +710,12 @@ export const TopSearchSheetOverlay: React.FC<TopSearchSheetOverlayProps> = ({
                                 <Text style={styles.restaurantReviewsText}>({countStr})</Text>
                                 <Text style={styles.metaDot}>•</Text>
                                 <Text style={styles.metaText}>{deliveryTimeStr}</Text>
+                                {typeof res.distance === 'number' && (
+                                  <>
+                                    <Text style={styles.metaDot}>•</Text>
+                                    <Text style={styles.metaText}>{res.distance.toFixed(1)} km</Text>
+                                  </>
+                                )}
                                 <Text style={styles.metaDot}>•</Text>
                                 <Text style={styles.metaText} numberOfLines={1}>{areaStr}</Text>
                               </View>
@@ -729,6 +777,18 @@ export const TopSearchSheetOverlay: React.FC<TopSearchSheetOverlayProps> = ({
                         );
                       })}
                     </View>
+                  </View>
+                )}
+                {/* EMPTY RESULTS STATE WHEN QUERY HAS NO MATCHES IN LOCALITY */}
+                {relevantRestaurants.length === 0 && moreResults.length === 0 && !firstSuggestion?.isRestaurant && !firstSuggestion?.isDish && (
+                  <View style={{ alignItems: 'center', justifyContent: 'center', paddingVertical: 40 * SCALE, paddingHorizontal: 20 * SCALE }}>
+                    <SearchIcon size={36 * SCALE} color="#555246" strokeWidth={1.8} style={{ marginBottom: 12 * SCALE }} />
+                    <Text style={{ fontFamily: 'Urbanist-Bold', fontSize: 16 * SCALE, color: '#FFFFFF', marginBottom: 6 * SCALE, textAlign: 'center' }}>
+                      No matches found in your area
+                    </Text>
+                    <Text style={{ fontFamily: 'Urbanist-Regular', fontSize: 13 * SCALE, color: '#8E8A80', textAlign: 'center', lineHeight: 18 * SCALE }}>
+                      {userCityOrAddr ? `We couldn't find '${query}' in ${userCityOrAddr}. Try searching for other cuisines, dishes or restaurants.` : `Try searching for other cuisines, dishes or restaurants nearby.`}
+                    </Text>
                   </View>
                 )}
               </ScrollView>

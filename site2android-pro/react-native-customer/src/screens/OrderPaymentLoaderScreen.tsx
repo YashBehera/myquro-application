@@ -204,7 +204,9 @@ export const OrderPaymentLoaderScreen: React.FC<OrderPaymentLoaderScreenProps> =
           targetRest,
           currentLocation?.latitude,
           currentLocation?.longitude,
-          MAX_DELIVERY_RADIUS_KM
+          MAX_DELIVERY_RADIUS_KM,
+          currentLocation?.address || currentLocation?.label,
+          currentLocation?.city
         );
         if (!svc.isServiceable) {
           throw new Error(

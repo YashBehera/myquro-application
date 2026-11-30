@@ -43,6 +43,7 @@ import {
   getCoordsFromPlaceId,
   reverseGeocode,
   detectCurrentLocationWithOla,
+  extractCityFromFormattedAddress,
 } from '../../services/LocationService';
 import { scale } from './profileUtils';
 
@@ -129,9 +130,14 @@ export const AddressesSubView: React.FC<AddressesSubViewProps> = ({
     longitudeDelta: 0.01,
   });
 
-  const [selectedLocationInfo, setSelectedLocationInfo] = useState({
+  const [selectedLocationInfo, setSelectedLocationInfo] = useState<{
+    label: string;
+    address: string;
+    city?: string;
+  }>({
     label: '',
     address: '',
+    city: '',
   });
 
   const [userLocation, setUserLocation] = useState<any>(null);
@@ -217,9 +223,14 @@ export const AddressesSubView: React.FC<AddressesSubViewProps> = ({
       try {
         const info = await reverseGeocode(coords.latitude, coords.longitude);
         if (info) {
-          setSelectedLocationInfo(info);
+          const resolvedCity = info.city || extractCityFromFormattedAddress(info.address);
+          setSelectedLocationInfo({
+            label: info.label,
+            address: info.address,
+            city: resolvedCity,
+          });
           setArea(info.label);
-          setCity(info.address.split(',').slice(-3, -2)[0]?.trim() || info.address.split(',')[1]?.trim() || '');
+          setCity(resolvedCity);
         }
       } catch (err) {
         console.warn(err);
@@ -236,6 +247,7 @@ export const AddressesSubView: React.FC<AddressesSubViewProps> = ({
     try {
       const locationResult = await detectCurrentLocationWithOla();
       if (locationResult) {
+        const resolvedCity = locationResult.city || extractCityFromFormattedAddress(locationResult.address);
         setMapRegion({
           latitude: locationResult.latitude,
           longitude: locationResult.longitude,
@@ -249,9 +261,10 @@ export const AddressesSubView: React.FC<AddressesSubViewProps> = ({
         setSelectedLocationInfo({
           label: locationResult.label,
           address: locationResult.address,
+          city: resolvedCity,
         });
         setArea(locationResult.label);
-        setCity(locationResult.address.split(',')[1]?.trim() || '');
+        setCity(resolvedCity);
         olaMapRef.current?.recenter(locationResult.latitude, locationResult.longitude, 16.5);
         olaMapRef.current?.setUserLocation(locationResult.latitude, locationResult.longitude);
         setIsResolvingAddress(false);
@@ -270,6 +283,7 @@ export const AddressesSubView: React.FC<AddressesSubViewProps> = ({
     try {
       const coords = await getCoordsFromPlaceId(item.placeId);
       if (coords) {
+        const resolvedCity = coords.city || extractCityFromFormattedAddress(item.description);
         const newRegion = {
           latitude: coords.lat,
           longitude: coords.lng,
@@ -278,9 +292,9 @@ export const AddressesSubView: React.FC<AddressesSubViewProps> = ({
         };
         setMapRegion(newRegion);
         setIsResolvingAddress(true);
-        setSelectedLocationInfo({ label: item.mainText, address: item.description });
+        setSelectedLocationInfo({ label: item.mainText, address: item.description, city: resolvedCity });
         setArea(item.mainText);
-        setCity(item.description.split(',').slice(-3, -2)[0]?.trim() || item.description.split(',')[1]?.trim() || '');
+        setCity(resolvedCity);
         olaMapRef.current?.recenter(coords.lat, coords.lng, 16.5);
         setIsResolvingAddress(false);
       }
@@ -337,7 +351,7 @@ export const AddressesSubView: React.FC<AddressesSubViewProps> = ({
     setErrors({});
 
     const finalArea = area.trim() || selectedLocationInfo.label;
-    const finalCity = city.trim() || selectedLocationInfo.address.split(',').slice(-3, -2)[0]?.trim() || selectedLocationInfo.address.split(',')[1]?.trim() || '';
+    const finalCity = city.trim() || selectedLocationInfo.city || extractCityFromFormattedAddress(selectedLocationInfo.address);
     const finalType = addressType === 'Other' && customSaveAs.trim() ? customSaveAs.trim() : addressType;
 
     const addrData: any = {
@@ -607,6 +621,9 @@ export const AddressesSubView: React.FC<AddressesSubViewProps> = ({
                 style={styles.profileFigmaGoldBtn}
                 onPress={() => {
                   if (hasLocationPermission && selectedLocationInfo.address) {
+                    if (!city.trim() && selectedLocationInfo.address) {
+                      setCity(selectedLocationInfo.city || extractCityFromFormattedAddress(selectedLocationInfo.address));
+                    }
                     setAddressStep('form');
                   } else {
                     detectCurrentLocation(false);

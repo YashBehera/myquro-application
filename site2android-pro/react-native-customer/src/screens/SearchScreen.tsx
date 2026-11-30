@@ -39,7 +39,7 @@ import { getOptimizedImageUrl } from '../utils/imageUtils';
 import { LazyImage } from '../components/LazyImage';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { SCREEN_WIDTH, isTablet, getSafeTopPadding, getSafeBottomPadding } from '../utils/responsive';
-import { isValidCoordPair } from '../utils/serviceability';
+import { isValidCoordPair, isSameCity, ABSOLUTE_MAX_CITY_RADIUS_KM } from '../utils/serviceability';
 import { formatRatingCount } from '../utils/ratingFormat';
 import {
   getStoredRecentSearches,
@@ -127,12 +127,24 @@ export const SearchScreen: React.FC<SearchScreenProps> = ({
     addToCart,
     updateCartQuantity,
     cartItems,
+    isVegMode,
   } = useViewModel();
 
   const hasValidLocation = isValidCoordPair(currentLocation?.latitude, currentLocation?.longitude);
+  const userCityOrAddr = currentLocation?.address || currentLocation?.label || '';
+
   const serviceableRestaurants = useMemo(() => {
-    return hasValidLocation ? restaurantsList : allRestaurants;
-  }, [hasValidLocation, restaurantsList, allRestaurants]);
+    const base = hasValidLocation ? restaurantsList : allRestaurants;
+    return base.filter((res: Restaurant) => {
+      if (!isSameCity(userCityOrAddr, res.city, res.address, currentLocation?.city)) {
+        return false;
+      }
+      if (hasValidLocation && typeof res.distance === 'number' && res.distance > ABSOLUTE_MAX_CITY_RADIUS_KM) {
+        return false;
+      }
+      return true;
+    });
+  }, [hasValidLocation, restaurantsList, allRestaurants, userCityOrAddr, currentLocation?.city]);
   const serviceableRestIdSet = useMemo(
     () => new Set(serviceableRestaurants.map((r: Restaurant) => String(r.id))),
     [serviceableRestaurants]
@@ -143,7 +155,7 @@ export const SearchScreen: React.FC<SearchScreenProps> = ({
   const [activeTab, setActiveTab] = useState<'Restaurants' | 'Dishes'>('Restaurants');
   
   // Filter States
-  const [vegOnly, setVegOnly] = useState(false);
+  const [vegOnly, setVegOnly] = useState(isVegMode);
   const [nonVegOnly, setNonVegOnly] = useState(false);
   const [ratingFilter, setRatingFilter] = useState(false);
   const [fastDeliveryFilter, setFastDeliveryFilter] = useState(false);

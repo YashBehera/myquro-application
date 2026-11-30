@@ -52,3 +52,13 @@ if (fs.existsSync(rnGradlePluginToml)) {
     console.log('✅ Patched @react-native/gradle-plugin AGP version to 8.7.2');
   }
 }
+
+const wsTunnelFile = path.join(__dirname, '../node_modules/@expo/ws-tunnel/build/index.js');
+if (fs.existsSync(wsTunnelFile)) {
+  let content = fs.readFileSync(wsTunnelFile, 'utf8');
+  if (content.includes('const t=new s.WebSocket(e,')) {
+    content = content.replace('const t=new s.WebSocket(e,', 'const WS=s.WebSocket||s;const t=new WS(e,');
+    fs.writeFileSync(wsTunnelFile, content, 'utf8');
+    console.log('✅ Patched @expo/ws-tunnel WebSocket constructor');
+  }
+}

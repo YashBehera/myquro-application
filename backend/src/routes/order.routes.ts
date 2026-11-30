@@ -541,7 +541,10 @@ router.post("/make-order", optionalAuth, async (req: any, res) => {
       targetRestaurant,
       parsedCoords.latitude,
       parsedCoords.longitude,
-      { isDelivery: isDeliveryOrder }
+      {
+        isDelivery: isDeliveryOrder,
+        customerAddress: parsedCoords.address || (typeof deliveryAddress === "string" ? deliveryAddress : undefined),
+      }
     );
 
     if (!serviceability.serviceable) {

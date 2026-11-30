@@ -1,4 +1,6 @@
 export const MAX_DELIVERY_RADIUS_KM = 10;
+export const WARN_DISTANCE_THRESHOLD_KM = 10;
+export const ABSOLUTE_MAX_CITY_RADIUS_KM = 45; // Intra-city maximum order radius
 
 export const PLATFORM_FEE_RUPEES = 5;
 export const SMALL_ORDER_FEE_RUPEES = 10;
@@ -11,7 +13,7 @@ export const MID_RANGE_KM_FEE_RUPEES = 6;
 export const MID_RANGE_MAX_DISTANCE_KM = 6;
 export const LONG_RANGE_BASE_FEE_RUPEES = 28;
 export const LONG_RANGE_KM_FEE_RUPEES = 7;
-export const MAX_DELIVERY_FEE_RUPEES = 56;
+export const MAX_DELIVERY_FEE_RUPEES = 99;
 export const EXPRESS_DELIVERY_FEE_RUPEES = 19;
 
 export interface OrderFeeBreakdown {
@@ -131,6 +133,138 @@ export function formatOfflineReopenMessage(restaurant: any): string {
   return 'Uh-oh! Outlet is not accepting orders at the moment. They should be back soon.';
 }
 
+function cleanToken(s: string): string {
+  return String(s || '')
+    .toLowerCase()
+    .replace(/\b\d{5,7}\b/g, '')
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .trim();
+}
+
+/**
+ * Parses comma-separated segments from an address string and strips postal codes & country labels.
+ * 100% dynamic without hardcoded state dictionaries or city aliases.
+ */
+export function extractAddressTokens(raw?: string | null): string[] {
+  if (!raw) return [];
+  return String(raw)
+    .split(',')
+    .map(p => p.trim())
+    .filter(Boolean)
+    .map(p => p.replace(/\b\d{6}\b/g, '').replace(/[^a-zA-Z0-9\s]/g, ' ').trim().toLowerCase())
+    .filter(p => p.length > 0 && p !== 'india' && p !== 'bharat');
+}
+
+/**
+ * Dynamically extract candidate city tokens from an address string and optional explicit city name.
+ * Handles:
+ * - Formal postal reverse-geocoded addresses: [..., Locality, District, State, PostalCode, Country]
+ * - User-saved addresses: [HouseNo, Landmark, Area, City]
+ * - Plain city names: "Bhubaneswar", "Cuttack"
+ */
+export function collectCityCandidates(address?: string | null, explicitCity?: string | null): Set<string> {
+  const candidates = new Set<string>();
+  if (explicitCity) {
+    const c = cleanToken(explicitCity);
+    if (c.length >= 3) candidates.add(c);
+  }
+  if (!address) return candidates;
+
+  const rawSegments = String(address)
+    .split(',')
+    .map(s => s.trim())
+    .filter(Boolean);
+
+  if (rawSegments.length === 0) return candidates;
+  if (rawSegments.length === 1) {
+    const c = cleanToken(rawSegments[0]);
+    if (c.length >= 3) candidates.add(c);
+    return candidates;
+  }
+
+  const hasCountry = rawSegments.some(seg => /^(india|bharat)$/i.test(seg.trim()));
+  const hasPin = rawSegments.some(seg => /\b\d{5,7}\b/.test(seg));
+
+  const nonCountryOrPin = rawSegments.filter(seg => {
+    const isPinOnly = /^\d{5,7}$/.test(seg.replace(/\s/g, ''));
+    const isCountryOnly = /^(india|bharat)$/i.test(seg);
+    return !isPinOnly && !isCountryOnly;
+  });
+
+  const cleaned = nonCountryOrPin
+    .map(seg => seg.replace(/\b\d{5,7}\b/g, '').replace(/\s*\([^)]*\)/g, '').trim())
+    .filter(Boolean);
+
+  if (cleaned.length === 0) return candidates;
+
+  if (hasCountry || hasPin) {
+    // In [..., Locality, District, State]:
+    // State is cleaned[cleaned.length - 1]
+    // District / City is cleaned[cleaned.length - 2]
+    // Locality / City is cleaned[cleaned.length - 3]
+    if (cleaned.length >= 2) {
+      const c1 = cleanToken(cleaned[cleaned.length - 2]);
+      if (c1.length >= 3) candidates.add(c1);
+    }
+    if (cleaned.length >= 3) {
+      const c2 = cleanToken(cleaned[cleaned.length - 3]);
+      if (c2.length >= 3) candidates.add(c2);
+    }
+  } else {
+    // User saved address [HouseNo, Landmark, Area, City]
+    // The last segment is the City!
+    const c1 = cleanToken(cleaned[cleaned.length - 1]);
+    if (c1.length >= 3) candidates.add(c1);
+  }
+
+  return candidates;
+}
+
+/**
+ * Determines whether user location string and restaurant city match dynamically.
+ * Zero hardcoded lists, states, or city names: extracts structural locality segments
+ * from reverse-geocoded addresses, saved addresses, and compares them directly.
+ */
+export function isSameCity(
+  userAddressOrCity?: string | null,
+  restaurantCity?: string | null,
+  restaurantAddress?: string | null,
+  userCityExplicit?: string | null
+): boolean {
+  if (!userAddressOrCity && !restaurantCity && !userCityExplicit) return true;
+
+  const userCandidates = collectCityCandidates(userAddressOrCity, userCityExplicit);
+  const restCandidates = collectCityCandidates(restaurantAddress, restaurantCity);
+
+  if (userCandidates.size === 0 || restCandidates.size === 0) {
+    return true; // Fallback if cannot extract
+  }
+
+  for (const uc of userCandidates) {
+    for (const rc of restCandidates) {
+      if (uc === rc) return true;
+      if (uc.includes(rc) || rc.includes(uc)) return true;
+      const uWords = uc.split(/\s+/).filter(w => w.length >= 3);
+      const rWords = rc.split(/\s+/).filter(w => w.length >= 3);
+      for (const uw of uWords) {
+        if (rWords.includes(uw)) return true;
+      }
+    }
+  }
+
+  // Also check if any user city candidate appears in restaurant address words directly
+  const restAddrClean = cleanToken(restaurantAddress || '');
+  const restAddrWords = new Set(restAddrClean.split(/\s+/).filter(w => w.length >= 3));
+  for (const uc of userCandidates) {
+    const uWords = uc.split(/\s+/).filter(w => w.length >= 3);
+    for (const uw of uWords) {
+      if (restAddrWords.has(uw)) return true;
+    }
+  }
+
+  return false;
+}
+
 export interface ClientServiceabilityResult {
   isServiceable: boolean;
   distanceKm: number | null;
@@ -142,15 +276,19 @@ export interface ClientServiceabilityResult {
     | 'RESTAURANT_PAUSED'
     | 'RESTAURANT_COORDS_MISSING'
     | 'MISSING_DELIVERY_LOCATION'
+    | 'DIFFERENT_CITY'
     | 'OUT_OF_DELIVERY_RANGE';
   reason?: string;
+  isFarAway?: boolean; // When distance > 10km but within the same city
 }
 
 export function checkCustomerServiceability(
   restaurant: any,
   customerLat?: any,
   customerLng?: any,
-  maxRadiusKm: number = MAX_DELIVERY_RADIUS_KM
+  maxRadiusKm: number = ABSOLUTE_MAX_CITY_RADIUS_KM,
+  customerAddressOrCity?: string | null,
+  customerCityExplicit?: string | null
 ): ClientServiceabilityResult {
   if (!restaurant) {
     return {
@@ -240,21 +378,28 @@ export function checkCustomerServiceability(
     Number(customerLng)
   );
 
-  const estimatedDeliveryMinutes = Math.max(15, Math.min(60, Math.round(14 + distanceKm * 3.5)));
-
-  if (distanceKm > maxRadiusKm) {
+  // 1. Strict Same-City Validation
+  // If user has an address or city label, ensure it matches the restaurant's city!
+  // Also, if distance > 45km, they are guaranteed to be in a different city.
+  const sameCity = isSameCity(customerAddressOrCity, restaurant.city, restaurant.address, customerCityExplicit);
+  if (!sameCity || distanceKm > ABSOLUTE_MAX_CITY_RADIUS_KM) {
+    const restCity = restaurant.city ? ` in ${restaurant.city.trim()}` : '';
     return {
       isServiceable: false,
       distanceKm,
-      estimatedDeliveryMinutes,
-      code: 'OUT_OF_DELIVERY_RANGE',
-      reason: `${restaurant.name || 'This restaurant'} is ${distanceKm.toFixed(1)} km away and does not deliver beyond ${maxRadiusKm} km.`,
+      estimatedDeliveryMinutes: null,
+      code: 'DIFFERENT_CITY',
+      reason: `${restaurant.name || 'This restaurant'} is located${restCity} (${distanceKm.toFixed(1)} km away). We can only deliver within the same city.`,
     };
   }
+
+  const estimatedDeliveryMinutes = Math.max(15, Math.min(90, Math.round(14 + distanceKm * 3.5)));
+  const isFarAway = distanceKm > WARN_DISTANCE_THRESHOLD_KM;
 
   return {
     isServiceable: true,
     distanceKm,
     estimatedDeliveryMinutes,
+    isFarAway,
   };
 }

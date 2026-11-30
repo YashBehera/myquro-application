@@ -47,7 +47,12 @@ import {
   Banknote,
   AlertTriangle,
 } from 'lucide-react-native';
-import { checkCustomerServiceability, calculateOrderFees, MAX_DELIVERY_RADIUS_KM } from '../utils/serviceability';
+import {
+  checkCustomerServiceability,
+  calculateOrderFees,
+  MAX_DELIVERY_RADIUS_KM,
+  ABSOLUTE_MAX_CITY_RADIUS_KM,
+} from '../utils/serviceability';
 import Svg, { Path } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -240,13 +245,16 @@ export const CheckoutScreen: React.FC<CheckoutScreenProps> = ({
 
   const serviceability = useMemo(() => {
     if (!currentRestaurant) return null;
+    const userAddr = currentLocation?.address || currentLocation?.label || '';
     return checkCustomerServiceability(
       currentRestaurant,
       currentLocation?.latitude,
       currentLocation?.longitude,
-      MAX_DELIVERY_RADIUS_KM
+      ABSOLUTE_MAX_CITY_RADIUS_KM,
+      userAddr,
+      currentLocation?.city
     );
-  }, [currentRestaurant, currentLocation?.latitude, currentLocation?.longitude]);
+  }, [currentRestaurant, currentLocation?.latitude, currentLocation?.longitude, currentLocation?.address, currentLocation?.label, currentLocation?.city]);
 
   const [restaurantMenuItems, setRestaurantMenuItems] = useState<any[]>([]);
 

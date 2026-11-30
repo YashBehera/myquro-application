@@ -45,6 +45,7 @@ import { LocationSelectorSheet } from './LocationSelectorSheet';
 import { isValidCoordPair, MAX_DELIVERY_RADIUS_KM } from '../utils/serviceability';
 import { formatRatingCount } from '../utils/ratingFormat';
 import { TopSearchSheetOverlay } from '../components/TopSearchSheetOverlay';
+import { UnserviceableLocationView } from '../components/UnserviceableLocationView';
 import { Restaurant } from '../types';
 import {
   SCALE,
@@ -169,11 +170,15 @@ export const HomeScreen = ({
     userOrders = [],
     refreshUserOrders,
     refreshData,
+    isVegMode,
+    toggleVegMode,
+    savedAddresses = [],
+    isLoading,
+    cartItems = [],
   } = useViewModel();
 
   const [showLocationSheet, setShowLocationSheet] = useState(false);
   const [isSearchSheetOpen, setIsSearchSheetOpen] = useState(false);
-  const [isVegOnly, setIsVegOnly] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [activeSegment, setActiveSegment] = useState<'reorder' | 'food15'>('reorder');
   const [activeExploreCat, setActiveExploreCat] = useState('Specials');
@@ -316,9 +321,9 @@ export const HomeScreen = ({
 
   const onSelectRestaurant = (id: string, targetDishName?: string) => {
     if (onNavigateToRestaurant) {
-      onNavigateToRestaurant(id, null, false, targetDishName);
+      onNavigateToRestaurant(id, null, false, targetDishName, isVegMode ? 'veg' : undefined);
     } else if (navigation?.navigate) {
-      navigation.navigate('RestaurantDetail', { id, targetDishName });
+      navigation.navigate('RestaurantDetail', { id, targetDishName, initialDiet: isVegMode ? 'veg' : undefined });
     }
   };
 
@@ -371,15 +376,54 @@ export const HomeScreen = ({
     return false;
   }, [foodItems]);
 
+  // Helper to accurately classify if a restaurant qualifies for Veg Mode
+  // (Pure Veg restaurants OR multi-cuisine restaurants that serve vegetarian dishes)
+  const servesVegFood = useCallback((res: Restaurant): boolean => {
+    // 1. If explicitly pure veg, always qualifies
+    if (res.isPureVeg === true || isPureVegRestaurant(res)) {
+      return true;
+    }
+
+    // 2. If dishes are loaded, check if restaurant has ANY vegetarian item
+    if (foodItems && foodItems.length > 0) {
+      const restDishes = foodItems.filter((f: any) => f.restaurantId === res.id || f.restaurantName === res.name);
+      if (restDishes.length > 0) {
+        return restDishes.some((d: any) => d.isVeg === true || d.isVeg === 'true' || d.isVeg === 1);
+      }
+    }
+
+    // 3. Exclude only strictly meat-only raw butcher / meat markets
+    const rType = (res.restaurantType || (res as any).restaurant_type || res.category || '').toLowerCase();
+    const fullText = `${res.name} ${rType} ${res.cuisine || ''}`.toLowerCase();
+    if (/raw\s*meat|butcher|fish\s*market|raw\s*chicken|pork\s*ribs\s*only/i.test(fullText)) {
+      return false;
+    }
+
+    // Standard restaurants (North Indian, South Indian, Pizza, Chinese, Fast Food, Dhabas) serve veg dishes
+    return true;
+  }, [isPureVegRestaurant, foodItems]);
+
   const handleToggleVeg = () => {
-    const nextState = !isVegOnly;
-    setIsVegOnly(nextState);
+    const nextState = !isVegMode;
+    toggleVegMode();
     if (Platform.OS === 'android') {
-      ToastAndroid.show(nextState ? 'Showing Pure Veg restaurants' : 'Showing All restaurants', ToastAndroid.SHORT);
+      ToastAndroid.show(
+        nextState ? '🌿 Veg Mode ON — Showing vegetarian options & pure veg' : 'Veg Mode OFF — Showing all restaurants',
+        ToastAndroid.SHORT
+      );
     }
   };
 
   const hasValidLocation = isValidCoordPair(currentLocation?.latitude, currentLocation?.longitude);
+
+  // Detect if user location is completely outside platform delivery radius (Swiggy Style Unserviceable Zone)
+  const isLocationUnserviceable = useMemo(() => {
+    if (isLoading) return false;
+    if (!hasValidLocation) return false;
+    const hasServiceableInArea = restaurantsList && restaurantsList.length > 0;
+    const hasAnyRegisteredOutlets = allRestaurants && allRestaurants.length > 0;
+    return !hasServiceableInArea && Boolean(hasAnyRegisteredOutlets);
+  }, [isLoading, hasValidLocation, restaurantsList, allRestaurants]);
 
   // Base list of restaurants: enforce radius-filtered restaurantsList whenever user GPS is known
   const sourceRestaurants = useMemo(() => {
@@ -391,10 +435,10 @@ export const HomeScreen = ({
 
   // Dynamic filtering based on all active user selections
   const filteredRestaurants = useMemo(() => {
-    return sourceRestaurants.filter((res) => {
-      // 1. Veg Filter
-      if (isVegOnly) {
-        if (!isPureVegRestaurant(res)) return false;
+    let list = sourceRestaurants.filter((res) => {
+      // 1. Veg Mode: Show pure veg + restaurants that serve vegetarian food
+      if (isVegMode) {
+        if (!servesVegFood(res)) return false;
       }
 
       // 2. Category Filter (Specials, Biryani, Pizzas, Burgers, Rolls, etc.)
@@ -422,7 +466,20 @@ export const HomeScreen = ({
 
       return true;
     });
-  }, [sourceRestaurants, isVegOnly, isPureVegRestaurant, activeExploreCat, activeDealOffer, foodItems]);
+
+    // In Veg Mode: Boost Pure Veg restaurants to the top, followed by veg-friendly restaurants
+    if (isVegMode) {
+      list = [...list].sort((a, b) => {
+        const aPure = a.isPureVeg || isPureVegRestaurant(a);
+        const bPure = b.isPureVeg || isPureVegRestaurant(b);
+        if (aPure && !bPure) return -1;
+        if (!aPure && bPure) return 1;
+        return 0;
+      });
+    }
+
+    return list;
+  }, [sourceRestaurants, isVegMode, servesVegFood, isPureVegRestaurant, activeExploreCat, activeDealOffer, foodItems]);
 
   const isRestaurantOffline = useCallback((res: Restaurant): boolean => {
     if (res.isClosed === true || res.isOpen === false) return true;
@@ -449,8 +506,8 @@ export const HomeScreen = ({
   // Horizontal cards based on active segment (Reorder vs Food in 15 mins)
   const horizontalCardList = useMemo(() => {
     let baseList = sourceRestaurants;
-    if (isVegOnly) {
-      baseList = baseList.filter(isPureVegRestaurant);
+    if (isVegMode) {
+      baseList = baseList.filter(servesVegFood);
     }
     if (activeSegment === 'food15') {
       return baseList
@@ -472,7 +529,7 @@ export const HomeScreen = ({
     return baseList
       .filter((r) => !isRestaurantOffline(r) && (isFav(r.id) || r.rating >= 4.0))
       .slice(0, 5);
-  }, [sourceRestaurants, isVegOnly, isPureVegRestaurant, activeSegment, favouriteRestaurantsList, isFav, userOrders]);
+  }, [sourceRestaurants, isVegMode, servesVegFood, activeSegment, favouriteRestaurantsList, isFav, userOrders]);
 
   const handleHeroBannerPress = () => {
     if (onNavigateToDelightfulDeals) {
@@ -593,11 +650,15 @@ export const HomeScreen = ({
             <Text style={styles.vResRatingText}>
               {Number(restaurant.rating) > 0 ? Number(restaurant.rating).toFixed(1) : 'NEW'}{formatRatingCount(restaurant.reviewCount) ? ` (${formatRatingCount(restaurant.reviewCount)})` : ''}{!isOffline && restaurant.deliveryTime ? ` • ${restaurant.deliveryTime} mins` : ''}
             </Text>
-            {isPureVegRestaurant(restaurant) && (
+            {isPureVegRestaurant(restaurant) ? (
               <View style={{ backgroundColor: '#051A0E', borderWidth: 1, borderColor: isOffline ? '#3F3F46' : '#00A352', borderRadius: 4, paddingHorizontal: 5, paddingVertical: 1, marginLeft: 6 }}>
                 <Text style={{ color: isOffline ? '#9CA3AF' : '#00D06C', fontSize: 9 * SCALE, fontFamily: 'Urbanist-Bold' }}>PURE VEG</Text>
               </View>
-            )}
+            ) : isVegMode ? (
+              <View style={{ backgroundColor: '#051A0E', borderWidth: 1, borderColor: '#16A34A', borderRadius: 4, paddingHorizontal: 5, paddingVertical: 1, marginLeft: 6 }}>
+                <Text style={{ color: '#4ADE80', fontSize: 9 * SCALE, fontFamily: 'Urbanist-Bold' }}>VEG OPTIONS</Text>
+              </View>
+            ) : null}
           </View>
 
           <Text style={styles.vResCuisineText} numberOfLines={1}>
@@ -631,6 +692,82 @@ export const HomeScreen = ({
       </TouchableOpacity>
     );
   };
+
+  if (isLocationUnserviceable) {
+    return (
+      <View style={styles.root}>
+        <StatusBar barStyle="light-content" backgroundColor="#000000" translucent={false} />
+
+        {/* Solid Black Top Safe Area Inset / Dynamic Island Header */}
+        <View style={{ height: safeStickyTop, backgroundColor: '#000000', width: '100%' }} />
+
+        {/* ════════════════════════════════════════════════════════════════════════
+            [CHILD 0] TOP HEADER (Original Home Header: Location on left, Free Delivery + Profile on right)
+            ════════════════════════════════════════════════════════════════════════ */}
+        <View style={[styles.header, { paddingTop: Platform.OS === 'android' ? 8 : 4 }]}>
+          {/* Left Column: Home label + Location Address */}
+          <View style={styles.headerLeftCol}>
+            <TouchableOpacity
+              style={styles.homeLabelRow}
+              activeOpacity={0.75}
+              onPress={() => setShowLocationSheet(true)}
+            >
+              <Text style={styles.homeText} numberOfLines={1} ellipsizeMode="tail">
+                {cleanLocationLabel(currentLocation?.label) || 'Home'}
+              </Text>
+              <Image source={imgImage44} style={styles.goldChevronImg} />
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={styles.addressRow}
+              activeOpacity={0.75}
+              onPress={() => setShowLocationSheet(true)}
+            >
+              <Image source={imgImage40} style={styles.locationPinImg} />
+              <Text style={styles.addressText} numberOfLines={1} ellipsizeMode="tail">
+                {currentLocation?.address || 'Select your delivery location'}
+              </Text>
+            </TouchableOpacity>
+          </View>
+
+          {/* Right Column: Free Delivery Pill + Profile/Menu Pill */}
+          <View style={styles.headerRightCol}>
+            <TouchableOpacity
+              style={styles.freeDeliveryPill}
+              activeOpacity={0.85}
+              onPress={() => {
+                if (Platform.OS === 'android') {
+                  ToastAndroid.show('FREE DELIVERY is active on all orders with one', ToastAndroid.SHORT);
+                }
+              }}
+            >
+              <Text style={styles.freeText}>FREE</Text>
+              <Text style={styles.deliveryText}>DELIVERY</Text>
+              <Image source={imgImage43} style={styles.scooterImg} />
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={styles.profileMenuPill}
+              activeOpacity={0.85}
+              onPress={() => onNavigateToProfile && onNavigateToProfile()}
+            >
+              <Image source={imgImage42} style={styles.profilePinImg} />
+              <Image source={imgImage41} style={styles.hamburgerImg} />
+            </TouchableOpacity>
+          </View>
+        </View>
+
+        {/* Unserviceable Body View */}
+        <UnserviceableLocationView />
+
+        <LocationSelectorSheet
+          visible={showLocationSheet}
+          onClose={() => setShowLocationSheet(false)}
+          onLocationSelected={setCurrentLocation}
+        />
+      </View>
+    );
+  }
 
   return (
     <View style={styles.root}>
@@ -818,17 +955,39 @@ export const HomeScreen = ({
 
           {/* Functional Responsive VEG Toggle Button */}
           <TouchableOpacity
-            style={[styles.vegBtn, isVegOnly && styles.vegBtnActive]}
+            style={[styles.vegBtn, isVegMode && styles.vegBtnActive]}
             activeOpacity={0.7}
             hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
             onPress={handleToggleVeg}
           >
-            <Text style={[styles.vegBtnText, isVegOnly && styles.vegBtnTextActive]}>VEG</Text>
-            <View style={[styles.vegTrack, isVegOnly && styles.vegTrackActive]}>
-              <View style={[styles.vegThumb, isVegOnly && styles.vegThumbActive]} />
+            <Text style={[styles.vegBtnText, isVegMode && styles.vegBtnTextActive]}>VEG</Text>
+            <View style={[styles.vegTrack, isVegMode && styles.vegTrackActive]}>
+              <View style={[styles.vegThumb, isVegMode && styles.vegThumbActive]} />
             </View>
           </TouchableOpacity>
         </Animated.View>
+
+        {/* ── Active VEG MODE Banner Indicator ── */}
+        {isVegMode && (
+          <View style={styles.vegModeBanner}>
+            <View style={styles.vegModeBannerContent}>
+              <View style={styles.vegModeDot} />
+              <View style={{ flex: 1 }}>
+                <Text style={styles.vegModeBannerTitle}>🌿 Veg Mode is ON</Text>
+                <Text style={styles.vegModeBannerSubtitle} numberOfLines={1}>
+                  Showing vegetarian dishes & pure veg places
+                </Text>
+              </View>
+            </View>
+            <TouchableOpacity
+              activeOpacity={0.7}
+              onPress={handleToggleVeg}
+              style={styles.vegModeBannerDismiss}
+            >
+              <Text style={styles.vegModeBannerDismissText}>Turn Off</Text>
+            </TouchableOpacity>
+          </View>
+        )}
 
         {/* ════════════════════════════════════════════════════════════════════════
             [CHILD 3] 70% OFF HERO BANNER (Interactive Deals Activation & Glow Aura)
@@ -1251,11 +1410,11 @@ export const HomeScreen = ({
                     <Text style={styles.resetFiltersText}>Change Location</Text>
                   </TouchableOpacity>
                 )}
-                {(isVegOnly || activeExploreCat !== 'Specials' || activeDealOffer !== null) && (
+                {(isVegMode || activeExploreCat !== 'Specials' || activeDealOffer !== null) && (
                   <TouchableOpacity
                     style={styles.resetFiltersBtn}
                     onPress={() => {
-                      setIsVegOnly(false);
+                      if (isVegMode) toggleVegMode();
                       setActiveExploreCat('Specials');
                       setActiveDealOffer(null);
                     }}
@@ -1700,6 +1859,57 @@ const styles = StyleSheet.create({
   vegThumbActive: {
     alignSelf: 'flex-end',
     backgroundColor: '#FFFFFF',
+  },
+  vegModeBanner: {
+    marginHorizontal: 14 * SCALE,
+    marginTop: 8 * SCALE,
+    marginBottom: 4 * SCALE,
+    backgroundColor: '#051A0E',
+    borderWidth: 1,
+    borderColor: '#00A352',
+    borderRadius: 12 * SCALE,
+    paddingHorizontal: 12 * SCALE,
+    paddingVertical: 8 * SCALE,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  vegModeBannerContent: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flex: 1,
+    marginRight: 8 * SCALE,
+  },
+  vegModeDot: {
+    width: 8 * SCALE,
+    height: 8 * SCALE,
+    borderRadius: 4 * SCALE,
+    backgroundColor: '#00D06C',
+    marginRight: 8 * SCALE,
+  },
+  vegModeBannerTitle: {
+    fontFamily: 'Urbanist-Bold',
+    fontSize: 12 * SCALE,
+    color: '#00D06C',
+  },
+  vegModeBannerSubtitle: {
+    fontFamily: 'Urbanist-Medium',
+    fontSize: 10 * SCALE,
+    color: '#9CA3AF',
+    marginTop: 1,
+  },
+  vegModeBannerDismiss: {
+    backgroundColor: '#0A2E19',
+    borderWidth: 1,
+    borderColor: '#00A352',
+    borderRadius: 8 * SCALE,
+    paddingHorizontal: 10 * SCALE,
+    paddingVertical: 4 * SCALE,
+  },
+  vegModeBannerDismissText: {
+    fontFamily: 'Urbanist-Bold',
+    fontSize: 10 * SCALE,
+    color: '#00D06C',
   },
 
   // ── 4. 70% OFF HERO BANNER ─────────────────────────────────────

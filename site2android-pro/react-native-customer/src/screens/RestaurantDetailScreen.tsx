@@ -29,7 +29,7 @@ import {
   Animated,
   Easing,
 } from 'react-native';
-import Svg, { Line } from 'react-native-svg';
+import Svg, { Line, Path, Circle, Rect } from 'react-native-svg';
 import {
   Heart,
   MoreVertical,
@@ -58,6 +58,8 @@ import {
   isKitchenOffline,
   formatOfflineReopenMessage,
   MAX_DELIVERY_RADIUS_KM,
+  ABSOLUTE_MAX_CITY_RADIUS_KM,
+  WARN_DISTANCE_THRESHOLD_KM,
 } from '../utils/serviceability';
 import { formatRatingCount } from '../utils/ratingFormat';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -244,6 +246,7 @@ interface RestaurantDetailScreenProps {
   initialAutoOpenCheckout?: boolean;
   initialSearchQuery?: string;
   targetDishName?: string;
+  initialDiet?: 'all' | 'veg' | 'nonveg' | 'eatright';
   onNavigateToTracking?: (orderId: string) => void;
   onNavigateToCheckout?: (cartItems: SimCartItem[], restaurantId: string) => void;
   navigation?: any;
@@ -315,6 +318,7 @@ export const RestaurantDetailScreen: React.FC<RestaurantDetailScreenProps> = ({
   initialAutoOpenCheckout,
   initialSearchQuery,
   targetDishName,
+  initialDiet,
   onNavigateToTracking,
   onNavigateToCheckout,
   navigation,
@@ -330,6 +334,7 @@ export const RestaurantDetailScreen: React.FC<RestaurantDetailScreenProps> = ({
     favouriteRestaurantsList,
     currentLocation,
     foodItems: globalFoodItems = [],
+    isVegMode,
   } = useViewModel();
 
   // Dynamic Restaurant Resolution with backend fetch fallback
@@ -409,7 +414,9 @@ export const RestaurantDetailScreen: React.FC<RestaurantDetailScreenProps> = ({
   const [foodItems, setFoodItems] = useState<SimFoodItem[]>([]);
   const [isMenuLoading, setIsMenuLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState(initialSearchQuery || targetDishName || '');
-  const [selectedDiet, setSelectedDiet] = useState<'all' | 'veg' | 'nonveg' | 'eatright'>('all');
+  const [selectedDiet, setSelectedDiet] = useState<'all' | 'veg' | 'nonveg' | 'eatright'>(
+    initialDiet || (isVegMode || restaurant.isPureVeg ? 'veg' : 'all')
+  );
   const [isRatingsFilterActive, setIsRatingsFilterActive] = useState(false);
   const [showMoreMenu, setShowMoreMenu] = useState(false);
   const [showCheckoutDrawer, setShowCheckoutDrawer] = useState(false);
@@ -729,14 +736,32 @@ export const RestaurantDetailScreen: React.FC<RestaurantDetailScreenProps> = ({
     [isOfflineKitchen, restaurant]
   );
 
+  const userDeliveryAddr = currentLocation?.address || currentLocation?.label || '';
+  const [showFarAwayWarningModal, setShowFarAwayWarningModal] = useState(false);
+
   const serviceability = useMemo(() => {
     return checkCustomerServiceability(
       restaurant,
       currentLocation?.latitude,
       currentLocation?.longitude,
-      MAX_DELIVERY_RADIUS_KM
+      ABSOLUTE_MAX_CITY_RADIUS_KM,
+      userDeliveryAddr,
+      currentLocation?.city
     );
-  }, [restaurant, currentLocation?.latitude, currentLocation?.longitude]);
+  }, [restaurant, currentLocation?.latitude, currentLocation?.longitude, userDeliveryAddr, currentLocation?.city]);
+
+  // Open "Ordering from your far away favourite!" bottom sheet modal upon opening restaurant detail screen if distance >= 10km
+  const hasShownFarAwayRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    const dist = serviceability?.distanceKm ?? (typeof restaurant?.distance === 'number' ? restaurant.distance : null);
+    if (restaurant?.id && dist && dist >= 10 && serviceability.isServiceable) {
+      if (hasShownFarAwayRef.current !== restaurant.id) {
+        hasShownFarAwayRef.current = restaurant.id;
+        setShowFarAwayWarningModal(true);
+      }
+    }
+  }, [restaurant?.id, serviceability?.distanceKm, serviceability?.isServiceable, restaurant?.distance]);
 
   const isOrderingBlocked = Boolean(
     !serviceability.isServiceable &&
@@ -748,11 +773,12 @@ export const RestaurantDetailScreen: React.FC<RestaurantDetailScreenProps> = ({
   const handleOpenCustomization = (item: SimFoodItem) => {
     if (isOrderingBlocked) {
       Alert.alert(
-        serviceability.code === 'OUT_OF_DELIVERY_RANGE' ? 'Outside Delivery Area' : 'Outlet Unavailable',
-        serviceability.reason || `This restaurant cannot deliver to your location (max ${MAX_DELIVERY_RADIUS_KM} km).`
+        serviceability.code === 'DIFFERENT_CITY' ? 'Different City' : 'Outlet Unavailable',
+        serviceability.reason || `This restaurant cannot deliver to your location.`
       );
       return;
     }
+
     setSelectedDishForCustomization(item);
     setSelectedVariantIndex(0);
     setSelectedAddonIds([]);
@@ -762,11 +788,12 @@ export const RestaurantDetailScreen: React.FC<RestaurantDetailScreenProps> = ({
   const handleAddItemDirect = (item: SimFoodItem) => {
     if (isOrderingBlocked) {
       Alert.alert(
-        serviceability.code === 'OUT_OF_DELIVERY_RANGE' ? 'Outside Delivery Area' : 'Outlet Unavailable',
-        serviceability.reason || `This restaurant cannot deliver to your location (max ${MAX_DELIVERY_RADIUS_KM} km).`
+        serviceability.code === 'DIFFERENT_CITY' ? 'Different City' : 'Outlet Unavailable',
+        serviceability.reason || `This restaurant cannot deliver to your location.`
       );
       return;
     }
+
     setCart((prev) => {
       const existing = prev.find((c) => c.foodItem.id === item.id);
       if (existing) {
@@ -2050,6 +2077,106 @@ export const RestaurantDetailScreen: React.FC<RestaurantDetailScreenProps> = ({
             </View>
           </View>
         </View>
+      </Modal>
+
+      {/* ── SWIGGY-STYLE "ORDERING FROM YOUR FAR AWAY FAVOURITE!" BOTTOM SHEET MODAL ── */}
+      <Modal
+        visible={showFarAwayWarningModal}
+        transparent={true}
+        animationType="slide"
+        onRequestClose={() => setShowFarAwayWarningModal(false)}
+      >
+        <TouchableOpacity
+          style={styles.farAwayModalOverlay}
+          activeOpacity={1}
+          onPress={() => setShowFarAwayWarningModal(false)}
+        >
+          <TouchableOpacity
+            style={[styles.farAwayModalSheet, { paddingBottom: Math.max(insets.bottom, 16) + 10 }]}
+            activeOpacity={1}
+            onPress={(e) => e.stopPropagation()}
+          >
+            {/* Top Avatar Row: Delivery Partner Mascot Illustration with Pin Badge */}
+            <View style={styles.farAwayAvatarWrapper}>
+              <View style={styles.farAwayAvatarCircle}>
+                <Svg width={54 * SCALE} height={54 * SCALE} viewBox="0 0 54 54" fill="none">
+                  {/* Lavender Background */}
+                  <Circle cx="27" cy="27" r="27" fill="#ECE7FA" />
+
+                  {/* Background City Skyline */}
+                  <Rect x="7" y="16" width="9" height="26" rx="1" fill="#DDD6F4" />
+                  <Rect x="10" y="20" width="2.5" height="2.5" rx="0.5" fill="#ECE7FA" />
+                  <Rect x="10" y="25" width="2.5" height="2.5" rx="0.5" fill="#ECE7FA" />
+                  <Rect x="38" y="14" width="9" height="28" rx="1" fill="#DDD6F4" />
+                  <Rect x="41.5" y="18" width="2.5" height="2.5" rx="0.5" fill="#ECE7FA" />
+                  <Rect x="41.5" y="23" width="2.5" height="2.5" rx="0.5" fill="#ECE7FA" />
+
+                  {/* Body & Orange Uniform Shirt */}
+                  <Path d="M15 52C15 41 20 36 27 36C34 36 39 41 39 52H15Z" fill="#FC8019" />
+                  <Path d="M24 36L27 40L30 36" stroke="#FFFFFF" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+
+                  {/* Neck */}
+                  <Rect x="25" y="32" width="4" height="5" fill="#FDBA74" />
+
+                  {/* Head & Hair */}
+                  <Path d="M20 27C19 21 22 17 27 17C32 17 35 21 34 27" fill="#5D2E17" />
+                  <Circle cx="27" cy="25.5" r="7.5" fill="#FED7AA" />
+                  <Circle cx="19.5" cy="25.5" r="1.5" fill="#FED7AA" />
+                  <Circle cx="34.5" cy="25.5" r="1.5" fill="#FED7AA" />
+                  <Circle cx="24.5" cy="25" r="1.1" fill="#2E180B" />
+                  <Circle cx="29.5" cy="25" r="1.1" fill="#2E180B" />
+                  <Path d="M23 23C24 22.5 25.5 22.5 26 23" stroke="#5D2E17" strokeWidth="0.8" strokeLinecap="round" />
+                  <Path d="M28 23C28.5 22.5 30 22.5 31 23" stroke="#5D2E17" strokeWidth="0.8" strokeLinecap="round" />
+                  <Path d="M25 28C26 29.5 28 29.5 29 28" stroke="#C2410C" strokeWidth="1.2" strokeLinecap="round" fill="none" />
+
+                  {/* Cap with Visor */}
+                  <Path d="M18 22C18 16 22 13 27 13C32 13 36 16 36 22H18Z" fill="#FC8019" />
+                  <Path d="M32 20C34 20 39 21.5 41 23C41 23.5 35 23 32 22V20Z" fill="#E65100" />
+                  <Path d="M19 21.5H35" stroke="#E65100" strokeWidth="1.2" />
+
+                  {/* Thumbs Up Hand Gesture */}
+                  <Path d="M14 43L18 37" stroke="#FC8019" strokeWidth="4.5" strokeLinecap="round" />
+                  <Path d="M17 33C17 31 18.5 30.5 19 31.5C19.5 32.5 19 34.5 18 36" fill="#FED7AA" stroke="#E08B70" strokeWidth="0.8" />
+                  <Circle cx="19" cy="35" r="2.8" fill="#FED7AA" />
+                </Svg>
+              </View>
+
+              {/* Speed Pin Badge on bottom right of Avatar */}
+              <View style={styles.farAwayPinBadge}>
+                <Svg width={22 * SCALE} height={22 * SCALE} viewBox="0 0 22 22" fill="none">
+                  <Circle cx="11" cy="11" r="10" fill="#5F2EEA" stroke="#FFFFFF" strokeWidth="1.6" />
+                  {/* Motion Speed Lines */}
+                  <Path d="M4.5 8.5H7M3.5 11H6M4.5 13.5H7" stroke="#FFFFFF" strokeWidth="1.3" strokeLinecap="round" />
+                  {/* Location Pin */}
+                  <Path d="M13.5 5.5C11.5 5.5 10 7 10 9C10 11.8 13.5 15.5 13.5 15.5C13.5 15.5 17 11.8 17 9C17 7 15.5 5.5 13.5 5.5Z" fill="#FFFFFF" />
+                  <Circle cx="13.5" cy="9" r="1.3" fill="#5F2EEA" />
+                </Svg>
+              </View>
+            </View>
+
+            {/* Title */}
+            <Text style={styles.farAwaySheetTitle}>
+              Ordering from your far away favourite!
+            </Text>
+
+            {/* Notice Row with Steaming Food Bowl Icon */}
+            <View style={styles.farAwayNoticeRow}>
+              <Text style={styles.farAwayNoticeEmoji}>🍜</Text>
+              <Text style={styles.farAwayNoticeText}>
+                Far away orders generally take longer and may impact the food temperature
+              </Text>
+            </View>
+
+            {/* Primary Orange "Got it!" Action Button */}
+            <TouchableOpacity
+              style={styles.farAwayGotItBtn}
+              activeOpacity={0.88}
+              onPress={() => setShowFarAwayWarningModal(false)}
+            >
+              <Text style={styles.farAwayGotItText}>Got it!</Text>
+            </TouchableOpacity>
+          </TouchableOpacity>
+        </TouchableOpacity>
       </Modal>
     </View>
   );
@@ -3655,5 +3782,85 @@ const styles = StyleSheet.create({
     fontSize: 13.5 * SCALE,
     lineHeight: 19 * SCALE,
     color: '#F97316',
+  },
+
+  // ── Swiggy-Style "Far Away Favourite" Bottom Sheet Modal Styles ──
+  farAwayModalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.65)',
+    justifyContent: 'flex-end',
+  },
+  farAwayModalSheet: {
+    width: '100%',
+    backgroundColor: '#FFFFFF',
+    borderTopLeftRadius: 28 * SCALE,
+    borderTopRightRadius: 28 * SCALE,
+    paddingHorizontal: 22 * SCALE,
+    paddingTop: 24 * SCALE,
+  },
+  farAwayAvatarWrapper: {
+    width: 58 * SCALE,
+    height: 58 * SCALE,
+    position: 'relative',
+    marginBottom: 16 * SCALE,
+  },
+  farAwayAvatarCircle: {
+    width: 54 * SCALE,
+    height: 54 * SCALE,
+    borderRadius: 27 * SCALE,
+    overflow: 'hidden',
+    backgroundColor: '#ECE7FA',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  farAwayPinBadge: {
+    position: 'absolute',
+    bottom: -2,
+    right: -2,
+    zIndex: 3,
+    width: 22 * SCALE,
+    height: 22 * SCALE,
+  },
+  farAwaySheetTitle: {
+    fontFamily: 'Urbanist-Bold',
+    fontSize: 23 * SCALE,
+    color: '#18181B',
+    lineHeight: 29 * SCALE,
+    letterSpacing: -0.3,
+    marginBottom: 18 * SCALE,
+  },
+  farAwayNoticeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 26 * SCALE,
+  },
+  farAwayNoticeEmoji: {
+    fontSize: 24 * SCALE,
+    marginRight: 12 * SCALE,
+  },
+  farAwayNoticeText: {
+    flex: 1,
+    fontFamily: 'Urbanist-Medium',
+    fontSize: 14.5 * SCALE,
+    color: '#4B5563',
+    lineHeight: 21 * SCALE,
+  },
+  farAwayGotItBtn: {
+    backgroundColor: '#FC8019', // Swiggy Orange
+    borderRadius: 14 * SCALE,
+    paddingVertical: 15 * SCALE,
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#FC8019',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.25,
+    shadowRadius: 6,
+    elevation: 3,
+  },
+  farAwayGotItText: {
+    fontFamily: 'Urbanist-Bold',
+    fontSize: 16.5 * SCALE,
+    color: '#FFFFFF',
+    letterSpacing: 0.2,
   },
 });

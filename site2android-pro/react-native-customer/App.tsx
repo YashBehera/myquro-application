@@ -42,6 +42,7 @@ import {
   ensureCustomerNotificationChannels,
   subscribeCustomerNotifications,
 } from './src/services/pushNotifications';
+import { isValidCoordPair } from './src/utils/serviceability';
 
 // Screen Imports
 import { SplashScreen } from './src/screens/SplashScreen';
@@ -81,8 +82,26 @@ const navReorderImg  = require('./src/assets/home/figma/imgImage1.png');
 
 const MainAppContent: React.FC = () => {
   const insets = useSafeAreaInsets();
-  const { isDarkMode, authState, cartItems, allRestaurants, syncCartItems, refreshUserOrders } = useViewModel();
+  const {
+    isDarkMode,
+    authState,
+    cartItems,
+    allRestaurants,
+    restaurantsList,
+    currentLocation,
+    isLoading,
+    syncCartItems,
+    refreshUserOrders,
+  } = useViewModel();
   const theme = isDarkMode ? THEME.dark : THEME.light;
+
+  // Unserviceable check to hide bottom navigation & cart bar
+  const hasValidLocation = isValidCoordPair(currentLocation?.latitude, currentLocation?.longitude);
+  const isLocationUnserviceable =
+    !isLoading &&
+    hasValidLocation &&
+    (!restaurantsList || restaurantsList.length === 0) &&
+    Boolean(allRestaurants && allRestaurants.length > 0);
 
   const [isAppReady, setIsAppReady] = useState(false);
   const [hasSeenOnboarding, setHasSeenOnboarding] = useState(true);
@@ -98,6 +117,7 @@ const MainAppContent: React.FC = () => {
     activeMoodKey?: DiningMoodKey;
     searchQuery?: string;
     targetDishName?: string | null;
+    initialDiet?: 'all' | 'veg' | 'nonveg' | 'eatright' | null;
   }
 
   const [navStack, setNavStack] = useState<NavigationFrame[]>([
@@ -114,6 +134,7 @@ const MainAppContent: React.FC = () => {
   const activeMoodKey = currentNav.activeMoodKey || 'ROOFTOP';
   const searchQuery = currentNav.searchQuery || '';
   const targetDishName = currentNav.targetDishName || null;
+  const initialDiet = currentNav.initialDiet || null;
 
   const pushScreen = (screen: ScreenId, extra?: Partial<NavigationFrame>) => {
     setNavStack(prev => [...prev, { screen, ...extra }]);
@@ -210,12 +231,19 @@ const MainAppContent: React.FC = () => {
     checkAppInit();
   }, []);
 
-  const navigateToRestaurant = (id: string, orderId?: string | null, openCheckout?: boolean, dishName?: string | null) => {
+  const navigateToRestaurant = (
+    id: string,
+    orderId?: string | null,
+    openCheckout?: boolean,
+    dishName?: string | null,
+    diet?: 'all' | 'veg' | 'nonveg' | 'eatright' | null
+  ) => {
     pushScreen('restaurant-detail', {
       selectedRestaurantId: id,
       activeOrderId: orderId || null,
       autoOpenCheckout: !!openCheckout,
       targetDishName: dishName || null,
+      initialDiet: diet || null,
     });
   };
 
@@ -374,6 +402,7 @@ const MainAppContent: React.FC = () => {
             initialAutoOpenCheckout={autoOpenCheckout}
             initialSearchQuery={targetDishName || undefined}
             targetDishName={targetDishName || undefined}
+            initialDiet={initialDiet || undefined}
             onNavigateToTracking={navigateToTracking}
             onNavigateToCheckout={navigateToCheckout}
           />
@@ -550,7 +579,19 @@ const MainAppContent: React.FC = () => {
       </Animated.View>
 
       {/* ── FIGMA BOTTOM NAV BAR ── (node 3019:296–316) */}
-      {activeScreen !== 'restaurant-detail' && activeScreen !== 'checkout' && activeScreen !== 'cart' && activeScreen !== 'search' && activeScreen !== 'dining' && activeScreen !== 'tracking' && activeScreen !== 'profile' && activeScreen !== 'delightful-deals' && activeScreen !== 'free-treat' && activeScreen !== 'min-200' && activeScreen !== 'instamart' && activeScreen !== 'dining-category' && (
+      {!(activeScreen === 'home' && isLocationUnserviceable) &&
+        activeScreen !== 'restaurant-detail' &&
+        activeScreen !== 'checkout' &&
+        activeScreen !== 'cart' &&
+        activeScreen !== 'search' &&
+        activeScreen !== 'dining' &&
+        activeScreen !== 'tracking' &&
+        activeScreen !== 'profile' &&
+        activeScreen !== 'delightful-deals' &&
+        activeScreen !== 'free-treat' &&
+        activeScreen !== 'min-200' &&
+        activeScreen !== 'instamart' &&
+        activeScreen !== 'dining-category' && (
         <View style={[styles.bottomNavBar, { bottom: Math.max(insets.bottom, 14) }]}>
           {/* Food */}
           <TouchableOpacity
@@ -601,6 +642,7 @@ const MainAppContent: React.FC = () => {
 
       {/* Floating Cart Summary Bar with Upsell Banner on Top */}
       {cartItems.length > 0 &&
+        !(activeScreen === 'home' && isLocationUnserviceable) &&
         activeScreen !== 'checkout' &&
         activeScreen !== 'cart' &&
         activeScreen !== 'login' &&

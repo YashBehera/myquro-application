@@ -36,6 +36,7 @@ import {
   getCoordsFromPlaceId,
   reverseGeocode,
   detectCurrentLocationWithOla,
+  extractCityFromFormattedAddress,
 } from '../services/LocationService';
 
 import {
@@ -135,6 +136,7 @@ interface LocationSelectorSheetProps {
   onLocationSelected: (location: {
     label: string;
     address: string;
+    city?: string;
     latitude: number;
     longitude: number;
   }) => void;
@@ -177,9 +179,10 @@ export const LocationSelectorSheet: React.FC<LocationSelectorSheetProps> = ({
     latitudeDelta: 0.005,
     longitudeDelta: 0.005,
   });
-  const [selectedLocationInfo, setSelectedLocationInfo] = useState<{ label: string; address: string }>({
+  const [selectedLocationInfo, setSelectedLocationInfo] = useState<{ label: string; address: string; city?: string }>({
     label: currentLocation?.label || 'Select location',
     address: currentLocation?.address || '',
+    city: '',
   });
   const [isResolvingAddress, setIsResolvingAddress] = useState(false);
   const [mapSearchQuery, setMapSearchQuery] = useState('');
@@ -334,6 +337,7 @@ export const LocationSelectorSheet: React.FC<LocationSelectorSheetProps> = ({
 
     try {
       const locationResult = await detectCurrentLocationWithOla();
+      const resolvedCity = locationResult.city || extractCityFromFormattedAddress(locationResult.address);
       setMapRegion({
         latitude: locationResult.latitude,
         longitude: locationResult.longitude,
@@ -347,9 +351,10 @@ export const LocationSelectorSheet: React.FC<LocationSelectorSheetProps> = ({
       setSelectedLocationInfo({
         label: locationResult.label,
         address: locationResult.address,
+        city: resolvedCity,
       });
       setArea(locationResult.label);
-      setCity(locationResult.address.split(',')[1]?.trim() || '');
+      setCity(resolvedCity);
       olaMapRef.current?.recenter(locationResult.latitude, locationResult.longitude, 16.5);
       olaMapRef.current?.setUserLocation(locationResult.latitude, locationResult.longitude);
     } catch (err) {
@@ -363,6 +368,7 @@ export const LocationSelectorSheet: React.FC<LocationSelectorSheetProps> = ({
     setIsResolvingAddress(true);
     try {
       const locationResult = await detectCurrentLocationWithOla();
+      const resolvedCity = locationResult.city || extractCityFromFormattedAddress(locationResult.address);
       setMapRegion({
         latitude: locationResult.latitude,
         longitude: locationResult.longitude,
@@ -376,9 +382,10 @@ export const LocationSelectorSheet: React.FC<LocationSelectorSheetProps> = ({
       setSelectedLocationInfo({
         label: locationResult.label,
         address: locationResult.address,
+        city: resolvedCity,
       });
       setArea(locationResult.label);
-      setCity(locationResult.address.split(',')[1]?.trim() || '');
+      setCity(resolvedCity);
       olaMapRef.current?.recenter(locationResult.latitude, locationResult.longitude, 16.5);
       olaMapRef.current?.setUserLocation(locationResult.latitude, locationResult.longitude);
     } catch (err) {
@@ -400,9 +407,14 @@ export const LocationSelectorSheet: React.FC<LocationSelectorSheetProps> = ({
       try {
         const info = await reverseGeocode(coords.latitude, coords.longitude);
         if (info) {
-          setSelectedLocationInfo(info);
+          const resolvedCity = info.city || extractCityFromFormattedAddress(info.address);
+          setSelectedLocationInfo({
+            label: info.label,
+            address: info.address,
+            city: resolvedCity,
+          });
           setArea(info.label);
-          setCity(info.address.split(',').slice(-3, -2)[0]?.trim() || info.address.split(',')[1]?.trim() || '');
+          setCity(resolvedCity);
         }
       } catch (err) {
         console.error("Ola reverse geocode error on map drag:", err);
@@ -418,11 +430,13 @@ export const LocationSelectorSheet: React.FC<LocationSelectorSheetProps> = ({
     try {
       let lat = item.lat;
       let lng = item.lng;
+      let placeDetailsCity: string | undefined;
       if (!lat || !lng) {
         const coords = await getCoordsFromPlaceId(item.placeId);
         if (coords) {
           lat = coords.lat;
           lng = coords.lng;
+          placeDetailsCity = coords.city;
         }
       }
 
@@ -430,6 +444,7 @@ export const LocationSelectorSheet: React.FC<LocationSelectorSheetProps> = ({
         saveRecentSearch(item);
         const resolvedLabel = item.mainText || item.description?.split(',')[0] || 'Selected Location';
         const resolvedAddress = item.description || item.mainText;
+        const resolvedCity = placeDetailsCity || extractCityFromFormattedAddress(resolvedAddress);
 
         setMapRegion({
           latitude: lat,
@@ -440,9 +455,10 @@ export const LocationSelectorSheet: React.FC<LocationSelectorSheetProps> = ({
         setSelectedLocationInfo({
           label: resolvedLabel,
           address: resolvedAddress,
+          city: resolvedCity,
         });
         setArea(resolvedLabel);
-        setCity(resolvedAddress.split(',').slice(-3, -2)[0]?.trim() || resolvedAddress.split(',')[1]?.trim() || '');
+        setCity(resolvedCity);
 
         olaMapRef.current?.recenter(lat, lng, 16.5);
 
@@ -538,6 +554,7 @@ export const LocationSelectorSheet: React.FC<LocationSelectorSheetProps> = ({
       onLocationSelected({
         label: savedResult?.type || addressType,
         address: savedResult?.address || finalFullAddressText,
+        city: savedResult?.city || city.trim(),
         latitude: savedResult?.latitude || mapRegion.latitude,
         longitude: savedResult?.longitude || mapRegion.longitude,
       });
@@ -744,10 +761,10 @@ export const LocationSelectorSheet: React.FC<LocationSelectorSheetProps> = ({
 
                             const renderBadgeIcon = () => {
                               const t = item.type?.toLowerCase() || '';
-                              if (t.includes('gym')) return <GoldGymIcon size={20} />;
-                              if (t.includes('work') || t.includes('office')) return <GoldWorkIcon size={20} />;
-                              if (t.includes('kashish') || t.includes('other')) return <GoldPinIcon size={20} />;
-                              return <GoldHomeIcon size={20} />;
+                              if (t.includes('gym')) return <GoldGymIcon size={17} />;
+                              if (t.includes('work') || t.includes('office')) return <GoldWorkIcon size={17} />;
+                              if (t.includes('kashish') || t.includes('other')) return <GoldPinIcon size={17} />;
+                              return <GoldHomeIcon size={17} />;
                             };
 
                             const distanceText = item.latitude && userLocation
@@ -764,6 +781,7 @@ export const LocationSelectorSheet: React.FC<LocationSelectorSheetProps> = ({
                                       onLocationSelected({
                                         label: item.type,
                                         address: item.address || `${item.houseNo}, ${item.area}`,
+                                        city: item.city,
                                         latitude: item.latitude || mapRegion.latitude,
                                         longitude: item.longitude || mapRegion.longitude,
                                       });
@@ -848,7 +866,7 @@ export const LocationSelectorSheet: React.FC<LocationSelectorSheetProps> = ({
                             onPress={() => handleSelectSuggestion(item, false)}
                           >
                             <View style={styles.figmaLocDistanceBadge}>
-                              <GoldPinIcon size={20} />
+                              <GoldPinIcon size={17} />
                             </View>
                             <View style={styles.figmaLocAddressMiddle}>
                               <Text style={styles.figmaLocAddressName}>{item.mainText}</Text>
@@ -991,6 +1009,7 @@ export const LocationSelectorSheet: React.FC<LocationSelectorSheetProps> = ({
                           onLocationSelected({
                             label: selectedLocationInfo.label,
                             address: selectedLocationInfo.address,
+                            city: selectedLocationInfo.city,
                             latitude: mapRegion.latitude,
                             longitude: mapRegion.longitude,
                           });
@@ -1006,7 +1025,12 @@ export const LocationSelectorSheet: React.FC<LocationSelectorSheetProps> = ({
                       <TouchableOpacity
                         style={[styles.mapConfirmBtn, { flex: 1, backgroundColor: '#D4AF37' }]}
                         activeOpacity={0.8}
-                        onPress={() => setAddressStep('form')}
+                        onPress={() => {
+                          if (!city.trim() && selectedLocationInfo.address) {
+                            setCity(selectedLocationInfo.city || extractCityFromFormattedAddress(selectedLocationInfo.address));
+                          }
+                          setAddressStep('form');
+                        }}
                       >
                         <Text style={[styles.mapConfirmBtnText, { color: '#000000' }]}>
                           Save Address
@@ -1412,21 +1436,24 @@ const styles = StyleSheet.create({
     paddingVertical: 14,
   },
   figmaLocDistanceBadge: {
-    width: 48,
-    height: 58,
-    backgroundColor: '#090807',
+    minWidth: 44,
+    height: 34,
+    paddingHorizontal: 8,
+    backgroundColor: '#0E0D0B',
     borderWidth: 1,
     borderColor: '#262421',
-    borderRadius: 14,
+    borderRadius: 8,
+    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: 14,
+    gap: 5,
   },
   figmaLocDistanceText: {
     fontFamily: 'Urbanist-Bold',
-    fontSize: 10.5,
-    color: '#707070',
-    marginTop: 3,
+    fontSize: 11,
+    color: '#D4AF37',
+    letterSpacing: 0.2,
   },
   figmaLocAddressMiddle: {
     flex: 1,
