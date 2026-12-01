@@ -45,6 +45,9 @@ import { LocationSelectorSheet } from './LocationSelectorSheet';
 import { isValidCoordPair, MAX_DELIVERY_RADIUS_KM } from '../utils/serviceability';
 import { formatRatingCount } from '../utils/ratingFormat';
 import { TopSearchSheetOverlay } from '../components/TopSearchSheetOverlay';
+import { Top10CarouselSection } from '../components/Top10CarouselSection';
+import { NewlyLaunchedCarouselSection } from '../components/NewlyLaunchedCarouselSection';
+import { HeroShowcaseBanner } from '../components/HeroShowcaseBanner';
 import { UnserviceableLocationView } from '../components/UnserviceableLocationView';
 import { Restaurant } from '../types';
 import {
@@ -77,11 +80,6 @@ const imgImage36 = require('../assets/home/figma/imgImage36.png'); // Wine Store
 const imgImage35 = require('../assets/home/figma/imgImage35.png'); // Search Glass
 const imgImage34 = require('../assets/home/figma/imgImage34.png'); // Yellow Mic
 const imgBackground11 = require('../assets/home/figma/imgBackground11.png'); // Divider
-
-// 70% OFF Hero Banner Assets
-const imgImage26 = require('../assets/hero_floating_burger.png'); // New Burger
-const imgImage23 = require('../assets/hero_floating_pizza.png'); // New Pizza
-const imgNew70OffCenter = require('../assets/hero_banner_70off.png'); // New 70% Off Center
 
 // Deals Row Assets
 const imgImage22 = require('../assets/home/deal_delightful_70off.png'); // Delightful Deals (70% Off Badge)
@@ -175,6 +173,8 @@ export const HomeScreen = ({
     savedAddresses = [],
     isLoading,
     cartItems = [],
+    addToCart,
+    updateCartQuantity,
   } = useViewModel();
 
   const [showLocationSheet, setShowLocationSheet] = useState(false);
@@ -183,6 +183,8 @@ export const HomeScreen = ({
   const [activeSegment, setActiveSegment] = useState<'reorder' | 'food15'>('reorder');
   const [activeExploreCat, setActiveExploreCat] = useState('Specials');
   const [activeDealOffer, setActiveDealOffer] = useState<string | null>(null);
+  const [isNewlyLaunchedVisible, setIsNewlyLaunchedVisible] = useState(false);
+  const newlyLaunchedTopYRef = useRef<number>(Number.MAX_SAFE_INTEGER);
   const [restaurantMenuAnchor, setRestaurantMenuAnchor] = useState<{
     restaurant: Restaurant;
     top: number;
@@ -202,7 +204,6 @@ export const HomeScreen = ({
   );
 
   // ─── Cinematic Ambient & Interactive Animations ───
-  const bounceAnim = useRef(new Animated.Value(0)).current;
   const glowAnim = useRef(new Animated.Value(0.4)).current;
 
   // Staggered Entrance Animations
@@ -215,25 +216,7 @@ export const HomeScreen = ({
   const restaurantsAnim = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
-    // 1. Dual-phase Floating 3D loop for Pizza & Burger
-    Animated.loop(
-      Animated.sequence([
-        Animated.timing(bounceAnim, {
-          toValue: 1,
-          duration: 2200,
-          easing: Easing.inOut(Easing.sin),
-          useNativeDriver: true,
-        }),
-        Animated.timing(bounceAnim, {
-          toValue: 0,
-          duration: 2200,
-          easing: Easing.inOut(Easing.sin),
-          useNativeDriver: true,
-        }),
-      ])
-    ).start();
-
-    // 2. Ambient Gold Radiance Pulsing Loop
+    // Ambient Gold Radiance Pulsing Loop
     Animated.loop(
       Animated.sequence([
         Animated.timing(glowAnim, {
@@ -296,7 +279,7 @@ export const HomeScreen = ({
         useNativeDriver: true,
       }),
     ]).start();
-  }, [bounceAnim, glowAnim, headerAnim, categoryTilesAnim, searchRowAnim, heroBannerAnim, dealsRowAnim, categoriesAnim, restaurantsAnim]);
+  }, [glowAnim, headerAnim, categoryTilesAnim, searchRowAnim, heroBannerAnim, dealsRowAnim, categoriesAnim, restaurantsAnim]);
 
   const isFav = useCallback(
     (id: string) => {
@@ -535,9 +518,9 @@ export const HomeScreen = ({
     if (onNavigateToDelightfulDeals) {
       onNavigateToDelightfulDeals();
     } else {
-      setActiveDealOffer('70OFF');
+      setActiveDealOffer('DELIGHT');
       if (Platform.OS === 'android') {
-        ToastAndroid.show('Showing 70% OFF UPTO ₹140 Deals!', ToastAndroid.SHORT);
+        ToastAndroid.show('Exploring Curated Signatures!', ToastAndroid.SHORT);
       }
     }
   };
@@ -780,6 +763,15 @@ export const HomeScreen = ({
         contentContainerStyle={[styles.scrollContent, { paddingBottom: 110 + insets.bottom }]}
         showsVerticalScrollIndicator={false}
         stickyHeaderIndices={[7]}
+        scrollEventThrottle={16}
+        onScroll={(e) => {
+          if (isNewlyLaunchedVisible) return;
+          const scrollY = e.nativeEvent.contentOffset.y;
+          const viewH = e.nativeEvent.layoutMeasurement.height;
+          if (scrollY + viewH >= newlyLaunchedTopYRef.current + 120 * SCALE) {
+            setIsNewlyLaunchedVisible(true);
+          }
+        }}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
@@ -990,7 +982,7 @@ export const HomeScreen = ({
         )}
 
         {/* ════════════════════════════════════════════════════════════════════════
-            [CHILD 3] 70% OFF HERO BANNER (Interactive Deals Activation & Glow Aura)
+            [CHILD 3] ANIMATED MYQURO SHOWCASE HERO BANNER (Inspired by Top 10 & Newly Launched)
             ════════════════════════════════════════════════════════════════════════ */}
         <Animated.View
           style={{
@@ -1045,64 +1037,11 @@ export const HomeScreen = ({
             </Svg>
           </Animated.View>
 
-          <TouchableOpacity
-            style={styles.heroBanner}
-            activeOpacity={0.95}
+          <HeroShowcaseBanner
+            width={BANNER_WIDTH}
+            height={BANNER_HEIGHT}
             onPress={handleHeroBannerPress}
-          >
-            {/* Main 70% Off Banner Background wrapped to clip borders */}
-            <View style={styles.heroBgWrapper}>
-              <Image source={imgNew70OffCenter} style={styles.heroCenterBg} />
-            </View>
-
-            {/* Floating 3D Pizza over the left guide */}
-            <Animated.Image
-              source={imgImage23}
-              style={[
-                styles.absolutePizzaLeft,
-                {
-                  transform: [
-                    {
-                      rotate: bounceAnim.interpolate({
-                        inputRange: [0, 1],
-                        outputRange: ['-14deg', '-6deg'],
-                      }),
-                    },
-                    {
-                      translateY: bounceAnim.interpolate({
-                        inputRange: [0, 1],
-                        outputRange: [-10, 8],
-                      }),
-                    },
-                  ],
-                },
-              ]}
-            />
-
-            {/* Floating 3D Burger over the right guide */}
-            <Animated.Image
-              source={imgImage26}
-              style={[
-                styles.absoluteBurgerRight,
-                {
-                  transform: [
-                    {
-                      rotate: bounceAnim.interpolate({
-                        inputRange: [0, 1],
-                        outputRange: ['8deg', '15deg'],
-                      }),
-                    },
-                    {
-                      translateY: bounceAnim.interpolate({
-                        inputRange: [0, 1],
-                        outputRange: [6, -10],
-                      }),
-                    },
-                  ],
-                },
-              ]}
-            />
-          </TouchableOpacity>
+          />
         </Animated.View>
 
         {/* ════════════════════════════════════════════════════════════════════════
@@ -1339,6 +1278,39 @@ export const HomeScreen = ({
             })}
           </ScrollView>
         </Animated.View>
+
+        {/* Bistro-Style MYQURO TOP 10 Scrolling Carousel */}
+        <Top10CarouselSection
+          foodItems={foodItems}
+          restaurants={sourceRestaurants}
+          isVegMode={isVegMode}
+          cartItems={cartItems}
+          onAddToCart={addToCart}
+          onUpdateCartQuantity={updateCartQuantity}
+          onSelectRestaurant={onSelectRestaurant}
+        />
+
+        {/* Bistro-Style NEWLY LAUNCHED Cloche Dish Reveal Carousel */}
+        <View
+          onLayout={(e) => {
+            const y = e.nativeEvent.layout.y;
+            newlyLaunchedTopYRef.current = y;
+            if (!isNewlyLaunchedVisible && y + 120 * SCALE <= Dimensions.get('window').height) {
+              setIsNewlyLaunchedVisible(true);
+            }
+          }}
+        >
+          <NewlyLaunchedCarouselSection
+            foodItems={foodItems}
+            restaurants={sourceRestaurants}
+            isVegMode={isVegMode}
+            cartItems={cartItems}
+            isSectionInView={isNewlyLaunchedVisible}
+            onAddToCart={addToCart}
+            onUpdateCartQuantity={updateCartQuantity}
+            onSelectRestaurant={onSelectRestaurant}
+          />
+        </View>
 
         {/* ════════════════════════════════════════════════════════════════════════
             [CHILD 9] SECTION HEADER: "Top {count} restaurants to explore"

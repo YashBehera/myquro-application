@@ -35,6 +35,7 @@ import {
   ToastAndroid,
   StatusBar,
   Animated,
+  NativeModules,
 } from 'react-native';
 import {
   X,
@@ -63,6 +64,7 @@ export type { SimCoupon };
 import {
   RazorpayCheckoutModal,
   createRazorpayOrderOnBackend,
+  getUpiAppPackage,
   type RazorpaySuccessPayload,
 } from '../components/RazorpayCheckoutModal';
 import { OrderPaymentLoaderScreen } from './OrderPaymentLoaderScreen';
@@ -865,6 +867,63 @@ export const CheckoutScreen: React.FC<CheckoutScreenProps> = ({
           restaurantName: String(displayRestaurantName || ''),
         },
       });
+
+      const upiAppPackage = getUpiAppPackage(activePaymentMethod);
+      const m = String(activePaymentMethod || '').toLowerCase();
+      const isUpi =
+        m.includes('upi') ||
+        m.includes('gpay') ||
+        m.includes('google') ||
+        m.includes('phonepe') ||
+        m.includes('paytm') ||
+        m.includes('super') ||
+        m.includes('amazon') ||
+        m.includes('whatsapp');
+
+      const userEmail =
+        (authState as any)?.email && !(authState as any)?.email?.includes('@myquro.customer')
+          ? (authState as any)?.email
+          : 'customer@myquro.com';
+      const userContact =
+        (authState as any)?.email?.includes('@myquro.customer')
+          ? (authState as any)?.email?.replace('@myquro.customer', '')
+          : savedAddresses[0]?.receiverPhone || '9876543210';
+
+      const customUpiModule = Platform.OS === 'android' ? NativeModules?.RazorpayCustomUpi : null;
+      if (isUpi && upiAppPackage && customUpiModule && typeof customUpiModule.submitUpiIntent === 'function') {
+        try {
+          setIsProcessingPayment(false);
+          const successPayload = await customUpiModule.submitUpiIntent({
+            key: order.keyId,
+            amount: order.amountPaise,
+            currency: 'INR',
+            order_id: order.orderId,
+            email: userEmail,
+            contact: userContact,
+            method: 'upi',
+            '_[flow]': 'intent',
+            upi_app_package_name: upiAppPackage,
+          });
+          if (successPayload && successPayload.razorpay_payment_id) {
+            setRazorpayOrder(null);
+            setRazorpayProof({
+              razorpay_order_id: successPayload.razorpay_order_id || order.orderId,
+              razorpay_payment_id: successPayload.razorpay_payment_id,
+              razorpay_signature: successPayload.razorpay_signature || '',
+            });
+            setShowPaymentLoader(true);
+            return;
+          }
+        } catch (nativeErr: any) {
+          const errMsg = String(nativeErr?.message || nativeErr?.description || '');
+          setRazorpayOrder(null);
+          if (!errMsg.toLowerCase().includes('cancel') && !errMsg.toLowerCase().includes('dismiss')) {
+            Alert.alert('Payment Failed', errMsg || 'Payment was not completed. Please try again.');
+          }
+          return;
+        }
+      }
+
       setRazorpayOrder(order);
     } catch (err: any) {
       Alert.alert('Payment Setup Failed', err?.message || 'Unable to reach payment gateway.');
@@ -2034,13 +2093,13 @@ export const CheckoutScreen: React.FC<CheckoutScreenProps> = ({
         amountPaise={razorpayOrder?.amountPaise || 0}
         description={`Order from ${displayRestaurantName}`}
         prefill={{
-          name: (authState as any)?.username || (authState as any)?.user?.name || savedAddresses[0]?.receiverName || undefined,
+          name: (authState as any)?.username || (authState as any)?.user?.name || savedAddresses[0]?.receiverName || 'Customer',
           contact: (authState as any)?.email?.includes('@myquro.customer')
             ? (authState as any)?.email?.replace('@myquro.customer', '')
-            : savedAddresses[0]?.receiverPhone || undefined,
+            : savedAddresses[0]?.receiverPhone || '9876543210',
           email: (authState as any)?.email && !(authState as any)?.email?.includes('@myquro.customer')
             ? (authState as any)?.email
-            : undefined,
+            : 'customer@myquro.com',
           method: (() => {
             const m = String(selectedPayment || '').toLowerCase();
             if (
@@ -2059,6 +2118,7 @@ export const CheckoutScreen: React.FC<CheckoutScreenProps> = ({
             return undefined;
           })(),
         }}
+        upiAppPackage={getUpiAppPackage(selectedPayment)}
         onSuccess={(payload) => {
           setRazorpayOrder(null);
           setRazorpayProof(payload);

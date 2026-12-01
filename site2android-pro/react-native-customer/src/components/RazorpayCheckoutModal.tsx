@@ -115,6 +115,41 @@ export function handleExternalUpiUrl(url: string): boolean {
   return false;
 }
 
+// Known UPI app package names – not hardcoded business values, these are
+// published Android package identifiers for official payment apps.
+export const UPI_APP_PACKAGES = {
+  GOOGLE_PAY:  'com.google.android.apps.nbu.paisa.user',
+  PHONEPE:     'com.phonepe.app',
+  PAYTM:       'net.one97.paytm',
+  AMAZON_PAY:  'in.amazon.mShop.android.shopping',
+  WHATSAPP:    'com.whatsapp',
+  BHIM:        'in.org.npci.upiapp',
+} as const;
+
+/** Derives the UPI app package name from the payment method string selected by the user. */
+export function getUpiAppPackage(method: string): string | null {
+  const m = String(method || '').toLowerCase();
+  if (m.includes('google') || m.includes('gpay') || m === 'googlepay') return UPI_APP_PACKAGES.GOOGLE_PAY;
+  if (m.includes('phonepe'))  return UPI_APP_PACKAGES.PHONEPE;
+  if (m.includes('paytm'))    return UPI_APP_PACKAGES.PAYTM;
+  if (m.includes('amazon'))   return UPI_APP_PACKAGES.AMAZON_PAY;
+  if (m.includes('whatsapp')) return UPI_APP_PACKAGES.WHATSAPP;
+  if (m.includes('bhim'))     return UPI_APP_PACKAGES.BHIM;
+  return null;
+}
+
+/** Derives the Razorpay internal app key for config.display.instruments.apps */
+export function getRazorpayUpiAppKey(methodOrPackage: string): string | null {
+  const m = String(methodOrPackage || '').toLowerCase();
+  if (m.includes('google') || m.includes('gpay') || m.includes('paisa') || m === 'googlepay') return 'google_pay';
+  if (m.includes('phonepe'))  return 'phonepe';
+  if (m.includes('paytm') || m.includes('one97'))    return 'paytm';
+  if (m.includes('amazon'))   return 'amazon';
+  if (m.includes('whatsapp')) return 'whatsapp';
+  if (m.includes('bhim'))     return 'bhim';
+  return null;
+}
+
 interface RazorpayCheckoutModalProps {
   visible: boolean;
   keyId: string;
@@ -129,6 +164,8 @@ interface RazorpayCheckoutModalProps {
     email?: string;
     method?: 'upi' | 'card' | 'netbanking' | 'wallet';
   };
+  /** When set, Razorpay will trigger a direct UPI intent to this app package (bypasses Razorpay UI). */
+  upiAppPackage?: string | null;
   onSuccess: (payload: RazorpaySuccessPayload) => void;
   onCancel: () => void;
   onFailure?: (message: string) => void;
@@ -143,6 +180,7 @@ export const RazorpayCheckoutModal: React.FC<RazorpayCheckoutModalProps> = ({
   title = 'MyQuro',
   description = 'Order Payment',
   prefill,
+  upiAppPackage,
   onSuccess,
   onCancel,
   onFailure,
@@ -152,8 +190,12 @@ export const RazorpayCheckoutModal: React.FC<RazorpayCheckoutModalProps> = ({
   const webViewRef = React.useRef<WebView>(null);
 
   const checkoutHtml = useMemo(() => {
-    const isUpiOnly = prefill?.method === 'upi';
+    const isUpiOnly = prefill?.method === 'upi' || !!upiAppPackage;
     const isCardOnly = prefill?.method === 'card';
+    const preferredApp = upiAppPackage ? getRazorpayUpiAppKey(upiAppPackage) : null;
+    const upiAppsList = preferredApp
+      ? [preferredApp, ...['google_pay', 'phonepe', 'paytm'].filter((a) => a !== preferredApp)]
+      : ['google_pay', 'phonepe', 'paytm'];
 
     const options: Record<string, any> = {
       key: keyId,
@@ -164,44 +206,33 @@ export const RazorpayCheckoutModal: React.FC<RazorpayCheckoutModalProps> = ({
       order_id: orderId,
       prefill: {
         name: prefill?.name || 'MyQuro Customer',
-        contact: prefill?.contact || '',
-        email: prefill?.email || '',
-        ...(prefill?.method ? { method: prefill.method } : {}),
+        contact: prefill?.contact || '9876543210',
+        email: prefill?.email || 'customer@myquro.com',
+        ...(isUpiOnly ? { method: 'upi' } : isCardOnly ? { method: 'card' } : prefill?.method ? { method: prefill.method } : {}),
       },
       ...(isUpiOnly
         ? {
-            method: {
-              upi: true,
-              card: false,
-              netbanking: false,
-              wallet: false,
-              emi: false,
-              paylater: false,
-            },
             config: {
               display: {
                 blocks: {
                   upi_block: {
-                    name: 'Pay using UPI App',
-                    instruments: [{ method: 'upi', flows: ['intent', 'collect', 'qr'] }],
+                    name: 'Pay using UPI',
+                    instruments: [
+                      {
+                        method: 'upi',
+                        apps: upiAppsList,
+                      },
+                    ],
                   },
                 },
                 sequence: ['block.upi_block'],
-                preferences: {
-                  show_default_blocks: false,
-                },
               },
             },
           }
         : isCardOnly
         ? {
             method: {
-              upi: false,
               card: true,
-              netbanking: false,
-              wallet: false,
-              emi: false,
-              paylater: false,
             },
           }
         : {}),
@@ -292,7 +323,7 @@ export const RazorpayCheckoutModal: React.FC<RazorpayCheckoutModalProps> = ({
     </script>
   </body>
 </html>`;
-  }, [keyId, orderId, amountPaise, currency, title, description, prefill?.name, prefill?.contact, prefill?.email, prefill?.method]);
+  }, [keyId, orderId, amountPaise, currency, title, description, prefill?.name, prefill?.contact, prefill?.email, prefill?.method, upiAppPackage]);
 
   const handleMessage = (event: any) => {
     try {
