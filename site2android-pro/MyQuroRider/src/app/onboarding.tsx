@@ -50,14 +50,6 @@ const LANGUAGES: LanguageOption[] = [
   { id: 'bn', nativeName: 'বাংলা', englishName: 'Bengali' },
 ];
 
-const NEARBY_CITIES = [
-  { name: 'Bokaro', isCurrent: true },
-  { name: 'Dhanbad', isCurrent: false },
-  { name: 'Purulia', isCurrent: false },
-];
-
-const OTHER_CITIES: string[] = [];
-
 const BAD_SELFIE_LABELS = [
   'Tilted head',
   'Blurry',
@@ -124,9 +116,9 @@ export default function OnboardingScreen() {
   const [selectedLang, setSelectedLang] = useState<string>('en');
   const [mobileNumber, setMobileNumber] = useState<string>('');
   const [selectedVehicle, setSelectedVehicle] = useState<'petrol' | 'electric' | 'none' | null>('petrol');
-  const [selectedCity, setSelectedCity] = useState<string | null>('Bokaro');
+  const [selectedCity, setSelectedCity] = useState<string | null>(null);
   const [citySearchQuery, setCitySearchQuery] = useState<string>('');
-  const [selectedZone, setSelectedZone] = useState<string | null>('city_centre');
+  const [selectedZone, setSelectedZone] = useState<string | null>(null);
   const [selectedCategory, setSelectedCategory] = useState<string | null>('food_delivery');
   const [selectedTshirtSize, setSelectedTshirtSize] = useState<string>('M');
   const [deliveryAddress, setDeliveryAddress] = useState<string>('');
@@ -452,13 +444,8 @@ export default function OnboardingScreen() {
               setStep(11);
             }
           },
-          secondaryButtonText: 'Use Demo Photo',
-          onSecondaryPress: () => {
-            hideAlertModal();
-            setSelfieUri(null);
-            setSelfieBase64('mock_selfie_base64_figma_copied');
-            setStep(11);
-          },
+          secondaryButtonText: 'Cancel',
+          onSecondaryPress: hideAlertModal,
         });
         return;
       }
@@ -480,10 +467,13 @@ export default function OnboardingScreen() {
       }
     } catch (err) {
       console.error('Selfie camera error:', err);
-      // Fallback
-      setSelfieUri(null);
-      setSelfieBase64('mock_selfie_base64_figma_copied');
-      setStep(11);
+      showAlertModal({
+        type: 'info',
+        title: 'Camera Unavailable',
+        subtitle: 'Could not open camera. Please enable camera permission or choose a photo from gallery.',
+        primaryButtonText: 'OK',
+        onPrimaryPress: hideAlertModal,
+      });
     }
   };
 
@@ -649,9 +639,9 @@ export default function OnboardingScreen() {
   const handleEnterDashboard = async () => {
     setIsAuthLoading(true);
 
-    const resolvedName = aadhaarFullName || driverProfile.name || 'Delivery Partner';
-    const resolvedCity = selectedCity || 'Bokaro';
-    const resolvedZone = selectedZone || 'city_centre';
+    const resolvedName = aadhaarFullName || driverProfile.name || '';
+    const resolvedCity = selectedCity || '';
+    const resolvedZone = selectedZone || '';
     const resolvedCategory = selectedCategory === 'food_delivery' ? 'Food Delivery' : (selectedCategory || 'Food Delivery');
     const resolvedSelfie = selfieBase64
       ? (selfieBase64.startsWith('data:') || selfieBase64.startsWith('http') || selfieBase64.startsWith('file://') ? selfieBase64 : `data:image/jpeg;base64,${selfieBase64}`)
@@ -661,7 +651,7 @@ export default function OnboardingScreen() {
     updateDriverProfile({
       name: resolvedName,
       city: resolvedCity,
-      zone: resolvedZone === 'city_centre' ? 'City Centre' : resolvedZone,
+      zone: resolvedZone,
       orderCategory: resolvedCategory,
       avatarUrl: resolvedSelfie,
     });
@@ -673,23 +663,21 @@ export default function OnboardingScreen() {
       orderType: selectedCategory || 'food_delivery',
       vehicleType: selectedVehicle || 'petrol',
       selfieBase64: resolvedSelfie,
-      aadhaar: aadhaarNumberInput || '123456789012',
-      pan: 'ABCDE1234F',
+      aadhaar: aadhaarNumberInput || '',
+      pan: '',
     });
     setIsAuthLoading(false);
     router.replace('/(tabs)');
   };
 
-  const activeCities = citiesList.length > 0
-    ? citiesList
-    : NEARBY_CITIES.map((c) => ({ id: `city_${c.name.toLowerCase()}`, name: c.name, state: 'Jharkhand', isActive: true, isCurrent: c.isCurrent }));
+  const activeCities = citiesList;
 
   const filteredCities = activeCities.filter((city) =>
     city.name.toLowerCase().includes(citySearchQuery.toLowerCase())
   );
 
-  const filteredNearbyCities = filteredCities.filter((city) => city.isCurrent || city.name === 'Bokaro');
-  const filteredOtherCities = filteredCities.filter((city) => !city.isCurrent && city.name !== 'Bokaro');
+  const filteredNearbyCities = filteredCities;
+  const filteredOtherCities: typeof filteredCities = [];
 
   return (
     <TouchableWithoutFeedback onPress={Keyboard.dismiss}>
@@ -2977,29 +2965,15 @@ export default function OnboardingScreen() {
 
             <View style={styles.page7ZoneCardsContainer}>
               {(() => {
-                const fallbackZones = [
-                  {
-                    id: 'zone_city_centre',
-                    name: 'City Centre',
-                    minGuarantee: '₹4,000',
-                    weeklyEarnings: 'Upto 6,000 weekly earnings',
-                    distance: '3 km',
-                    isBestZone: true,
-                    isOpen: true,
-                  },
-                  {
-                    id: 'zone_jainamore',
-                    name: 'Jainamore',
-                    minGuarantee: '₹4,000',
-                    weeklyEarnings: 'Upto 8,000 weekly earnings',
-                    distance: '16 km',
-                    isBestZone: false,
-                    isOpen: false,
-                    noOpeningReason: 'No opening currently',
-                  },
-                ];
+                const activeZones = zonesList;
 
-                const activeZones = zonesList.length > 0 ? zonesList : fallbackZones;
+                if (activeZones.length === 0) {
+                  return (
+                    <Text style={{ color: '#A6A6A6', textAlign: 'center', marginTop: 24, fontSize: 14 }}>
+                      {isLoadingZones ? 'Loading available zones...' : 'No active zones found for this city.'}
+                    </Text>
+                  );
+                }
 
                 return activeZones.map((zone) => {
                   const isSelected = selectedZone === zone.id;

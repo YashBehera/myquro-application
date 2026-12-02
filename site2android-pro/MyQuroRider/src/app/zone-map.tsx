@@ -16,37 +16,51 @@ import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { WebView } from 'react-native-webview';
 import * as Location from 'expo-location';
-import { OLA_MAPS_API_KEY } from '../config';
+import { OLA_MAPS_API_KEY, BACKEND_URL } from '../config';
+import { useRider } from '../context/RiderContext';
 
-const BHUBANESWAR_LAT = 20.2520;
-const BHUBANESWAR_LNG = 85.7870;
 const COLLAPSED_OFFSET = 185; // Distance to slide down bottom sheet
 
-const PICKUP_STORES = [
-  {
-    id: 'store_1',
-    name: 'Cosmopolis Cafe Lounge',
-    lat: 20.2462,
-    lng: 85.7865,
-    distance: '0.1 kms',
-  },
-  {
-    id: 'store_2',
-    name: 'Khandagiri Caves Sweet Shop',
-    lat: 20.2585,
-    lng: 85.7860,
-    distance: '1.2 kms',
-  },
-  {
-    id: 'store_3',
-    name: 'ITER College Food Court',
-    lat: 20.2515,
-    lng: 85.8012,
-    distance: '1.8 kms',
-  },
-];
+type Store = {
+  id: string;
+  name: string;
+  lat: number;
+  lng: number;
+  distance: string;
+  city?: string | null;
+  address?: string | null;
+};
 
-const getOlaMapHtml = (apiKey: string) => `
+function haversineKm(lat1: number, lng1: number, lat2: number, lng2: number): number {
+  const toRad = (v: number) => (v * Math.PI) / 180;
+  const R = 6371;
+  const dLat = toRad(lat2 - lat1);
+  const dLng = toRad(lng2 - lng1);
+  const a =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) * Math.sin(dLng / 2);
+  return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+function buildZoneBox(centerLng: number, centerLat: number, delta = 0.025): [number, number][] {
+  return [
+    [centerLng - delta, centerLat + delta],
+    [centerLng + delta, centerLat + delta],
+    [centerLng + delta, centerLat - delta],
+    [centerLng - delta, centerLat - delta],
+    [centerLng - delta, centerLat + delta],
+  ];
+}
+
+const getOlaMapHtml = (
+  apiKey: string,
+  centerLng: number,
+  centerLat: number,
+  zoneLabel: string,
+  stores: Store[]
+) => {
+  const polygon = buildZoneBox(centerLng, centerLat);
+  return `
 <!DOCTYPE html>
 <html>
 <head>
@@ -117,22 +131,16 @@ const getOlaMapHtml = (apiKey: string) => `
     let map = null;
     let userMarker = null;
 
-    const storeData = [
-      { id: 'store_1', name: 'Cosmopolis Cafe Lounge', lat: 20.2462, lng: 85.7865, distance: '0.1 kms' },
-      { id: 'store_2', name: 'Khandagiri Caves Sweet Shop',        lat: 20.2585, lng: 85.7860, distance: '1.2 kms' },
-      { id: 'store_3', name: 'ITER College Food Court',         lat: 20.2515, lng: 85.8012, distance: '1.8 kms' },
-    ];
+    const storeData = ${JSON.stringify(stores)};
 
     const storeIcons = [
-      '<svg width="15" height="15" viewBox="0 0 24 24" fill="white"><path d="M20 3H4v10c0 2.21 1.79 4 4 4h6c2.21 0 4-1.79 4-4v-3h2c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm0 5h-2V5h2v3zM4 19h16v2H4z"/></svg>',
-      '<svg width="15" height="15" viewBox="0 0 24 24" fill="white"><path d="M19 6h-2c0-2.76-2.24-5-5-5S7 3.24 7 6H5c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2zm-7-3c1.66 0 3 1.34 3 3H9c0-1.66 1.34-3 3-3zm7 17H5V8h14v12z"/></svg>',
       '<svg width="15" height="15" viewBox="0 0 24 24" fill="white"><path d="M11 9H9V2H7v7H5V2H3v7c0 2.12 1.66 3.84 3.75 3.97V22h2.5v-9.03C11.34 12.84 13 11.12 13 9V2h-2v7zm5-3v8h2.5v8H21V2c-2.76 0-5 2.24-5 4z"/></svg>',
     ];
 
     map = new maplibregl.Map({
       container: 'map',
       style: 'https://api.olamaps.io/tiles/vector/v1/styles/default-light-standard/style.json',
-      center: [${BHUBANESWAR_LNG}, ${BHUBANESWAR_LAT}],
+      center: [${centerLng}, ${centerLat}],
       zoom: 13.5,
       attributionControl: false,
       dragPan: true,
@@ -147,51 +155,24 @@ const getOlaMapHtml = (apiKey: string) => `
     });
 
     map.on('load', () => {
-      // 1. Cosmopolis / Khandagiri Zone (Active - Gold)
       map.addSource('zone-polygon-active', {
         type: 'geojson',
         data: {
           type: 'Feature',
           geometry: {
             type: 'Polygon',
-            coordinates: [[
-              [85.7800, 20.2600],
-              [85.8000, 20.2500],
-              [85.7900, 20.2350],
-              [85.7750, 20.2400],
-              [85.7800, 20.2600]
-            ]]
+            coordinates: [${JSON.stringify(polygon)}]
           }
         }
       });
       map.addLayer({ id: 'zone-fill-active', type: 'fill', source: 'zone-polygon-active', paint: { 'fill-color': '#eab308', 'fill-opacity': 0.18 } });
       map.addLayer({ id: 'zone-stroke-active', type: 'line', source: 'zone-polygon-active', paint: { 'line-color': '#eab308', 'line-width': 2.5 } });
 
-      // 2. Patia / KIIT Zone (Inactive - Outside - Gray)
-      map.addSource('zone-polygon-inactive', {
-        type: 'geojson',
-        data: {
-          type: 'Feature',
-          geometry: {
-            type: 'Polygon',
-            coordinates: [[
-              [85.8100, 20.3600],
-              [85.8300, 20.3600],
-              [85.8300, 20.3400],
-              [85.8100, 20.3400],
-              [85.8100, 20.3600]
-            ]]
-          }
-        }
-      });
-      map.addLayer({ id: 'zone-fill-inactive', type: 'fill', source: 'zone-polygon-inactive', paint: { 'fill-color': '#9ca3af', 'fill-opacity': 0.15 } });
-      map.addLayer({ id: 'zone-stroke-inactive', type: 'line', source: 'zone-polygon-inactive', paint: { 'line-color': '#9ca3af', 'line-dasharray': [2, 2], 'line-width': 2.0 } });
-
-      // Store cluster markers with tap → post message to React Native
+      // Partner pickup markers with tap → post message to React Native
       storeData.forEach((store, i) => {
         const el = document.createElement('div');
         el.className = 'cluster-marker';
-        el.innerHTML = storeIcons[i];
+        el.innerHTML = storeIcons[i % storeIcons.length];
         el.addEventListener('click', () => {
           window.ReactNativeWebView && window.ReactNativeWebView.postMessage(JSON.stringify({
             type: 'STORE_SELECTED',
@@ -205,17 +186,10 @@ const getOlaMapHtml = (apiKey: string) => `
         new maplibregl.Marker({ element: el }).setLngLat([store.lng, store.lat]).addTo(map);
       });
 
-      // Zone Labels
       const labelActive = document.createElement('div');
       labelActive.className = 'zone-label';
-      labelActive.innerText = 'Bhubaneswar Zone 1 (Active)';
-      new maplibregl.Marker({ element: labelActive, anchor: 'top' }).setLngLat([85.7870, 20.2450]).addTo(map);
-
-      const labelInactive = document.createElement('div');
-      labelInactive.className = 'zone-label';
-      labelInactive.style.color = '#6b7280';
-      labelInactive.innerText = 'Patia Zone 2 (Inactive)';
-      new maplibregl.Marker({ element: labelInactive, anchor: 'top' }).setLngLat([85.8200, 20.3500]).addTo(map);
+      labelActive.innerText = ${JSON.stringify(zoneLabel)};
+      new maplibregl.Marker({ element: labelActive, anchor: 'top' }).setLngLat([${centerLng}, ${centerLat}]).addTo(map);
     });
 
     window.recenterMap = function(lng, lat) {
@@ -237,36 +211,18 @@ const getOlaMapHtml = (apiKey: string) => `
 </body>
 </html>
 `;
-
-const ACTIVE_ZONE_POLYGON: [number, number][] = [
-  [85.7800, 20.2600],
-  [85.8000, 20.2500],
-  [85.7900, 20.2350],
-  [85.7750, 20.2400],
-];
-
-function isPointInPolygon(point: [number, number], polygon: [number, number][]) {
-  const [x, y] = point;
-  let inside = false;
-  for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
-    const xi = polygon[i][0], yi = polygon[i][1];
-    const xj = polygon[j][0], yj = polygon[j][1];
-    const intersect = ((yi > y) !== (yj > y))
-        && (x < (xj - xi) * (y - yi) / (yj - yi) + xi);
-    if (intersect) inside = !inside;
-  }
-  return inside;
-}
-
-type Store = typeof PICKUP_STORES[0];
+};
 
 export default function ZoneMapScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const webViewRef = useRef<WebView>(null);
+  const { sessionToken, driverProfile } = useRider();
 
   const [isLocating, setIsLocating] = useState(false);
   const [userLocation, setUserLocation] = useState<{ latitude: number; longitude: number } | null>(null);
+  const [pickupStores, setPickupStores] = useState<Store[]>([]);
+  const [zoneLabel, setZoneLabel] = useState<string>(driverProfile.zone || 'Active Zone');
   const [selectedStore, setSelectedStore] = useState<Store | null>(null);
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [isInsideZone, setIsInsideZone] = useState(true);
@@ -280,26 +236,71 @@ export default function ZoneMapScreen() {
   useEffect(() => {
     let isMounted = true;
     (async () => {
+      let currentCoords: { latitude: number; longitude: number } | null = null;
       try {
         const { status } = await Location.requestForegroundPermissionsAsync();
         if (status === 'granted') {
           const loc = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
           if (isMounted && loc?.coords) {
-            const coords = { latitude: loc.coords.latitude, longitude: loc.coords.longitude };
-            setUserLocation(coords);
-            const inside = isPointInPolygon([loc.coords.longitude, loc.coords.latitude], ACTIVE_ZONE_POLYGON);
-            setIsInsideZone(inside);
+            currentCoords = { latitude: loc.coords.latitude, longitude: loc.coords.longitude };
+            setUserLocation(currentCoords);
             webViewRef.current?.injectJavaScript(
-              `if (window.setUserLocation) { window.setUserLocation(${coords.longitude}, ${coords.latitude}); } true;`
+              `if (window.setUserLocation) { window.setUserLocation(${currentCoords.longitude}, ${currentCoords.latitude}); } true;`
             );
           }
         }
       } catch (err) {
         console.warn('Location error:', err);
       }
+
+      if (!sessionToken) return;
+      try {
+        const res = await fetch(`${BACKEND_URL}/api/delivery/rider/zone-overview`, {
+          headers: { Authorization: `Bearer ${sessionToken}` },
+        });
+        if (!res.ok) return;
+        const data = await res.json();
+        if (!isMounted) return;
+
+        const rawStores = Array.isArray(data.pickupLocations) ? data.pickupLocations : [];
+        const formattedStores: Store[] = rawStores.map((s: any) => {
+          const distKm = currentCoords
+            ? haversineKm(currentCoords.latitude, currentCoords.longitude, s.lat, s.lng)
+            : null;
+          return {
+            id: s.id,
+            name: s.name,
+            lat: s.lat,
+            lng: s.lng,
+            city: s.city,
+            address: s.address,
+            distance: distKm !== null ? `${distKm.toFixed(1)} kms` : s.city || '',
+          };
+        });
+        setPickupStores(formattedStores);
+
+        const matchedZone = Array.isArray(data.zones)
+          ? data.zones.find((z: any) => z.id === data.riderZoneId || z.name === driverProfile.zone) || data.zones[0]
+          : null;
+        if (matchedZone?.name) {
+          setZoneLabel(`${matchedZone.name}${matchedZone.cityName ? ` (${matchedZone.cityName})` : ''}`);
+        }
+
+        if (currentCoords && formattedStores.length > 0) {
+          const minDist = Math.min(
+            ...formattedStores.map((s) => haversineKm(currentCoords!.latitude, currentCoords!.longitude, s.lat, s.lng))
+          );
+          setIsInsideZone(minDist <= 12);
+        }
+      } catch (err) {
+        console.warn('Zone overview fetch error:', err);
+      }
     })();
     return () => { isMounted = false; };
-  }, []);
+  }, [sessionToken]);
+
+  const mapCenterLng = pickupStores[0]?.lng ?? userLocation?.longitude ?? 85.7953;
+  const mapCenterLat = pickupStores[0]?.lat ?? userLocation?.latitude ?? 20.2803;
 
   const handleClose = () => {
     if (router.canGoBack()) router.back();
@@ -308,8 +309,10 @@ export default function ZoneMapScreen() {
 
   const handleRecenter = () => {
     setIsLocating(true);
+    const targetLng = userLocation?.longitude ?? mapCenterLng;
+    const targetLat = userLocation?.latitude ?? mapCenterLat;
     webViewRef.current?.injectJavaScript(
-      `if (window.recenterMap) { window.recenterMap(${BHUBANESWAR_LNG}, ${BHUBANESWAR_LAT}); } true;`
+      `if (window.recenterMap) { window.recenterMap(${targetLng}, ${targetLat}); } true;`
     );
     setTimeout(() => setIsLocating(false), 800);
   };
@@ -318,7 +321,7 @@ export default function ZoneMapScreen() {
     try {
       const msg = JSON.parse(event.nativeEvent.data);
       if (msg.type === 'STORE_SELECTED') {
-        const store = PICKUP_STORES.find(s => s.id === msg.storeId);
+        const store = pickupStores.find(s => s.id === msg.storeId);
         if (store) showWaitModal(store);
       }
     } catch (_) {}
@@ -423,7 +426,7 @@ export default function ZoneMapScreen() {
       {/* FULL-SCREEN OLA MAPS */}
       <WebView
         ref={webViewRef}
-        source={{ html: getOlaMapHtml(OLA_MAPS_API_KEY) }}
+        source={{ html: getOlaMapHtml(OLA_MAPS_API_KEY, mapCenterLng, mapCenterLat, zoneLabel, pickupStores) }}
         style={StyleSheet.absoluteFill}
         originWhitelist={['*']}
         javaScriptEnabled={true}
@@ -547,7 +550,11 @@ export default function ZoneMapScreen() {
           <View style={styles.pickupSectionContainer}>
             <Text style={styles.sectionHeaderTitle}>Popular pickup points near you</Text>
 
-            {PICKUP_STORES.map((store) => (
+            {pickupStores.length === 0 ? (
+              <Text style={{ color: '#A6A6A6', fontSize: 13, paddingVertical: 12 }}>
+                No active partner pickup points in your selected zone yet.
+              </Text>
+            ) : pickupStores.map((store) => (
               <TouchableOpacity
                 key={store.id}
                 style={styles.storeCard}
@@ -557,7 +564,7 @@ export default function ZoneMapScreen() {
                 <View style={styles.storeCardLeft}>
                   <View style={styles.storeIconCircle}>
                     <Ionicons
-                      name={store.id === 'store_1' ? 'cafe-outline' : store.id === 'store_2' ? 'storefront-outline' : 'restaurant-outline'}
+                      name="restaurant-outline"
                       size={18}
                       color="#FFFFFF"
                     />

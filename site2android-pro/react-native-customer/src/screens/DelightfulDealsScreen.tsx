@@ -84,15 +84,15 @@ export const DelightfulDealsScreen: React.FC<DelightfulDealsScreenProps> = ({
         idx % 3 === 0
           ? '70% OFF'
           : idx % 3 === 1
-          ? 'ITEMS STARTING AT 49'
-          : 'UPTO 60% OFF';
+            ? 'ITEMS STARTING AT 49'
+            : 'UPTO 60% OFF';
       const subDiscount =
         idx % 3 === 0 ? 'UPTO ₹140' : idx % 3 === 1 ? 'FROM ₹49' : 'UPTO ₹120';
       const imgUri =
         typeof r.image === 'string'
           ? r.image
           : (r.image as any)?.uri ||
-            'https://images.unsplash.com/photo-1555939594-58d7cb561ad1?w=600&auto=format&fit=crop&q=80';
+          'https://images.unsplash.com/photo-1555939594-58d7cb561ad1?w=600&auto=format&fit=crop&q=80';
 
       return {
         id: r.id,
@@ -143,7 +143,7 @@ export const DelightfulDealsScreen: React.FC<DelightfulDealsScreenProps> = ({
         typeof r.image === 'string'
           ? r.image
           : (r.image as any)?.uri ||
-            'https://images.unsplash.com/photo-1626777552726-4a6b54c97e46?w=600&auto=format&fit=crop&q=80';
+          'https://images.unsplash.com/photo-1626777552726-4a6b54c97e46?w=600&auto=format&fit=crop&q=80';
       const distStr =
         typeof r.distance === 'number' && !isNaN(r.distance) ? `${r.distance.toFixed(1)} km` : '4.5 km';
 
@@ -245,7 +245,7 @@ export const DelightfulDealsScreen: React.FC<DelightfulDealsScreenProps> = ({
           <Text style={[styles.bgRupee, { top: 18, right: 20 }]}>₹</Text>
           <Text style={[styles.bgRupee, { top: 52, right: 35, opacity: 0.08 }]}>₹</Text>
           <Text style={[styles.bgRupee, { top: 90, right: 14, opacity: 0.12 }]}>₹</Text>
-          
+
           {/* Rupee symbols positioned specifically around and behind the dish area */}
           <Text style={[styles.bgRupee, { top: 130, left: 24, opacity: 0.11, transform: [{ rotate: '15deg' }, { scale: 0.9 }] }]}>₹</Text>
           <Text style={[styles.bgRupee, { top: 140, right: 28, opacity: 0.13, transform: [{ rotate: '-25deg' }, { scale: 1.1 }] }]}>₹</Text>
@@ -433,7 +433,7 @@ export const DelightfulDealsScreen: React.FC<DelightfulDealsScreenProps> = ({
                   <ArrowRight size={13} color="#DEA430" />
                 </TouchableOpacity>
               </View>
-              
+
               <View style={styles.flavourRight}>
                 <Image source={require('../assets/home/sweet_truth_cake.jpg')} style={styles.flavourCakeImg} />
                 <View style={styles.brandBadge}>
@@ -453,7 +453,7 @@ export const DelightfulDealsScreen: React.FC<DelightfulDealsScreenProps> = ({
                   <ArrowRight size={13} color="#DEA430" />
                 </TouchableOpacity>
               </View>
-              
+
               <View style={styles.flavourRight}>
                 <Image source={{ uri: 'https://images.unsplash.com/photo-1513639776629-7b61b0ac49cb?w=400&q=80' }} style={styles.flavourCakeImg} />
                 <View style={styles.brandBadge}>
@@ -506,7 +506,7 @@ export const DelightfulDealsScreen: React.FC<DelightfulDealsScreenProps> = ({
                   {/* Left: Thumbnail Image */}
                   <View style={styles.exploreThumbWrap}>
                     <Image source={{ uri: item.image }} style={styles.exploreThumbImg} />
-                    
+
                     <TouchableOpacity
                       style={styles.exploreHeartBtn}
                       activeOpacity={0.8}
@@ -862,7 +862,7 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: '#DEA430',
   },
-  
+
   // Cravings
   cravingsSection: {
     marginBottom: 24,

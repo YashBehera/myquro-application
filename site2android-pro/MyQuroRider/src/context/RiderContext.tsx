@@ -94,6 +94,7 @@ export interface RiderContextType {
   sendOtp: (phone: string) => Promise<boolean>;
   verifyOtp: (phone: string, otp: string) => Promise<{ success: boolean; onboardingCompleted: boolean }>;
   logout: () => Promise<void>;
+  deleteAccount: () => Promise<void>;
   completeOnboarding: (data: any) => Promise<boolean>;
   chatMessages: any[];
   sendChatMessage: (text: string) => Promise<void>;
@@ -835,6 +836,28 @@ export const RiderProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }
   };
 
+  const deleteAccount = async () => {
+    let token = sessionToken;
+    if (!token) {
+      const stored = await AsyncStorage.getItem('@rider_auth');
+      if (stored) token = JSON.parse(stored).token;
+    }
+    if (token) {
+      const res = await fetch(`${BACKEND_URL}/api/delivery/auth/me`, {
+        method: 'DELETE',
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Content-Type': 'application/json',
+        },
+      });
+      if (!res.ok && res.status !== 404) {
+        const errData = await res.json().catch(() => ({}));
+        throw new Error(errData.message || 'Failed to delete rider account. Please try again later.');
+      }
+    }
+    await logout();
+  };
+
   const completeOnboarding = async (data: any): Promise<boolean> => {
     try {
       // Get the latest token — either from state or AsyncStorage
@@ -976,6 +999,7 @@ export const RiderProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         sendOtp,
         verifyOtp,
         logout,
+        deleteAccount,
         completeOnboarding,
         chatMessages,
         sendChatMessage,

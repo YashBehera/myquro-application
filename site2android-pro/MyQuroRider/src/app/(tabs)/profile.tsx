@@ -9,9 +9,9 @@ export default function ProfileScreen() {
   const { driverProfile, updateDriverProfile } = useRider();
 
   const vehicles = [
-    { type: 'scooter', name: 'Hero Electric Nyx Scooter', plate: 'MH-02-EQ-4920' },
-    { type: 'bike', name: 'Bajaj Chetak EV', plate: 'MH-01-EV-8821' },
-    { type: 'car', name: 'Tata XPRES-T EV', plate: 'MH-04-TX-1029' },
+    { type: 'scooter', name: 'Electric / Petrol Scooter', plate: driverProfile.vehiclePlate || 'Registered Vehicle' },
+    { type: 'bike', name: 'Motorcycle / Bike', plate: driverProfile.vehiclePlate || 'Registered Vehicle' },
+    { type: 'car', name: 'Electric / Compact Car', plate: driverProfile.vehiclePlate || 'Registered Vehicle' },
   ] as const;
 
   const handleSelectVehicle = (vehicle: typeof vehicles[number]) => {
@@ -73,10 +73,10 @@ export default function ProfileScreen() {
       <View style={styles.section}>
         <Text style={styles.sectionTitle}>Active Vehicle</Text>
         {vehicles.map((v) => {
-          const isSelected = driverProfile.vehiclePlate === v.plate;
+          const isSelected = driverProfile.vehicleType === v.type;
           return (
             <TouchableOpacity
-              key={v.plate}
+              key={v.type}
               style={[styles.vehicleCard, isSelected && styles.vehicleCardSelected]}
               onPress={() => handleSelectVehicle(v)}
             >

@@ -204,4 +204,33 @@ router.get("/me", requireAuth, async (req: any, res) => {
   }
 });
 
+// Delete / anonymize authenticated user account (Google Play compliance)
+router.delete("/me", requireAuth, async (req: any, res) => {
+  try {
+    const userId = req.user.id;
+    const { authUsers } = await import("../db/schema/auth-users.js");
+
+    await db.delete(profiles).where(eq(profiles.userId, userId));
+    await db
+      .update(authUsers)
+      .set({
+        name: "Deleted User",
+        email: `deleted_${userId}_${Date.now()}@deleted.myquro`,
+        image: null,
+        updatedAt: new Date(),
+      })
+      .where(eq(authUsers.id, userId));
+
+    return res.status(200).json({
+      success: true,
+      message: "Account deleted successfully",
+    });
+  } catch (error) {
+    console.error("Error deleting user account:", error);
+    return res.status(500).json({
+      message: "Internal server error",
+    });
+  }
+});
+
 export default router;

@@ -5,15 +5,17 @@ import {
   Text,
   ScrollView,
   TouchableOpacity,
-  Alert,
   Platform,
   ActivityIndicator,
+  Modal,
+  Linking,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { ArrowLeft, ChevronRight } from 'lucide-react-native';
 import { scale } from './profileUtils';
 import { getSafeTopPadding, getSafeBottomPadding } from '../../utils/responsive';
+import { BACKEND_URL } from '../../config';
 
 import { notifyCustomer } from '../../utils/notify';
 interface SettingsSubViewProps {
@@ -33,6 +35,7 @@ export const SettingsSubView: React.FC<SettingsSubViewProps> = ({
   const [settingsWhatsappEnabled, setSettingsWhatsappEnabled] = useState(true);
   const [settingsCacheSize, setSettingsCacheSize] = useState('2.41 MB');
   const [isDeleting, setIsDeleting] = useState(false);
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const settingsSmsEnabled = true;
 
   const handleClearCache = async () => {
@@ -49,7 +52,25 @@ export const SettingsSubView: React.FC<SettingsSubViewProps> = ({
   };
 
   const handleDeleteAccount = () => {
-    notifyCustomer('Are you sure you want to permanently delete your MyQuro account and all personal data? This action cannot be undone.');
+    setShowDeleteConfirm(true);
+  };
+
+  const confirmDeleteAccount = async () => {
+    if (isDeleting) return;
+    setShowDeleteConfirm(false);
+    setIsDeleting(true);
+    try {
+      if (deleteAccount) {
+        await deleteAccount();
+      } else {
+        logout();
+      }
+      showToast('Account deleted');
+    } catch (e: any) {
+      notifyCustomer(e?.message || 'Failed to delete account. Please try again.');
+    } finally {
+      setIsDeleting(false);
+    }
   };
 
   return (
@@ -113,17 +134,28 @@ export const SettingsSubView: React.FC<SettingsSubViewProps> = ({
           Order related SMS cannot be disabled as they are critical to provide service.
         </Text>
 
-        {/* Group 2: App Icon */}
-        <Text style={styles.settingsSectionTitle}>APP ICON</Text>
+        {/* Group 2: Legal */}
+        <Text style={styles.settingsSectionTitle}>LEGAL</Text>
         <View style={styles.settingsCardBox}>
           <TouchableOpacity
             style={styles.settingsCardItem}
             activeOpacity={0.7}
-            onPress={() => showToast('App icon customization coming soon')}
+            onPress={() => Linking.openURL(`${BACKEND_URL}/privacy-policy`).catch(() => {})}
             accessibilityRole="button"
-            accessibilityLabel="Change App Icon"
+            accessibilityLabel="Privacy Policy"
           >
-            <Text style={styles.settingsCardLabel}>Change App Icon</Text>
+            <Text style={styles.settingsCardLabel}>Privacy Policy</Text>
+            <ChevronRight size={18} color="#d4af37" />
+          </TouchableOpacity>
+          <View style={styles.settingsDivider} />
+          <TouchableOpacity
+            style={styles.settingsCardItem}
+            activeOpacity={0.7}
+            onPress={() => Linking.openURL(`${BACKEND_URL}/terms-and-conditions`).catch(() => {})}
+            accessibilityRole="button"
+            accessibilityLabel="Terms and Conditions"
+          >
+            <Text style={styles.settingsCardLabel}>Terms &amp; Conditions</Text>
             <ChevronRight size={18} color="#d4af37" />
           </TouchableOpacity>
         </View>
@@ -164,6 +196,38 @@ export const SettingsSubView: React.FC<SettingsSubViewProps> = ({
           </TouchableOpacity>
         </View>
       </ScrollView>
+
+      <Modal
+        visible={showDeleteConfirm}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setShowDeleteConfirm(false)}
+      >
+        <View style={styles.modalBackdrop}>
+          <View style={styles.modalCard}>
+            <Text style={styles.modalTitle}>Delete MyQuro Account?</Text>
+            <Text style={styles.modalDesc}>
+              This will permanently delete your MyQuro account and personal data. This action cannot be undone.
+            </Text>
+            <View style={styles.modalActions}>
+              <TouchableOpacity
+                style={styles.modalCancelBtn}
+                onPress={() => setShowDeleteConfirm(false)}
+                activeOpacity={0.8}
+              >
+                <Text style={styles.modalCancelText}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.modalDeleteBtn}
+                onPress={confirmDeleteAccount}
+                activeOpacity={0.8}
+              >
+                <Text style={styles.modalDeleteText}>Delete</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 };
@@ -281,5 +345,66 @@ const styles = StyleSheet.create({
     fontFamily: 'Urbanist-Regular',
     fontSize: 16 * scale,
     color: '#a0a0a0',
+  },
+  settingsDivider: {
+    height: 1,
+    backgroundColor: 'rgba(255,255,255,0.08)',
+    marginHorizontal: 24 * scale,
+  },
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.75)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 24,
+  },
+  modalCard: {
+    width: '100%',
+    backgroundColor: '#141414',
+    borderRadius: 18,
+    padding: 22,
+    borderWidth: 1,
+    borderColor: 'rgba(212, 175, 55, 0.25)',
+  },
+  modalTitle: {
+    fontFamily: 'Urbanist-Bold',
+    fontSize: 18,
+    color: '#ffffff',
+    marginBottom: 8,
+  },
+  modalDesc: {
+    fontFamily: 'Urbanist-Regular',
+    fontSize: 14,
+    color: '#b0b0b0',
+    lineHeight: 20,
+    marginBottom: 20,
+  },
+  modalActions: {
+    flexDirection: 'row',
+    gap: 12,
+  },
+  modalCancelBtn: {
+    flex: 1,
+    paddingVertical: 12,
+    borderRadius: 12,
+    backgroundColor: '#242424',
+    alignItems: 'center',
+  },
+  modalCancelText: {
+    fontFamily: 'Urbanist-SemiBold',
+    fontSize: 14,
+    color: '#eae1d4',
+  },
+  modalDeleteBtn: {
+    flex: 1,
+    paddingVertical: 12,
+    borderRadius: 12,
+    backgroundColor: '#ff5a5a',
+    alignItems: 'center',
+  },
+  modalDeleteText: {
+    fontFamily: 'Urbanist-Bold',
+    fontSize: 14,
+    color: '#ffffff',
   },
 });

@@ -12,13 +12,15 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
+import { useRider } from '@/context/RiderContext';
 
 export default function ReferScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const { driverProfile } = useRider();
   const [contactNumber, setContactNumber] = useState('');
   const [contactName, setContactName] = useState('');
-  const [cityName, setCityName] = useState('Bokaro');
+  const [cityName, setCityName] = useState(driverProfile.city || '');
 
   const handleBack = () => {
     if (router.canGoBack()) {

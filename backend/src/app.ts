@@ -138,6 +138,7 @@ app.use("/api/auth", toNodeHandler(auth));
 
 app.use("/api/protected", protectedRoutes);
 app.use("/api/profile", profileRoutes);
+app.use("/api/users", profileRoutes);
 app.use("/api/user", userRoutes);
 
 /*

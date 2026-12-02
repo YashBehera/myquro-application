@@ -11,17 +11,22 @@ import {
   Modal,
   Animated,
   Easing,
+  Linking,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { CustomAlertModal, ModalType } from '../components/CustomAlertModal';
+import { useRider } from '@/context/RiderContext';
+import { BACKEND_URL } from '../config';
 
 export default function AppSettingsScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const { deleteAccount } = useRider();
   const [callSmsEnabled, setCallSmsEnabled] = useState(true);
   const [isReloadingConfig, setIsReloadingConfig] = useState(false);
+  const [isDeletingAccount, setIsDeletingAccount] = useState(false);
 
   const spinValue = useRef(new Animated.Value(0)).current;
 
@@ -59,6 +64,8 @@ export default function AppSettingsScreen() {
     subtitle: string;
     primaryButtonText?: string;
     onPrimaryPress?: () => void;
+    secondaryButtonText?: string;
+    onSecondaryPress?: () => void;
   }>({
     visible: false,
     title: '',
@@ -71,6 +78,8 @@ export default function AppSettingsScreen() {
     subtitle: string;
     primaryButtonText?: string;
     onPrimaryPress?: () => void;
+    secondaryButtonText?: string;
+    onSecondaryPress?: () => void;
   }) => {
     setCustomAlert({
       ...config,
@@ -119,6 +128,45 @@ export default function AppSettingsScreen() {
 
   const handleDeviceHealth = () => {
     router.push('/troubleshooting');
+  };
+
+  const handleOpenPrivacyPolicy = () => {
+    Linking.openURL(`${BACKEND_URL}/privacy-policy`).catch(() => {});
+  };
+
+  const handleOpenTerms = () => {
+    Linking.openURL(`${BACKEND_URL}/terms-and-conditions`).catch(() => {});
+  };
+
+  const handleDeleteAccount = () => {
+    showAlertModal({
+      type: 'shift_cancel',
+      title: 'Delete Rider Account?',
+      subtitle:
+        'This will permanently deactivate your MyQuro Rider account and remove your personal details. This action cannot be undone.',
+      primaryButtonText: isDeletingAccount ? 'Deleting...' : 'Delete Account',
+      onPrimaryPress: async () => {
+        if (isDeletingAccount) return;
+        setIsDeletingAccount(true);
+        hideAlertModal();
+        try {
+          await deleteAccount();
+          router.replace('/onboarding');
+        } catch (err: any) {
+          showAlertModal({
+            type: 'info',
+            title: 'Deletion Failed',
+            subtitle: err?.message || 'Unable to delete account right now. Please try again.',
+            primaryButtonText: 'OK',
+            onPrimaryPress: hideAlertModal,
+          });
+        } finally {
+          setIsDeletingAccount(false);
+        }
+      },
+      secondaryButtonText: 'Cancel',
+      onSecondaryPress: hideAlertModal,
+    });
   };
 
   return (
@@ -261,6 +309,84 @@ export default function AppSettingsScreen() {
               <Ionicons name="chevron-forward" size={16} color="#F2CA50" />
             </View>
           </TouchableOpacity>
+
+          <View style={styles.rowDivider} />
+
+          {/* Row 5: Privacy Policy */}
+          <TouchableOpacity
+            onPress={handleOpenPrivacyPolicy}
+            style={styles.actionRow}
+            activeOpacity={0.8}
+          >
+            <View style={styles.actionRowLeft}>
+              <View style={styles.iconCircle}>
+                <Ionicons name="shield-checkmark-outline" size={22} color="#F2CA50" />
+              </View>
+              <View style={styles.actionTextCol}>
+                <Text style={styles.actionTitleText}>Privacy Policy</Text>
+                <Text style={styles.actionSubtitleText}>
+                  Review how MyQuro collects and protects rider data
+                </Text>
+              </View>
+            </View>
+
+            <View style={styles.chevronCircle}>
+              <Ionicons name="chevron-forward" size={16} color="#F2CA50" />
+            </View>
+          </TouchableOpacity>
+
+          <View style={styles.rowDivider} />
+
+          {/* Row 6: Terms & Conditions */}
+          <TouchableOpacity
+            onPress={handleOpenTerms}
+            style={styles.actionRow}
+            activeOpacity={0.8}
+          >
+            <View style={styles.actionRowLeft}>
+              <View style={styles.iconCircle}>
+                <Ionicons name="document-text-outline" size={22} color="#F2CA50" />
+              </View>
+              <View style={styles.actionTextCol}>
+                <Text style={styles.actionTitleText}>Terms &amp; Conditions</Text>
+                <Text style={styles.actionSubtitleText}>
+                  Read MyQuro platform terms of service
+                </Text>
+              </View>
+            </View>
+
+            <View style={styles.chevronCircle}>
+              <Ionicons name="chevron-forward" size={16} color="#F2CA50" />
+            </View>
+          </TouchableOpacity>
+
+          <View style={styles.rowDivider} />
+
+          {/* Row 7: Delete Account */}
+          <TouchableOpacity
+            onPress={handleDeleteAccount}
+            style={styles.actionRow}
+            activeOpacity={0.8}
+            disabled={isDeletingAccount}
+          >
+            <View style={styles.actionRowLeft}>
+              <View style={[styles.iconCircle, { backgroundColor: 'rgba(255, 68, 68, 0.14)' }]}>
+                <Ionicons name="trash-outline" size={22} color="#FF4444" />
+              </View>
+              <View style={styles.actionTextCol}>
+                <Text style={[styles.actionTitleText, { color: '#FF4444' }]}>
+                  Delete Rider Account
+                </Text>
+                <Text style={styles.actionSubtitleText}>
+                  Permanently delete your account and personal information
+                </Text>
+              </View>
+            </View>
+
+            <View style={styles.chevronCircle}>
+              <Ionicons name="chevron-forward" size={16} color="#FF4444" />
+            </View>
+          </TouchableOpacity>
         </View>
 
         <View style={{ height: 40 }} />
@@ -317,6 +443,8 @@ export default function AppSettingsScreen() {
         subtitle={customAlert.subtitle}
         primaryButtonText={customAlert.primaryButtonText}
         onPrimaryPress={customAlert.onPrimaryPress || hideAlertModal}
+        secondaryButtonText={customAlert.secondaryButtonText}
+        onSecondaryPress={customAlert.onSecondaryPress || hideAlertModal}
         onClose={hideAlertModal}
       />
     </View>

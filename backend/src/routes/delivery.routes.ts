@@ -186,6 +186,52 @@ router.post("/auth/verify-otp", async (req, res) => {
   }
 });
 
+// DELETE /api/delivery/auth/me — Delete / anonymize rider account (Google Play compliance)
+router.delete("/auth/me", requireAuth, async (req: any, res) => {
+  try {
+    const userId = req.user.id;
+    await db
+      .update(deliveryRiders)
+      .set({
+        name: "Deleted Rider",
+        phone: `deleted_${userId}_${Date.now()}`,
+        status: "offline",
+        selfieUrl: null,
+        aadhaarNumber: null,
+        panNumber: null,
+        bankAccount: null,
+        bankIfsc: null,
+        bankHolderName: null,
+        bankName: null,
+        emergencyContactName: null,
+        emergencyContactPhone: null,
+        emergencyContactRelationship: null,
+        updatedAt: new Date(),
+      })
+      .where(eq(deliveryRiders.id, userId));
+
+    await db
+      .update(authUsers)
+      .set({
+        name: "Deleted Rider",
+        email: `deleted_${userId}_${Date.now()}@deleted.myquro.rider`,
+        image: null,
+        updatedAt: new Date(),
+      })
+      .where(eq(authUsers.id, userId));
+
+    await db.delete(authSessions).where(eq(authSessions.userId, userId));
+
+    return res.status(200).json({
+      success: true,
+      message: "Rider account deleted successfully",
+    });
+  } catch (err) {
+    console.error("❌ Delete Rider Account Error:", err);
+    return res.status(500).json({ message: "Internal server error" });
+  }
+});
+
 // GET /api/delivery/addresses
 router.get("/addresses", requireAuth, async (req: any, res) => {
   try {
@@ -669,6 +715,60 @@ router.get("/rider/profile", requireAuth, async (req: any, res) => {
     });
   } catch (err) {
     console.error("❌ GET rider profile error:", err);
+    return res.status(500).json({ message: "Internal server error" });
+  }
+});
+
+// GET /api/delivery/rider/zone-overview — Real active zones & partner pickup locations
+router.get("/rider/zone-overview", requireAuth, async (req: any, res) => {
+  try {
+    const user = req.user;
+    const [rider] = await db
+      .select()
+      .from(deliveryRiders)
+      .where(eq(deliveryRiders.id, user.id))
+      .limit(1);
+
+    const cities = await db
+      .select()
+      .from(operatingCities)
+      .where(eq(operatingCities.isActive, true));
+    const zones = await db.select().from(operatingZones);
+    const activeRestaurants = await db
+      .select({
+        id: restaurants.id,
+        name: restaurants.restaurantName,
+        city: restaurants.city,
+        address: restaurants.restaurantAddress,
+        lat: restaurants.latitude,
+        lng: restaurants.longitude,
+        status: restaurants.restaurantStatus,
+      })
+      .from(restaurants)
+      .where(eq(restaurants.restaurantStatus, "active"));
+
+    const cityById = new Map(cities.map((c) => [c.id, c]));
+    const riderCity = rider?.cityId
+      ? cities.find((c) => c.id === rider.cityId || c.name.toLowerCase() === String(rider.cityId).toLowerCase())
+      : null;
+
+    const pickupLocations = activeRestaurants
+      .filter((r) => typeof r.lat === "number" && typeof r.lng === "number")
+      .filter((r) => !riderCity || String(r.city || "").toLowerCase().includes(riderCity.name.toLowerCase()));
+
+    return res.status(200).json({
+      success: true,
+      riderCity: riderCity?.name || null,
+      riderZoneId: rider?.zoneId || null,
+      cities,
+      zones: zones.map((z) => ({
+        ...z,
+        cityName: cityById.get(z.cityId)?.name || null,
+      })),
+      pickupLocations,
+    });
+  } catch (err) {
+    console.error("❌ GET rider zone-overview error:", err);
     return res.status(500).json({ message: "Internal server error" });
   }
 });

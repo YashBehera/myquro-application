@@ -1625,10 +1625,6 @@ export const CheckoutScreen: React.FC<CheckoutScreenProps> = ({
           <Text style={styles.walletLabel}>
             WALLET: <Text style={styles.walletAmount}>₹0</Text>
           </Text>
-          <Text style={styles.walletDot}>•</Text>
-          <TouchableOpacity onPress={() => notifyCustomer("Wallet recharge coming soon")}>
-            <Text style={styles.walletAddFunds}>Add Funds</Text>
-          </TouchableOpacity>
         </View>
       </View>
 

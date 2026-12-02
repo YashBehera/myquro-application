@@ -19,12 +19,31 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Location from 'expo-location';
 import Svg, { Polygon } from 'react-native-svg';
 import { WebView } from 'react-native-webview';
-import { OLA_MAPS_API_KEY } from '../../config';
+import { OLA_MAPS_API_KEY, BACKEND_URL } from '../../config';
 import { useRider } from '../../context/RiderContext';
 import { ActiveTripCard } from '../../components/ActiveTripCard';
 import { CustomAlertModal, ModalType } from '../../components/CustomAlertModal';
 
-function getMiniMapHtml(apiKey: string): string {
+function haversineKm(lat1: number, lng1: number, lat2: number, lng2: number): number {
+  const toRad = (v: number) => (v * Math.PI) / 180;
+  const R = 6371;
+  const dLat = toRad(lat2 - lat1);
+  const dLng = toRad(lng2 - lng1);
+  const a =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) * Math.sin(dLng / 2);
+  return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+function getMiniMapHtml(apiKey: string, centerLng: number, centerLat: number): string {
+  const delta = 0.025;
+  const polygon = [
+    [centerLng - delta, centerLat + delta],
+    [centerLng + delta, centerLat + delta],
+    [centerLng + delta, centerLat - delta],
+    [centerLng - delta, centerLat - delta],
+    [centerLng - delta, centerLat + delta],
+  ];
   return `
     <!DOCTYPE html>
     <html>
@@ -51,7 +70,7 @@ function getMiniMapHtml(apiKey: string): string {
         const map = new maplibregl.Map({
           container: 'map',
           style: 'https://api.olamaps.io/tiles/vector/v1/styles/default-light-standard/style.json',
-          center: [85.7870, 20.2450],
+          center: [${centerLng}, ${centerLat}],
           zoom: 11.2,
           attributionControl: false,
           interactive: false,
@@ -61,20 +80,13 @@ function getMiniMapHtml(apiKey: string): string {
         });
 
         map.on('load', () => {
-          // Add Active Zone 1 Gold Polygon
           map.addSource('zone-polygon-active', {
             type: 'geojson',
             data: {
               type: 'Feature',
               geometry: {
                 type: 'Polygon',
-                coordinates: [[
-                  [85.7800, 20.2600],
-                  [85.8000, 20.2500],
-                  [85.7900, 20.2350],
-                  [85.7750, 20.2400],
-                  [85.7800, 20.2600]
-                ]]
+                coordinates: [${JSON.stringify(polygon)}]
               }
             }
           });
@@ -97,7 +109,6 @@ function getMiniMapHtml(apiKey: string): string {
             }
           });
 
-          // Add user location dot marker
           const el = document.createElement('div');
           el.style.width = '10px';
           el.style.height = '10px';
@@ -106,32 +117,12 @@ function getMiniMapHtml(apiKey: string): string {
           el.style.border = '1.5px solid #FFFFFF';
           el.style.boxShadow = '0 0 4px rgba(0,0,0,0.5)';
           
-          new maplibregl.Marker({ element: el }).setLngLat([85.7870, 20.2450]).addTo(map);
+          new maplibregl.Marker({ element: el }).setLngLat([${centerLng}, ${centerLat}]).addTo(map);
         });
       </script>
     </body>
     </html>
   `;
-}
-
-const ACTIVE_ZONE_POLYGON: [number, number][] = [
-  [85.7800, 20.2600],
-  [85.8000, 20.2500],
-  [85.7900, 20.2350],
-  [85.7750, 20.2400],
-];
-
-function isPointInPolygon(point: [number, number], polygon: [number, number][]) {
-  const [x, y] = point;
-  let inside = false;
-  for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
-    const xi = polygon[i][0], yi = polygon[i][1];
-    const xj = polygon[j][0], yj = polygon[j][1];
-    const intersect = ((yi > y) !== (yj > y))
-        && (x < (xj - xi) * (y - yi) / (yj - yi) + xi);
-    if (intersect) inside = !inside;
-  }
-  return inside;
 }
 
 function parseShiftTime(timeStr: string): { startMinutes: number; endMinutes: number } {
@@ -176,7 +167,26 @@ function isTimeInShiftWindow(shiftTimeStr: string): boolean {
 export default function DashboardScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { activeTrip, isOnline, toggleOnlineStatus, todayEarnings, tripsToday } = useRider();
+  const { activeTrip, isOnline, toggleOnlineStatus, todayEarnings, tripsToday, sessionToken } = useRider();
+  const [zonePickupPoints, setZonePickupPoints] = useState<{ lat: number; lng: number }[]>([]);
+
+  useEffect(() => {
+    if (!sessionToken) return;
+    fetch(`${BACKEND_URL}/api/delivery/rider/zone-overview`, {
+      headers: { Authorization: `Bearer ${sessionToken}` },
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data?.pickupLocations && Array.isArray(data.pickupLocations)) {
+          setZonePickupPoints(
+            data.pickupLocations
+              .filter((p: any) => typeof p.lat === 'number' && typeof p.lng === 'number')
+              .map((p: any) => ({ lat: p.lat, lng: p.lng }))
+          );
+        }
+      })
+      .catch(() => {});
+  }, [sessionToken]);
   const [showPermissionModal, setShowPermissionModal] = useState(false);
   const [showBookShiftModal, setShowBookShiftModal] = useState(false);
   const [showOutsideZoneModal, setShowOutsideZoneModal] = useState(false);
@@ -356,9 +366,13 @@ export default function DashboardScreen() {
         loc = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Lowest });
       }
 
-      if (loc?.coords) {
-        const inside = isPointInPolygon([loc.coords.longitude, loc.coords.latitude], ACTIVE_ZONE_POLYGON);
-        if (!inside) {
+      if (loc?.coords && zonePickupPoints.length > 0) {
+        const minDistKm = Math.min(
+          ...zonePickupPoints.map((p) =>
+            haversineKm(loc.coords.latitude, loc.coords.longitude, p.lat, p.lng)
+          )
+        );
+        if (minDistKm > 12) {
           setShowOutsideZoneModal(true);
           return;
         }
@@ -378,8 +392,13 @@ export default function DashboardScreen() {
 
     } catch (err) {
       console.warn('Go Online validation error:', err);
-      // Fallback: toggle online smoothly
-      toggleOnlineStatus();
+      showAlertModal({
+        type: 'info',
+        title: 'Location Required',
+        subtitle: 'Unable to verify your GPS location. Please enable location services and try again.',
+        primaryButtonText: 'OK',
+        onPrimaryPress: hideAlertModal,
+      });
     }
   };
 
@@ -510,7 +529,7 @@ export default function DashboardScreen() {
             {/* Right side Map & Radar visualization */}
             <View style={styles.searchingRightCol}>
               <WebView
-                source={{ html: getMiniMapHtml(OLA_MAPS_API_KEY) }}
+                source={{ html: getMiniMapHtml(OLA_MAPS_API_KEY, zonePickupPoints[0]?.lng ?? 85.7953, zonePickupPoints[0]?.lat ?? 20.2803) }}
                 style={StyleSheet.absoluteFillObject}
                 scrollEnabled={false}
                 pointerEvents="none"

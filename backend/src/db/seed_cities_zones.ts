@@ -10,11 +10,10 @@ async function main() {
     await db.execute(sql`TRUNCATE TABLE operating_zones CASCADE;`);
     await db.execute(sql`TRUNCATE TABLE operating_cities CASCADE;`);
 
-    // Insert cities
+    // Insert cities (Bokaro & Bhubaneswar only)
     const citiesToInsert = [
       { id: "city_bokaro", name: "Bokaro", state: "Jharkhand", isActive: true },
-      { id: "city_dhanbad", name: "Dhanbad", state: "Jharkhand", isActive: true },
-      { id: "city_purulia", name: "Purulia", state: "West Bengal", isActive: true },
+      { id: "city_bhubaneswar", name: "Bhubaneswar", state: "Odisha", isActive: true },
     ];
 
     for (const city of citiesToInsert) {
@@ -22,28 +21,27 @@ async function main() {
     }
     console.log("✅ Cities inserted!");
 
-    // Insert zones
+    // Insert zones (Sector 4 Bokaro & Baramunda Hotel Maharaja Bhubaneswar only)
     const zonesToInsert = [
       {
-        id: "zone_city_centre",
+        id: "zone_bokaro_sector4",
         cityId: "city_bokaro",
-        name: "City Centre",
-        distance: "3 km",
+        name: "Sector 4",
+        distance: "0-5 km",
         minGuarantee: "₹4,000",
-        weeklyEarnings: "Upto 6,000 weekly earnings",
+        weeklyEarnings: "Upto ₹6,000 weekly earnings",
         isBestZone: true,
         isOpen: true,
       },
       {
-        id: "zone_jainamore",
-        cityId: "city_bokaro",
-        name: "Jainamore",
-        distance: "16 km",
-        minGuarantee: "₹4,000",
-        weeklyEarnings: "Upto 8,000 weekly earnings",
-        isBestZone: false,
-        isOpen: false,
-        noOpeningReason: "No opening currently",
+        id: "zone_bbsr_baramunda",
+        cityId: "city_bhubaneswar",
+        name: "Baramunda (Hotel Maharaja)",
+        distance: "0-5 km",
+        minGuarantee: "₹4,500",
+        weeklyEarnings: "Upto ₹8,000 weekly earnings",
+        isBestZone: true,
+        isOpen: true,
       },
     ];
 
