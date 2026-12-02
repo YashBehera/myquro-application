@@ -26,6 +26,7 @@ import {
 } from 'lucide-react-native';
 import { getSafeTopPadding, getSafeBottomPadding } from '../utils/responsive';
 
+import { notifyCustomer } from '../utils/notify';
 interface OrderItem {
   id?: string;
   menuItemId?: string;
@@ -266,14 +267,11 @@ export const OrderRatingModal: React.FC<OrderRatingModalProps> = ({
 
   const handleSubmit = () => {
     if (!canSubmit) {
-      Alert.alert(
-        'Rating Required',
-        isFoodLocked
+      notifyCustomer(isFoodLocked
           ? 'Please select a star rating for your delivery partner.'
           : isDeliveryLocked
           ? 'Please select a star rating for your meal.'
-          : 'Please select a star rating for your meal or delivery partner.'
-      );
+          : 'Please select a star rating for your meal or delivery partner.');
       return;
     }
 

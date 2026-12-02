@@ -36,6 +36,7 @@ import { getSafeTopPadding, getSafeBottomPadding } from '../../utils/responsive'
 import { BACKEND_URL } from '../../config';
 import * as ImagePicker from 'expo-image-picker';
 
+import { notifyCustomer } from '../../utils/notify';
 interface HelpSubViewProps {
   isDarkMode: boolean;
   initialOrder?: any;
@@ -417,7 +418,7 @@ export const HelpSubView: React.FC<HelpSubViewProps> = ({
       const itemsText = items.map((it) => `${it.quantity} x ${it.name}`).join(', ');
       const customerId = customerProfile?.id;
       if (!customerId) {
-        Alert.alert('Sign In Required', 'Please sign in to submit and track support requests.');
+        notifyCustomer('Please sign in to submit and track support requests.');
         return null;
       }
 
@@ -459,7 +460,7 @@ export const HelpSubView: React.FC<HelpSubViewProps> = ({
 
       const data = await res.json();
       if (!res.ok || !data?.success || !data?.complaint?.id) {
-        Alert.alert('Support Error', data?.error || 'Could not create your support ticket. Please try again.');
+        notifyCustomer(data?.error || 'Could not create your support ticket. Please try again.');
         return null;
       }
 
@@ -468,7 +469,7 @@ export const HelpSubView: React.FC<HelpSubViewProps> = ({
       return ticket;
     } catch (err: any) {
       console.warn('Could not register complaint to backend:', err);
-      Alert.alert('Network Error', 'Could not reach support servers. Please check your connection and try again.');
+      notifyCustomer('Could not reach support servers. Please check your connection and try again.');
       return null;
     }
   };
@@ -556,11 +557,7 @@ export const HelpSubView: React.FC<HelpSubViewProps> = ({
 
       if (!perm.granted) {
         setIsProcessingPhoto(false);
-        Alert.alert(
-          source === 'camera' ? 'Camera Access Required' : 'Photo Library Access Required',
-          `Please allow ${source === 'camera' ? 'camera' : 'photo library'} access in your device settings to attach photo proof.`,
-          [{ text: 'OK' }]
-        );
+        notifyCustomer(`Please allow ${source === 'camera' ? 'camera' : 'photo library'} access in your device settings to attach photo proof.`);
         return;
       }
 
@@ -611,7 +608,7 @@ export const HelpSubView: React.FC<HelpSubViewProps> = ({
       setIsProcessingPhoto(false);
 
       if (!res.ok || !data?.success || !data?.complaint) {
-        Alert.alert('Upload Failed', data?.error || 'Could not upload photo evidence to server.');
+        notifyCustomer(data?.error || 'Could not upload photo evidence to server.');
         return;
       }
 
@@ -619,10 +616,7 @@ export const HelpSubView: React.FC<HelpSubViewProps> = ({
     } catch (err: any) {
       setIsProcessingPhoto(false);
       console.warn(`Error capturing/picking photo (${source}):`, err);
-      Alert.alert(
-        source === 'camera' ? 'Camera Error' : 'Gallery Error',
-        `Unable to open ${source === 'camera' ? 'camera' : 'photo library'}.`
-      );
+      notifyCustomer(`Unable to open ${source === 'camera' ? 'camera' : 'photo library'}.`);
     }
   };
 
@@ -660,7 +654,7 @@ export const HelpSubView: React.FC<HelpSubViewProps> = ({
 
       if (!res.ok || !data?.success || !data?.complaint) {
         setInputText(userText);
-        Alert.alert('Message Not Sent', data?.error || 'Could not send message. Please try again.');
+        notifyCustomer(data?.error || 'Could not send message. Please try again.');
         setIsSending(false);
         return;
       }
@@ -668,7 +662,7 @@ export const HelpSubView: React.FC<HelpSubViewProps> = ({
       applyBackendComplaintToChat(data.complaint);
     } catch (err) {
       setInputText(userText);
-      Alert.alert('Network Error', 'Could not send message. Please check your connection.');
+      notifyCustomer('Could not send message. Please check your connection.');
     } finally {
       setIsSending(false);
     }
@@ -691,12 +685,12 @@ export const HelpSubView: React.FC<HelpSubViewProps> = ({
       });
       const data = await res.json();
       if (!res.ok || !data?.success || !data?.complaint) {
-        Alert.alert('Update Failed', data?.error || 'Could not update resolution response.');
+        notifyCustomer(data?.error || 'Could not update resolution response.');
         return;
       }
       applyBackendComplaintToChat(data.complaint);
     } catch {
-      Alert.alert('Network Error', 'Could not submit your response. Please try again.');
+      notifyCustomer('Could not submit your response. Please try again.');
     } finally {
       setIsResolvingAction(false);
     }

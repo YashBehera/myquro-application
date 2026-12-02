@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { notifyCustomer } from '../utils/notify';
 import {
   StyleSheet,
   View,
@@ -496,20 +497,20 @@ export const LocationSelectorSheet: React.FC<LocationSelectorSheetProps> = ({
 
   const handleSaveAddress = async () => {
     if (!houseNo.trim()) {
-      Alert.alert('Required Field', 'Please enter a Flat / House No / Building name.');
+      notifyCustomer('Please enter a Flat / House No / Building name.');
       return;
     }
     if (!area.trim()) {
-      Alert.alert('Required Field', 'Please specify an Area / Locality.');
+      notifyCustomer('Please specify an Area / Locality.');
       return;
     }
     if (!isOrderingForMyself) {
       if (!receiverName.trim()) {
-        Alert.alert('Required Field', "Please enter the receiver's name.");
+        notifyCustomer("Please enter the receiver's name.");
         return;
       }
       if (!receiverPhone.trim() || receiverPhone.trim().replace(/\D/g, '').length < 10) {
-        Alert.alert('Invalid Phone', "Please enter a valid 10-digit phone number for the receiver.");
+        notifyCustomer("Please enter a valid 10-digit phone number for the receiver.");
         return;
       }
     }
@@ -562,7 +563,7 @@ export const LocationSelectorSheet: React.FC<LocationSelectorSheetProps> = ({
       onClose();
     } catch (err: any) {
       console.error("Error saving address to database:", err);
-      Alert.alert('Error', 'Unable to save address to server. Please try again.');
+      notifyCustomer('Unable to save address to server. Please try again.');
     } finally {
       setIsSavingAddress(false);
     }
@@ -575,7 +576,7 @@ export const LocationSelectorSheet: React.FC<LocationSelectorSheetProps> = ({
         title: 'Request Delivery Address',
       });
     } catch (error: any) {
-      Alert.alert('Share', error.message);
+      notifyCustomer(error.message);
     }
   };
 

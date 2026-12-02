@@ -23,7 +23,7 @@ import {
   Modal,
   Share,
 } from 'react-native';
-import Svg, { Defs, RadialGradient, Stop, Rect } from 'react-native-svg';
+import Svg, { Defs, LinearGradient as SvgLinearGradient, RadialGradient, Stop, Rect } from 'react-native-svg';
 import {
   Heart,
   MoreVertical,
@@ -37,6 +37,8 @@ import {
   Star,
   MapPin,
   Clock,
+  Search,
+  Mic,
 } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useViewModel } from '../state/MainViewModel';
@@ -47,7 +49,9 @@ import { formatRatingCount } from '../utils/ratingFormat';
 import { TopSearchSheetOverlay } from '../components/TopSearchSheetOverlay';
 import { Top10CarouselSection } from '../components/Top10CarouselSection';
 import { NewlyLaunchedCarouselSection } from '../components/NewlyLaunchedCarouselSection';
-import { HeroShowcaseBanner } from '../components/HeroShowcaseBanner';
+import { SurpriseFreebieSection } from '../components/SurpriseFreebieSection';
+import { DiningPricesHeroBanner } from '../components/DiningPricesHeroBanner';
+import { TopGoldBackdrop, CategoryTileGradient, TOP_GOLD_STATUS_COLOR } from '../components/TopSectionTheme';
 import { UnserviceableLocationView } from '../components/UnserviceableLocationView';
 import { Restaurant } from '../types';
 import {
@@ -185,6 +189,7 @@ export const HomeScreen = ({
   const [activeDealOffer, setActiveDealOffer] = useState<string | null>(null);
   const [isNewlyLaunchedVisible, setIsNewlyLaunchedVisible] = useState(false);
   const newlyLaunchedTopYRef = useRef<number>(Number.MAX_SAFE_INTEGER);
+  const homeScrollY = useRef(new Animated.Value(0)).current;
   const [restaurantMenuAnchor, setRestaurantMenuAnchor] = useState<{
     restaurant: Restaurant;
     top: number;
@@ -752,26 +757,38 @@ export const HomeScreen = ({
     );
   }
 
+  const topBackdropHeight = safeStickyTop + Math.round(776 * SCALE);
+
   return (
     <View style={styles.root}>
-      <StatusBar barStyle="light-content" backgroundColor="#000000" translucent={false} />
+      <StatusBar barStyle="light-content" backgroundColor={TOP_GOLD_STATUS_COLOR} translucent={false} />
 
-      {/* Solid Black Top Safe Area Inset / Dynamic Island Header */}
-      <View style={{ height: safeStickyTop, backgroundColor: '#000000', width: '100%' }} />
+      {/* Continuous Bright Royal Gold Backdrop starting from very top of screen through Surprise Freebie */}
+      <TopGoldBackdrop height={topBackdropHeight} scrollY={homeScrollY} idPrefix="home" />
 
-      <ScrollView
+      {/* Transparent Top Safe Area Inset so continuous top gold gradient reaches under notch */}
+      <View style={{ height: safeStickyTop, backgroundColor: 'transparent', width: '100%', zIndex: 1 }} />
+
+      <Animated.ScrollView
+        style={{ zIndex: 1 }}
         contentContainerStyle={[styles.scrollContent, { paddingBottom: 110 + insets.bottom }]}
         showsVerticalScrollIndicator={false}
-        stickyHeaderIndices={[7]}
+        stickyHeaderIndices={[8]}
         scrollEventThrottle={16}
-        onScroll={(e) => {
-          if (isNewlyLaunchedVisible) return;
-          const scrollY = e.nativeEvent.contentOffset.y;
-          const viewH = e.nativeEvent.layoutMeasurement.height;
-          if (scrollY + viewH >= newlyLaunchedTopYRef.current + 120 * SCALE) {
-            setIsNewlyLaunchedVisible(true);
+        onScroll={Animated.event(
+          [{ nativeEvent: { contentOffset: { y: homeScrollY } } }],
+          {
+            useNativeDriver: true,
+            listener: (e: any) => {
+              if (isNewlyLaunchedVisible) return;
+              const scrollY = e?.nativeEvent?.contentOffset?.y ?? 0;
+              const viewH = e?.nativeEvent?.layoutMeasurement?.height ?? 0;
+              if (scrollY + viewH >= newlyLaunchedTopYRef.current + 120 * SCALE) {
+                setIsNewlyLaunchedVisible(true);
+              }
+            },
           }
-        }}
+        )}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
@@ -882,6 +899,7 @@ export const HomeScreen = ({
               setActiveDealOffer(null);
             }}
           >
+            <CategoryTileGradient active gradId="homeFoodGrad" />
             <Image source={imgImage39} style={styles.catBurgerImg} />
             <Text style={[styles.catTileLabel, styles.catTileLabelActive]}>
               Food
@@ -894,6 +912,7 @@ export const HomeScreen = ({
             activeOpacity={0.85}
             onPress={() => onNavigateToInstamart && onNavigateToInstamart()}
           >
+            <CategoryTileGradient gradId="homeInstaGrad" />
             <View style={styles.instamartImgWrap}>
               <Image source={imgImage38} style={styles.catInstamartImg} />
               <View style={styles.minsBadge}>
@@ -909,13 +928,34 @@ export const HomeScreen = ({
             activeOpacity={0.85}
             onPress={() => onNavigateToDining && onNavigateToDining()}
           >
+            <CategoryTileGradient gradId="homeDineGrad" />
             <Image source={imgImage37} style={styles.catDineoutImg} />
             <Text style={styles.catTileLabel}>Dineout</Text>
           </TouchableOpacity>
         </Animated.View>
 
         {/* ════════════════════════════════════════════════════════════════════════
-            [CHILD 2] SEARCH BAR & FUNCTIONAL VEG TOGGLE
+            [CHILD 2] DINING PRICES BIRYANI HERO BANNER
+            ════════════════════════════════════════════════════════════════════════ */}
+        <Animated.View
+          style={{
+            position: 'relative',
+            opacity: heroBannerAnim,
+            transform: [
+              {
+                scale: heroBannerAnim.interpolate({
+                  inputRange: [0, 1],
+                  outputRange: [0.96, 1],
+                }),
+              },
+            ],
+          }}
+        >
+          <DiningPricesHeroBanner onPress={handleHeroBannerPress} />
+        </Animated.View>
+
+        {/* ════════════════════════════════════════════════════════════════════════
+            [CHILD 3] SEARCH BAR & FUNCTIONAL VEG TOGGLE
             ════════════════════════════════════════════════════════════════════════ */}
         <Animated.View
           style={[
@@ -939,10 +979,12 @@ export const HomeScreen = ({
             activeOpacity={0.9}
             onPress={() => setIsSearchSheetOpen(true)}
           >
-            <Image source={imgImage35} style={styles.searchGlassImg} />
-            <Text style={styles.searchPlaceholderText}>Search for 'Pizza' or 'Biryani'</Text>
-            <Image source={imgBackground11} style={styles.searchDividerImg} />
-            <Image source={imgImage34} style={styles.yellowMicImg} />
+            <Search size={17 * SCALE} color="#4A3208" strokeWidth={2.3} style={styles.searchGlassIcon} />
+            <Text style={styles.searchPlaceholderText} numberOfLines={1}>
+              Search for 'Pizza' or 'Biryani'
+            </Text>
+            <View style={styles.searchDividerLine} />
+            <Mic size={17 * SCALE} color="#A66905" strokeWidth={2.2} />
           </TouchableOpacity>
 
           {/* Functional Responsive VEG Toggle Button */}
@@ -959,30 +1001,8 @@ export const HomeScreen = ({
           </TouchableOpacity>
         </Animated.View>
 
-        {/* ── Active VEG MODE Banner Indicator ── */}
-        {isVegMode && (
-          <View style={styles.vegModeBanner}>
-            <View style={styles.vegModeBannerContent}>
-              <View style={styles.vegModeDot} />
-              <View style={{ flex: 1 }}>
-                <Text style={styles.vegModeBannerTitle}>🌿 Veg Mode is ON</Text>
-                <Text style={styles.vegModeBannerSubtitle} numberOfLines={1}>
-                  Showing vegetarian dishes & pure veg places
-                </Text>
-              </View>
-            </View>
-            <TouchableOpacity
-              activeOpacity={0.7}
-              onPress={handleToggleVeg}
-              style={styles.vegModeBannerDismiss}
-            >
-              <Text style={styles.vegModeBannerDismissText}>Turn Off</Text>
-            </TouchableOpacity>
-          </View>
-        )}
-
         {/* ════════════════════════════════════════════════════════════════════════
-            [CHILD 3] ANIMATED MYQURO SHOWCASE HERO BANNER (Inspired by Top 10 & Newly Launched)
+            [CHILD 4] SURPRISE FREEBIE TOP CAROUSEL
             ════════════════════════════════════════════════════════════════════════ */}
         <Animated.View
           style={{
@@ -992,60 +1012,25 @@ export const HomeScreen = ({
               {
                 scale: heroBannerAnim.interpolate({
                   inputRange: [0, 1],
-                  outputRange: [0.93, 1],
+                  outputRange: [0.96, 1],
                 }),
               },
             ],
           }}
         >
-          {/* Ambient Gold Radial Glow Aura behind Hero */}
-          <Animated.View
-            pointerEvents="none"
-            style={[
-              styles.heroAmbientGlow,
-              {
-                opacity: glowAnim,
-                transform: [
-                  {
-                    scale: glowAnim.interpolate({
-                      inputRange: [0.35, 0.9],
-                      outputRange: [0.96, 1.04],
-                    }),
-                  },
-                ],
-              },
-            ]}
-          >
-            <Svg width="100%" height="100%">
-              <Defs>
-                <RadialGradient
-                  id="heroGoldAura"
-                  cx="50%"
-                  cy="50%"
-                  rx="50%"
-                  ry="50%"
-                  fx="50%"
-                  fy="50%"
-                  gradientUnits="userSpaceOnUse"
-                >
-                  <Stop offset="0%" stopColor="#DEA430" stopOpacity="0.35" />
-                  <Stop offset="55%" stopColor="#DEA430" stopOpacity="0.12" />
-                  <Stop offset="100%" stopColor="#000000" stopOpacity="0" />
-                </RadialGradient>
-              </Defs>
-              <Rect width="100%" height="100%" fill="url(#heroGoldAura)" />
-            </Svg>
-          </Animated.View>
-
-          <HeroShowcaseBanner
-            width={BANNER_WIDTH}
-            height={BANNER_HEIGHT}
-            onPress={handleHeroBannerPress}
+          <SurpriseFreebieSection
+            foodItems={foodItems}
+            restaurants={sourceRestaurants}
+            isVegMode={isVegMode}
+            cartItems={cartItems}
+            onAddToCart={addToCart}
+            onUpdateCartQuantity={updateCartQuantity}
+            onSelectRestaurant={onSelectRestaurant}
           />
         </Animated.View>
 
         {/* ════════════════════════════════════════════════════════════════════════
-            [CHILD 5] DEALS ROW (Interactive Deals Filtering)
+            [CHILD 5] QURO PERKS (Asymmetric Obsidian Editorial Cards)
             ════════════════════════════════════════════════════════════════════════ */}
         <Animated.View
           style={[
@@ -1063,69 +1048,17 @@ export const HomeScreen = ({
             },
           ]}
         >
-          {/* Deal 1: Delightful Deals */}
-          <TouchableOpacity
-            style={[styles.dealCard, activeDealOffer === 'DELIGHT' && styles.dealCardActive]}
-            activeOpacity={0.88}
-            onPress={() => handleDealPress('DELIGHT', 'Delightful Deals')}
-          >
-            <View style={styles.dealTextWrap}>
-              <Text style={styles.dealTitle1}>Delightful</Text>
-              <Text style={styles.dealTitleGold}>Deals</Text>
-            </View>
-            <Image source={imgImage22} style={styles.dealRingImg} />
-          </TouchableOpacity>
-
-          {/* Deal 2: Get A Free Treat */}
-          <TouchableOpacity
-            style={[styles.dealCard, activeDealOffer === 'FREETREAT' && styles.dealCardActive]}
-            activeOpacity={0.88}
-            onPress={() => handleDealPress('FREETREAT', 'Get A Free Treat with one')}
-          >
-            <View style={styles.dealTextWrap}>
-              <Text style={styles.dealTitle1}>Get A</Text>
-              <Text style={styles.dealTitleGold}>Free Treat</Text>
-            </View>
-            <Image source={imgImage21} style={styles.dealTreatImg} />
-          </TouchableOpacity>
-
-          {/* Deal 3: Min. ₹200 OFF */}
-          <TouchableOpacity
-            style={[styles.dealCard, activeDealOffer === 'MIN200' && styles.dealCardActive]}
-            activeOpacity={0.88}
-            onPress={() => handleDealPress('MIN200', 'Min. ₹200 OFF on Orders')}
-          >
-            <View style={styles.dealTextWrap}>
-              <Text style={styles.dealTitle1}>Min.</Text>
-              <Text style={styles.dealTitleGold}>₹200 OFF</Text>
-            </View>
-            <Image source={imgImage20} style={styles.dealPizzaImg} />
-          </TouchableOpacity>
         </Animated.View>
 
         {/* ════════════════════════════════════════════════════════════════════════
-            [CHILD 6] REORDER / FOOD IN 15 MINS SWITCH
+            [CHILD 6] FEATURED KITCHENS SECTION HEADER (Replaces duplicate mode bar)
             ════════════════════════════════════════════════════════════════════════ */}
-        <View style={styles.segmentedContainer}>
-          <TouchableOpacity
-            style={[styles.segmentBtn, activeSegment === 'reorder' && styles.segmentBtnActive]}
-            activeOpacity={0.88}
-            onPress={() => setActiveSegment('reorder')}
-          >
-            <Text style={[styles.segmentText, activeSegment === 'reorder' && styles.segmentTextActive]}>
-              REORDER
-            </Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={[styles.segmentBtn, activeSegment === 'food15' && styles.segmentBtnActive]}
-            activeOpacity={0.88}
-            onPress={() => setActiveSegment('food15')}
-          >
-            <Text style={[styles.segmentText, activeSegment === 'food15' && styles.segmentTextActive]}>
-              FOOD IN 15 MINS
-            </Text>
-          </TouchableOpacity>
+        <View style={styles.featuredHeaderRow}>
+          <View style={styles.curatedHeadingRow}>
+            <View style={styles.curatedAccentBar} />
+            <Text style={styles.whatsOnMindTitle}>FEATURED KITCHENS</Text>
+          </View>
+          <Text style={styles.featuredSubtitlePill}>Handpicked</Text>
         </View>
 
         {/* ════════════════════════════════════════════════════════════════════════
@@ -1213,7 +1146,7 @@ export const HomeScreen = ({
         </ScrollView>
 
         {/* ════════════════════════════════════════════════════════════════════════
-            [CHILD 8 - NATIVELY STICKY] "WHAT'S ON YOUR MIND?" CATEGORIES SECTION
+            [CHILD 8 - NATIVELY STICKY] "CURATED CRAVINGS" EDITORIAL CATEGORY BAR
             ════════════════════════════════════════════════════════════════════════ */}
         <Animated.View
           style={[
@@ -1232,7 +1165,10 @@ export const HomeScreen = ({
           ]}
         >
           <View style={styles.whatsOnMindHeader}>
-            <Text style={styles.whatsOnMindTitle}>WHAT'S ON YOUR MIND?</Text>
+            <View style={styles.curatedHeadingRow}>
+              <View style={styles.curatedAccentBar} />
+              <Text style={styles.whatsOnMindTitle}>CURATED CRAVINGS</Text>
+            </View>
             {activeExploreCat !== 'Specials' && (
               <TouchableOpacity
                 onPress={() => setActiveExploreCat('Specials')}
@@ -1370,8 +1306,8 @@ export const HomeScreen = ({
                 {offlineRestaurants.length > 0
                   ? 'All nearby restaurants are currently offline. Check back soon or browse below.'
                   : hasValidLocation && (!restaurantsList || restaurantsList.length === 0)
-                  ? `No restaurants deliver to ${cleanLocationLabel(currentLocation?.label) || 'this location'} (within ${MAX_DELIVERY_RADIUS_KM} km) right now.`
-                  : 'No open restaurants found matching active filters.'}
+                    ? `No restaurants deliver to ${cleanLocationLabel(currentLocation?.label) || 'this location'} (within ${MAX_DELIVERY_RADIUS_KM} km) right now.`
+                    : 'No open restaurants found matching active filters.'}
               </Text>
               <View style={{ flexDirection: 'row', gap: 10, flexWrap: 'wrap', justifyContent: 'center' }}>
                 {hasValidLocation && (!restaurantsList || restaurantsList.length === 0) && (
@@ -1430,7 +1366,7 @@ export const HomeScreen = ({
             </View>
           </Animated.View>
         )}
-      </ScrollView>
+      </Animated.ScrollView>
 
 
 
@@ -1549,7 +1485,7 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     paddingBottom: 110,
-    backgroundColor: '#000000',
+    backgroundColor: 'transparent',
     width: '100%',
     maxWidth: isTablet ? 720 : undefined,
     alignSelf: 'center',
@@ -1562,7 +1498,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingHorizontal: 16,
     paddingBottom: 8,
-    backgroundColor: '#000000',
+    backgroundColor: 'transparent',
   },
   headerLeftCol: {
     flex: 1,
@@ -1577,15 +1513,19 @@ const styles = StyleSheet.create({
   homeText: {
     fontFamily: 'Urbanist-Bold',
     fontSize: 18 * SCALE,
-    color: '#A5822B',
+    color: '#FFFFFF',
     marginRight: 6,
     letterSpacing: -0.2,
     flexShrink: 1,
+    textShadowColor: 'rgba(42, 26, 0, 0.35)',
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 3,
   },
   goldChevronImg: {
     width: 9 * SCALE,
     height: 13 * SCALE,
     resizeMode: 'contain',
+    tintColor: '#FFF8DE',
     flexShrink: 0,
   },
   addressRow: {
@@ -1596,12 +1536,13 @@ const styles = StyleSheet.create({
     width: 11 * SCALE,
     height: 13 * SCALE,
     resizeMode: 'contain',
+    tintColor: '#FFE598',
     marginRight: 5,
   },
   addressText: {
-    fontFamily: 'Urbanist-Regular',
+    fontFamily: 'Urbanist-Medium',
     fontSize: 12 * SCALE,
-    color: '#666666',
+    color: '#FFF4D2',
     flex: 1,
   },
   headerRightCol: {
@@ -1610,11 +1551,11 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   freeDeliveryPill: {
-    backgroundColor: '#060604',
+    backgroundColor: 'rgba(54, 34, 3, 0.38)',
     borderWidth: 1,
-    borderColor: '#322E23',
+    borderColor: 'rgba(255, 228, 150, 0.45)',
     borderRadius: 22,
-    paddingHorizontal: 9 * SCALE,
+    paddingHorizontal: 10 * SCALE,
     paddingVertical: 5 * SCALE,
     alignItems: 'center',
     justifyContent: 'center',
@@ -1623,14 +1564,14 @@ const styles = StyleSheet.create({
   freeText: {
     fontFamily: 'Urbanist-Bold',
     fontSize: 9.5 * SCALE,
-    color: '#A5A5A5',
+    color: '#FFF8DF',
     lineHeight: 11 * SCALE,
   },
   deliveryText: {
-    fontFamily: 'Urbanist-Regular',
+    fontFamily: 'Urbanist-SemiBold',
     fontSize: 7 * SCALE,
-    color: '#7E7E7E',
-    letterSpacing: 0.2,
+    color: '#FFE08A',
+    letterSpacing: 0.3,
     lineHeight: 9 * SCALE,
     marginBottom: 2,
   },
@@ -1638,13 +1579,14 @@ const styles = StyleSheet.create({
     width: 22 * SCALE,
     height: 14 * SCALE,
     resizeMode: 'contain',
+    tintColor: '#FFE496',
   },
   profileMenuPill: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#040403',
+    backgroundColor: 'rgba(54, 34, 3, 0.38)',
     borderWidth: 1,
-    borderColor: '#221E1A',
+    borderColor: 'rgba(255, 228, 150, 0.45)',
     borderRadius: 20,
     paddingHorizontal: 10 * SCALE,
     paddingVertical: 9 * SCALE,
@@ -1659,6 +1601,7 @@ const styles = StyleSheet.create({
     width: 14 * SCALE,
     height: 10 * SCALE,
     resizeMode: 'contain',
+    tintColor: '#FFF8DF',
   },
 
   // ── 2. CATEGORY TILES ──────────────────────────────────────────
@@ -1667,36 +1610,37 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 8,
     gap: 8,
-    backgroundColor: '#000000',
+    backgroundColor: 'transparent',
   },
   catTile: {
     flex: 1,
-    backgroundColor: '#0A0A09',
-    borderWidth: 1,
-    borderColor: '#1B1B1A',
+    position: 'relative',
+    overflow: 'hidden',
+    backgroundColor: 'transparent',
+    borderWidth: 0,
     borderTopLeftRadius: 22 * SCALE,
     borderTopRightRadius: 22 * SCALE,
     borderBottomLeftRadius: 4,
     borderBottomRightRadius: 4,
-    paddingVertical: 10 * SCALE,
+    paddingVertical: 9 * SCALE,
     alignItems: 'center',
     justifyContent: 'flex-end',
-    minHeight: 88 * SCALE,
+    minHeight: 86 * SCALE,
   },
   catTileActive: {
-    backgroundColor: '#0E0D0A',
-    borderColor: '#2A2518',
+    backgroundColor: 'transparent',
+    borderWidth: 0,
   },
   catBurgerImg: {
     width: 48 * SCALE,
     height: 44 * SCALE,
     resizeMode: 'contain',
-    marginBottom: 6,
+    marginBottom: 5,
   },
   instamartImgWrap: {
     position: 'relative',
     alignItems: 'center',
-    marginBottom: 6,
+    marginBottom: 5,
   },
   catInstamartImg: {
     width: 44 * SCALE,
@@ -1707,38 +1651,39 @@ const styles = StyleSheet.create({
     position: 'absolute',
     bottom: -2,
     left: -4,
-    backgroundColor: '#E2AB2C',
+    backgroundColor: '#FFE082',
     borderWidth: 1,
-    borderColor: '#927026',
+    borderColor: '#B57B0A',
     borderRadius: 4,
-    paddingHorizontal: 3,
+    paddingHorizontal: 3.5,
     paddingVertical: 1,
   },
   minsBadgeText: {
     fontFamily: 'Urbanist-Bold',
     fontSize: 7.5 * SCALE,
-    color: '#5E4312',
+    color: '#3A2300',
   },
   catDineoutImg: {
     width: 46 * SCALE,
     height: 44 * SCALE,
     resizeMode: 'contain',
-    marginBottom: 6,
+    marginBottom: 5,
   },
   catWineImg: {
     width: 42 * SCALE,
     height: 44 * SCALE,
     resizeMode: 'contain',
-    marginBottom: 6,
+    marginBottom: 5,
   },
   catTileLabel: {
-    fontFamily: 'Urbanist-Bold',
+    fontFamily: 'Urbanist-SemiBold',
     fontSize: 11.5 * SCALE,
-    color: '#7E7E7E',
+    color: '#F7E5B4',
     textAlign: 'center',
   },
   catTileLabelActive: {
-    color: '#A2833A',
+    fontFamily: 'Urbanist-Bold',
+    color: '#FFFFFF',
   },
 
   // ── 3. SEARCH & VEG ────────────────────────────────────────────
@@ -1746,87 +1691,93 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 14,
-    paddingVertical: 8,
+    paddingTop: 2,
+    paddingBottom: 8,
+    marginTop: -8 * SCALE,
     gap: 8,
-    backgroundColor: '#000000',
+    backgroundColor: 'transparent',
+    zIndex: 4,
   },
   searchBar: {
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#0B0B0A',
+    backgroundColor: '#FFF5D6',
     borderWidth: 1,
-    borderColor: '#2B2822',
-    borderRadius: 18 * SCALE,
-    height: 48 * SCALE,
+    borderColor: 'rgba(255, 250, 232, 0.90)',
+    borderRadius: 16 * SCALE,
+    height: 46 * SCALE,
     paddingHorizontal: 14,
+    shadowColor: '#3A2200',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.18,
+    shadowRadius: 8,
+    elevation: 3,
   },
-  searchGlassImg: {
-    width: 17 * SCALE,
-    height: 17 * SCALE,
-    resizeMode: 'contain',
+  searchGlassIcon: {
     marginRight: 10,
   },
   searchPlaceholderText: {
     flex: 1,
-    fontFamily: 'Urbanist-Regular',
-    fontSize: 14 * SCALE,
-    color: '#4B4B4B',
+    fontFamily: 'Urbanist-Medium',
+    fontSize: 13.5 * SCALE,
+    color: '#5C400A',
   },
-  searchDividerImg: {
+  searchDividerLine: {
     width: 1,
     height: 20 * SCALE,
-    resizeMode: 'contain',
-    marginHorizontal: 8,
-  },
-  yellowMicImg: {
-    width: 15 * SCALE,
-    height: 18 * SCALE,
-    resizeMode: 'contain',
+    backgroundColor: 'rgba(92, 64, 10, 0.20)',
+    marginHorizontal: 10,
   },
   vegBtn: {
-    backgroundColor: '#090909',
-    borderWidth: 1.5,
-    borderColor: '#1F1F1F',
+    backgroundColor: '#FFF5D6',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 250, 232, 0.90)',
     borderRadius: 16 * SCALE,
     paddingHorizontal: 8 * SCALE,
     alignItems: 'center',
     justifyContent: 'center',
-    height: 48 * SCALE,
+    height: 46 * SCALE,
     minWidth: 54 * SCALE,
+    shadowColor: '#3A2200',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.18,
+    shadowRadius: 8,
+    elevation: 3,
   },
   vegBtnActive: {
-    borderColor: '#00A352',
-    backgroundColor: '#051A0E',
+    borderColor: '#16A34A',
+    backgroundColor: '#ECFDF3',
   },
   vegBtnText: {
     fontFamily: 'Urbanist-Bold',
-    fontSize: 10.5 * SCALE,
-    color: '#7D7D7D',
+    fontSize: 10 * SCALE,
+    color: '#4A3208',
     marginBottom: 3,
+    letterSpacing: 0.3,
   },
   vegBtnTextActive: {
-    color: '#00D06C',
+    color: '#15803D',
   },
   vegTrack: {
     width: 26 * SCALE,
     height: 14 * SCALE,
     borderRadius: 7 * SCALE,
-    backgroundColor: '#1E1E1E',
+    backgroundColor: '#E8D8AB',
     borderWidth: 1,
-    borderColor: '#333333',
+    borderColor: '#C9B172',
     padding: 1.5,
     justifyContent: 'center',
   },
   vegTrackActive: {
-    backgroundColor: '#00A352',
-    borderColor: '#00D06C',
+    backgroundColor: '#16A34A',
+    borderColor: '#15803D',
   },
   vegThumb: {
     width: 9 * SCALE,
     height: 9 * SCALE,
     borderRadius: 4.5 * SCALE,
-    backgroundColor: '#777777',
+    backgroundColor: '#6D5016',
   },
   vegThumbActive: {
     alignSelf: 'flex-end',
@@ -1948,103 +1899,153 @@ const styles = StyleSheet.create({
     resizeMode: 'contain',
   },
 
-  // ── 6. DEALS ROW ───────────────────────────────────────────────
+  // ── 6. QURO PERKS (ASYMMETRIC EDITORIAL ROW) ───────────────────
   dealsRow: {
     flexDirection: 'row',
     paddingHorizontal: 14,
     marginBottom: 14,
-    gap: 8,
+    gap: 10,
   },
-  dealCard: {
-    flex: 1,
-    backgroundColor: '#0A0905',
+  perkHeroCard: {
+    flex: 1.25,
+    backgroundColor: '#0E0B06',
     borderWidth: 1,
-    borderColor: '#252218',
-    borderRadius: 18 * SCALE,
-    paddingTop: 10 * SCALE,
-    paddingHorizontal: 10 * SCALE,
-    height: 122 * SCALE,
-    minHeight: 122 * SCALE,
+    borderColor: 'rgba(255, 224, 130, 0.22)',
+    borderRadius: 20 * SCALE,
+    paddingTop: 12 * SCALE,
+    paddingHorizontal: 12 * SCALE,
+    height: 132 * SCALE,
     position: 'relative',
     overflow: 'hidden',
     justifyContent: 'flex-start',
   },
+  perkBadgePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    gap: 4,
+    backgroundColor: 'rgba(184, 130, 18, 0.20)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 224, 130, 0.34)',
+    borderRadius: 99,
+    paddingHorizontal: 7 * SCALE,
+    paddingVertical: 2.5 * SCALE,
+    marginBottom: 6 * SCALE,
+  },
+  perkBadgeText: {
+    fontFamily: 'Urbanist-Bold',
+    fontSize: 8.5 * SCALE,
+    color: '#FFE082',
+    letterSpacing: 0.7,
+  },
+  perkHeroTitle: {
+    fontFamily: 'Urbanist-Bold',
+    fontSize: 16 * SCALE,
+    color: '#FFFBEB',
+    lineHeight: 18 * SCALE,
+  },
+  perkHeroGold: {
+    fontFamily: 'Urbanist-ExtraBold',
+    fontSize: 16 * SCALE,
+    color: '#F5C451',
+    lineHeight: 19 * SCALE,
+    marginBottom: 3 * SCALE,
+  },
+  perkHeroSub: {
+    fontFamily: 'Urbanist-Medium',
+    fontSize: 10 * SCALE,
+    color: '#9C9484',
+    maxWidth: '75%',
+  },
+  perkRightCol: {
+    flex: 1,
+    height: 132 * SCALE,
+    gap: 8 * SCALE,
+  },
+  perkMiniCard: {
+    flex: 1,
+    backgroundColor: '#0D0B07',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 224, 130, 0.16)',
+    borderRadius: 16 * SCALE,
+    paddingHorizontal: 11 * SCALE,
+    paddingVertical: 8 * SCALE,
+    position: 'relative',
+    overflow: 'hidden',
+    justifyContent: 'center',
+  },
+  perkMiniKicker: {
+    fontFamily: 'Urbanist-Bold',
+    fontSize: 8 * SCALE,
+    color: '#8E8573',
+    letterSpacing: 0.8,
+    marginBottom: 1,
+  },
   dealCardActive: {
-    borderColor: '#CBA143',
-    backgroundColor: '#14110B',
+    borderColor: '#FFE082',
+    backgroundColor: '#171209',
   },
   dealTextWrap: {
     zIndex: 2,
+    maxWidth: '68%',
   },
   dealTitle1: {
     fontFamily: 'Urbanist-Bold',
-    fontSize: 13 * SCALE,
-    color: '#B8B8B7',
-    lineHeight: 15 * SCALE,
+    fontSize: 13.5 * SCALE,
+    color: '#F7F2E7',
+    lineHeight: 16 * SCALE,
   },
   dealTitleGold: {
     fontFamily: 'Urbanist-Bold',
-    fontSize: 13 * SCALE,
-    color: '#A48133',
-    lineHeight: 15 * SCALE,
-    marginBottom: 4,
+    fontSize: 13.5 * SCALE,
+    color: '#F5C451',
+    lineHeight: 16 * SCALE,
   },
   dealRingImg: {
     position: 'absolute',
-    right: -45 * SCALE,
-    bottom: -12 * SCALE,
-    width: 180 * SCALE,
-    height: 110 * SCALE,
+    right: -34 * SCALE,
+    bottom: -14 * SCALE,
+    width: 118 * SCALE,
+    height: 82 * SCALE,
     resizeMode: 'contain',
   },
   dealTreatImg: {
     position: 'absolute',
-    right: -12 * SCALE,
-    bottom: -10 * SCALE,
-    width: 104 * SCALE,
-    height: 104 * SCALE,
+    right: -8 * SCALE,
+    bottom: -8 * SCALE,
+    width: 62 * SCALE,
+    height: 62 * SCALE,
     resizeMode: 'contain',
   },
   dealPizzaImg: {
     position: 'absolute',
-    right: -14 * SCALE,
-    bottom: -12 * SCALE,
-    width: 106 * SCALE,
-    height: 106 * SCALE,
+    right: -10 * SCALE,
+    bottom: -10 * SCALE,
+    width: 66 * SCALE,
+    height: 66 * SCALE,
     resizeMode: 'contain',
   },
 
-  // ── 7. REORDER / FOOD IN 15 MINS SWITCH ────────────────────────
-  segmentedContainer: {
+  // ── 7. FEATURED KITCHENS HEADER ────────────────────────────────
+  featuredHeaderRow: {
     flexDirection: 'row',
-    marginHorizontal: 14,
-    marginBottom: 14,
-    backgroundColor: '#0B0A09',
-    borderWidth: 1,
-    borderColor: '#1B1B18',
-    borderRadius: 24 * SCALE,
-    height: 48 * SCALE,
-    padding: 3,
-  },
-  segmentBtn: {
-    flex: 1,
     alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: 21 * SCALE,
+    justifyContent: 'space-between',
+    paddingHorizontal: 16,
+    paddingTop: 4,
+    paddingBottom: 10,
   },
-  segmentBtnActive: {
-    backgroundColor: '#14110B',
-    borderWidth: 1.5,
-    borderColor: '#292111',
-  },
-  segmentText: {
+  featuredSubtitlePill: {
     fontFamily: 'Urbanist-Bold',
-    fontSize: 13 * SCALE,
-    color: '#898989',
-    letterSpacing: 0.5,
-  },
-  segmentTextActive: {
-    color: '#AA8D3B',
+    fontSize: 10.5 * SCALE,
+    color: '#FFE082',
+    backgroundColor: 'rgba(184, 130, 18, 0.16)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 224, 130, 0.30)',
+    borderRadius: 99,
+    paddingHorizontal: 9 * SCALE,
+    paddingVertical: 3 * SCALE,
+    overflow: 'hidden',
   },
 
   // ── 8. RESTAURANT HORIZONTAL CARDS ─────────────────────────────
@@ -2054,18 +2055,18 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   resCard: {
-    width: 172 * SCALE,
-    backgroundColor: '#0A0A0A',
-    borderRadius: 18 * SCALE,
+    width: 176 * SCALE,
+    backgroundColor: '#0D0B07',
+    borderRadius: 20 * SCALE,
     overflow: 'hidden',
     borderWidth: 1,
-    borderColor: '#1B1B1A',
+    borderColor: 'rgba(255, 224, 130, 0.16)',
   },
   resCardImgBox: {
     width: '100%',
-    height: 142 * SCALE,
+    height: 136 * SCALE,
     position: 'relative',
-    backgroundColor: '#161616',
+    backgroundColor: '#16130D',
   },
   resCardImg: {
     width: '100%',
@@ -2076,9 +2077,9 @@ const styles = StyleSheet.create({
     position: 'absolute',
     top: 8 * SCALE,
     left: 8 * SCALE,
-    backgroundColor: 'rgba(10, 8, 4, 0.75)',
+    backgroundColor: 'rgba(10, 8, 4, 0.78)',
     borderWidth: 1,
-    borderColor: 'rgba(212, 175, 55, 0.45)',
+    borderColor: 'rgba(255, 224, 130, 0.45)',
     borderRadius: 8 * SCALE,
     paddingHorizontal: 6 * SCALE,
     paddingVertical: 3 * SCALE,
@@ -2092,42 +2093,46 @@ const styles = StyleSheet.create({
     position: 'absolute',
     top: 8 * SCALE,
     right: 8 * SCALE,
-    width: 26 * SCALE,
-    height: 26 * SCALE,
-    borderRadius: 13 * SCALE,
-    backgroundColor: 'rgba(0,0,0,0.55)',
+    width: 28 * SCALE,
+    height: 28 * SCALE,
+    borderRadius: 14 * SCALE,
+    backgroundColor: 'rgba(10, 8, 4, 0.65)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.15)',
     justifyContent: 'center',
     alignItems: 'center',
     zIndex: 10,
   },
   resOfferOverlay: {
     position: 'absolute',
-    bottom: 0,
-    left: 0,
-    right: 0,
-    paddingHorizontal: 8 * SCALE,
-    paddingVertical: 6 * SCALE,
-    backgroundColor: 'rgba(0,0,0,0.6)',
+    bottom: 8 * SCALE,
+    left: 8 * SCALE,
+    paddingHorizontal: 9 * SCALE,
+    paddingVertical: 4 * SCALE,
+    borderRadius: 10 * SCALE,
+    backgroundColor: 'rgba(12, 9, 4, 0.84)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 224, 130, 0.35)',
   },
   resOfferMainText: {
-    fontFamily: 'Urbanist-Black',
-    fontSize: 14 * SCALE,
-    color: '#B6B0AC',
-    lineHeight: 16 * SCALE,
+    fontFamily: 'Urbanist-Bold',
+    fontSize: 11.5 * SCALE,
+    color: '#FFE082',
+    lineHeight: 14 * SCALE,
   },
   resOfferSubText: {
-    fontFamily: 'Urbanist-Regular',
-    fontSize: 10 * SCALE,
-    color: '#9A9998',
+    fontFamily: 'Urbanist-Medium',
+    fontSize: 9.5 * SCALE,
+    color: '#D6CEBE',
   },
   resCardInfo: {
-    padding: 8 * SCALE,
+    padding: 10 * SCALE,
   },
   resNameText: {
     fontFamily: 'Urbanist-Bold',
     fontSize: 13.5 * SCALE,
-    color: '#9C9C9C',
-    marginBottom: 2,
+    color: '#FFFBEB',
+    marginBottom: 3,
   },
   resMetaRow: {
     flexDirection: 'row',
@@ -2141,23 +2146,23 @@ const styles = StyleSheet.create({
     resizeMode: 'contain',
   },
   resMetaText: {
-    fontFamily: 'Urbanist-Regular',
+    fontFamily: 'Urbanist-SemiBold',
     fontSize: 11 * SCALE,
-    color: '#656565',
+    color: '#D4AF37',
   },
   resCuisineText: {
     fontFamily: 'Urbanist-Regular',
     fontSize: 11 * SCALE,
-    color: '#5F5F5F',
+    color: '#8D8576',
   },
 
-  // ── 9. "WHAT'S ON YOUR MIND?" SECTION (NATIVELY STICKY) ────────
+  // ── 9. "CURATED CRAVINGS" SECTION (NATIVELY STICKY) ────────────
   whatsOnMindStickyContainer: {
-    backgroundColor: '#000000',
-    paddingTop: 8 * SCALE,
-    paddingBottom: 4 * SCALE,
+    backgroundColor: '#050402',
+    paddingTop: 10 * SCALE,
+    paddingBottom: 6 * SCALE,
     borderBottomWidth: 1,
-    borderBottomColor: '#1A1813',
+    borderBottomColor: 'rgba(255, 224, 130, 0.14)',
     shadowColor: '#000000',
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.6,
@@ -2172,16 +2177,27 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingBottom: 6,
   },
+  curatedHeadingRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  curatedAccentBar: {
+    width: 3 * SCALE,
+    height: 14 * SCALE,
+    borderRadius: 2,
+    backgroundColor: '#F5C451',
+  },
   whatsOnMindTitle: {
     fontFamily: 'Urbanist-Bold',
-    fontSize: 15 * SCALE,
-    color: '#C9C9C9',
-    letterSpacing: 0.8,
+    fontSize: 13.5 * SCALE,
+    color: '#F7E7C0',
+    letterSpacing: 1.4,
   },
   clearFilterBtn: {
-    backgroundColor: '#18140A',
+    backgroundColor: 'rgba(184, 130, 18, 0.18)',
     borderWidth: 1,
-    borderColor: '#D4AF37',
+    borderColor: '#FFE082',
     paddingHorizontal: 10 * SCALE,
     paddingVertical: 3 * SCALE,
     borderRadius: 12 * SCALE,
@@ -2189,28 +2205,29 @@ const styles = StyleSheet.create({
   clearFilterText: {
     fontFamily: 'Urbanist-Bold',
     fontSize: 11 * SCALE,
-    color: '#D4AF37',
+    color: '#FFE082',
   },
   expCategoriesScroll: {
     paddingHorizontal: 14,
     paddingTop: 4,
-    paddingBottom: 8,
-    gap: 10 * SCALE,
+    paddingBottom: 6,
+    gap: 8 * SCALE,
   },
   expCatCard: {
-    width: 82 * SCALE,
-    backgroundColor: '#0A0A0A',
+    flexDirection: 'row',
+    backgroundColor: '#0D0B07',
     borderWidth: 1,
-    borderColor: '#1C1C1C',
-    borderRadius: 18 * SCALE,
-    paddingVertical: 8 * SCALE,
-    paddingHorizontal: 4,
+    borderColor: 'rgba(255, 224, 130, 0.15)',
+    borderRadius: 16 * SCALE,
+    paddingVertical: 6 * SCALE,
+    paddingLeft: 6 * SCALE,
+    paddingRight: 12 * SCALE,
     alignItems: 'center',
-    justifyContent: 'center',
+    gap: 8 * SCALE,
   },
   expCatCardActive: {
-    backgroundColor: '#17140B',
-    borderColor: '#D4AF37',
+    backgroundColor: 'rgba(184, 130, 18, 0.22)',
+    borderColor: '#FFE082',
     shadowColor: '#D4AF37',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.25,
@@ -2218,35 +2235,33 @@ const styles = StyleSheet.create({
     elevation: 3,
   },
   expCatImgWrapper: {
-    width: 58 * SCALE,
-    height: 58 * SCALE,
-    borderRadius: 29 * SCALE,
-    backgroundColor: '#141414',
+    width: 34 * SCALE,
+    height: 34 * SCALE,
+    borderRadius: 11 * SCALE,
+    backgroundColor: '#16130C',
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 6 * SCALE,
     overflow: 'hidden',
   },
   expCatImgWrapperActive: {
-    backgroundColor: '#26200D',
-    borderWidth: 1.5,
-    borderColor: '#D4AF37',
+    backgroundColor: '#261D09',
+    borderWidth: 1,
+    borderColor: '#FFE082',
   },
   expCatImg: {
-    width: 54 * SCALE,
-    height: 54 * SCALE,
-    borderRadius: 27 * SCALE,
+    width: 30 * SCALE,
+    height: 30 * SCALE,
+    borderRadius: 9 * SCALE,
     resizeMode: 'contain',
   },
   expCatLabel: {
-    fontFamily: 'Urbanist-Bold',
-    fontSize: 11 * SCALE,
-    color: '#8A8A8A',
-    textAlign: 'center',
+    fontFamily: 'Urbanist-SemiBold',
+    fontSize: 12 * SCALE,
+    color: '#CFC6B4',
   },
   expCatLabelActive: {
-    color: '#D4AF37',
-    fontFamily: 'Urbanist-ExtraBold',
+    color: '#FFF5D6',
+    fontFamily: 'Urbanist-Bold',
   },
 
   // ── 10. EXPLORE SECTION HEADER ─────────────────────────────────

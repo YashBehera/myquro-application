@@ -13,6 +13,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ArrowLeft, ChevronDown } from 'lucide-react-native';
 import { getSafeTopPadding, getSafeBottomPadding } from '../../utils/responsive';
 
+import { notifyCustomer } from '../../utils/notify';
 interface StatementSubViewProps {
   email: string;
   onBack: () => void;
@@ -78,18 +79,10 @@ export const StatementSubView: React.FC<StatementSubViewProps> = ({
           onPress={() => {
             if (!isReportEnabled) return;
             if (!email || !email.includes('@')) {
-              Alert.alert(
-                'Email Required',
-                'Please set a valid email address in your profile to receive account statements.',
-                [{ text: 'OK' }]
-              );
+              notifyCustomer('Please set a valid email address in your profile to receive account statements.');
               return;
             }
-            Alert.alert(
-              'Statement Requested',
-              `Detailed report requested for ${statementDuration} (${statementCategory}). It will be delivered to ${email} within 3 hours.`,
-              [{ text: 'OK', onPress: onBack }]
-            );
+            notifyCustomer(`Detailed report requested for ${statementDuration} (${statementCategory}). It will be delivered to ${email} within 3 hours.`);
           }}
           accessibilityRole="button"
           accessibilityLabel="Get account statement report"
@@ -109,11 +102,7 @@ export const StatementSubView: React.FC<StatementSubViewProps> = ({
         <TouchableOpacity
           style={styles.profileFigmaStatementHowItWorksBtn}
           onPress={() => {
-            Alert.alert(
-              'How Account Statements Work',
-              'Account statements aggregate your order invoices, including food items, delivery fees, and dine-out payments, formatted for easy business reimbursement or personal expense tracking.',
-              [{ text: 'Got it' }]
-            );
+            notifyCustomer('Account statements aggregate your order invoices, including food items, delivery fees, and dine-out payments, formatted for easy business reimbursement or personal expense tracking.');
           }}
         >
           <Text style={styles.profileFigmaStatementHowItWorksBtnText}>How account statements work?</Text>

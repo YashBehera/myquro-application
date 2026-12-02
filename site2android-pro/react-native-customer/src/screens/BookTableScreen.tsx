@@ -42,6 +42,7 @@ import {
 
 import { BookingConfirmationScreen } from './BookingConfirmationScreen';
 
+import { notifyCustomer } from '../utils/notify';
 interface BookTableScreenProps {
   restaurant: any;
   onBack: () => void;
@@ -293,21 +294,15 @@ export const BookTableScreen: React.FC<BookTableScreenProps> = ({
         bookingDetails={confirmedBookingData}
         onDone={onBack}
         onPayBill={() => {
-          Alert.alert(
-            'Pay Bill',
-            'Please ask your server for the bill and pay via My Quro Dineout during your visit to avail the discount.'
-          );
+          notifyCustomer('Please ask your server for the bill and pay via My Quro Dineout during your visit to avail the discount.');
         }}
         onViewRestaurantDetails={() => onBack()}
         onCancelBooking={() => {
-          Alert.alert('Reservation Cancelled', 'Your table booking has been cancelled.');
+          notifyCustomer('Your table booking has been cancelled.');
           onBack();
         }}
         onHelp={() => {
-          Alert.alert(
-            'Reservation Support',
-            'Need help with this reservation? Visit Profile → Help & Support in the app to message our team directly.'
-          );
+          notifyCustomer('Need help with this reservation? Visit Profile → Help & Support in the app to message our team directly.');
         }}
       />
     );

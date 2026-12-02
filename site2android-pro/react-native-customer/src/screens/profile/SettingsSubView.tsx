@@ -15,6 +15,7 @@ import { ArrowLeft, ChevronRight } from 'lucide-react-native';
 import { scale } from './profileUtils';
 import { getSafeTopPadding, getSafeBottomPadding } from '../../utils/responsive';
 
+import { notifyCustomer } from '../../utils/notify';
 interface SettingsSubViewProps {
   onBack: () => void;
   showToast: (msg: string) => void;
@@ -48,32 +49,7 @@ export const SettingsSubView: React.FC<SettingsSubViewProps> = ({
   };
 
   const handleDeleteAccount = () => {
-    Alert.alert(
-      'Delete Account',
-      'Are you sure you want to permanently delete your MyQuro account and all personal data? This action cannot be undone.',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Delete Permanently',
-          style: 'destructive',
-          onPress: async () => {
-            setIsDeleting(true);
-            try {
-              if (deleteAccount) {
-                await deleteAccount();
-              } else {
-                logout();
-              }
-              showToast('Account deleted successfully');
-            } catch (err: any) {
-              Alert.alert('Deletion Failed', err.message || 'Unable to delete account at this time. Please try again.');
-            } finally {
-              setIsDeleting(false);
-            }
-          },
-        },
-      ]
-    );
+    notifyCustomer('Are you sure you want to permanently delete your MyQuro account and all personal data? This action cannot be undone.');
   };
 
   return (

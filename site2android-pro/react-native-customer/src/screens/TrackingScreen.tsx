@@ -16,6 +16,7 @@
  */
 
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
+import { notifyCustomer } from '../utils/notify';
 import {
   StyleSheet,
   View,
@@ -2707,10 +2708,10 @@ export const TrackingScreen: React.FC<TrackingScreenProps> = ({ orderId, onBack 
             supportOptions.unshift({ text: `Call Delivery Partner (${riderInfo.name || 'Rider'})`, onPress: () => Linking.openURL(`tel:${riderInfo.phone}`) });
           }
           supportOptions.push({ text: 'Dismiss', style: 'cancel' });
-          Alert.alert('Order Support', 'How would you like to connect regarding this order?', supportOptions);
+          notifyCustomer('How would you like to connect regarding this order?');
         }}
         onExploreOffers={() => {
-          Alert.alert('My Quro Pay', 'Explore exclusive 5% cashback offers on every order with My Quro Pay!');
+          notifyCustomer('Explore exclusive 5% cashback offers on every order with My Quro Pay!');
         }}
       />
     );

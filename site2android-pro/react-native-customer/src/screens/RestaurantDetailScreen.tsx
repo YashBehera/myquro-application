@@ -9,6 +9,7 @@
  */
 
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
+import { notifyCustomer } from '../utils/notify';
 import {
   StyleSheet,
   View,
@@ -772,10 +773,7 @@ export const RestaurantDetailScreen: React.FC<RestaurantDetailScreenProps> = ({
   // Trigger Customization Modal on ADD click (Figma Node 3027:1105)
   const handleOpenCustomization = (item: SimFoodItem) => {
     if (isOrderingBlocked) {
-      Alert.alert(
-        serviceability.code === 'DIFFERENT_CITY' ? 'Different City' : 'Outlet Unavailable',
-        serviceability.reason || `This restaurant cannot deliver to your location.`
-      );
+      notifyCustomer(serviceability.reason || `This restaurant cannot deliver to your location.`);
       return;
     }
 
@@ -787,10 +785,7 @@ export const RestaurantDetailScreen: React.FC<RestaurantDetailScreenProps> = ({
 
   const handleAddItemDirect = (item: SimFoodItem) => {
     if (isOrderingBlocked) {
-      Alert.alert(
-        serviceability.code === 'DIFFERENT_CITY' ? 'Different City' : 'Outlet Unavailable',
-        serviceability.reason || `This restaurant cannot deliver to your location.`
-      );
+      notifyCustomer(serviceability.reason || `This restaurant cannot deliver to your location.`);
       return;
     }
 
@@ -1875,10 +1870,7 @@ export const RestaurantDetailScreen: React.FC<RestaurantDetailScreenProps> = ({
             <TouchableOpacity
               style={styles.moreMenuItem}
               onPress={() => {
-                Alert.alert(
-                  restaurant.name,
-                  `Address: ${restaurant.address}\nCuisine: ${restaurant.cuisine}\nRating: ${Number(restaurant.rating) > 0 ? `${Number(restaurant.rating).toFixed(1)} ★ (${formatRatingCount(restaurant.reviewCount, '0')} ratings)` : 'New on My Quro'}`
-                );
+                notifyCustomer(`Address: ${restaurant.address}\nCuisine: ${restaurant.cuisine}\nRating: ${Number(restaurant.rating) > 0 ? `${Number(restaurant.rating).toFixed(1)} ★ (${formatRatingCount(restaurant.reviewCount, '0')} ratings)` : 'New on My Quro'}`);
                 setShowMoreMenu(false);
               }}
             >

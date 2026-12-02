@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { notifyCustomer } from '../utils/notify';
 import {
   StyleSheet,
   View,
@@ -128,7 +129,7 @@ export const ReorderScreen: React.FC<ReorderScreenProps> = ({
     if (Platform.OS === 'android') {
       ToastAndroid.show(msg, ToastAndroid.SHORT);
     } else {
-      Alert.alert('', msg);
+      notifyCustomer(msg);
     }
   };
 

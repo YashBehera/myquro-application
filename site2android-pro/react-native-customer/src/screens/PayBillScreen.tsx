@@ -1,4 +1,5 @@
 import React, { useState, useRef } from 'react';
+import { notifyCustomer } from '../utils/notify';
 import {
   StyleSheet,
   View,
@@ -316,7 +317,7 @@ export const PayBillScreen: React.FC<PayBillScreenProps> = ({
       });
       setRazorpayOrder(order);
     } catch (err: any) {
-      Alert.alert('Payment Setup Failed', err?.message || 'Unable to reach payment gateway.');
+      notifyCustomer(err?.message || 'Unable to reach payment gateway.');
     } finally {
       setIsProcessing(false);
     }
@@ -337,7 +338,7 @@ export const PayBillScreen: React.FC<PayBillScreenProps> = ({
       });
       const verifyData = await verifyResp.json().catch(() => ({}));
       if (!verifyResp.ok || !verifyData?.verified) {
-        Alert.alert('Verification Failed', verifyData?.message || 'Could not verify payment signature.');
+        notifyCustomer(verifyData?.message || 'Could not verify payment signature.');
         return;
       }
       const receiptData = {
@@ -358,7 +359,7 @@ export const PayBillScreen: React.FC<PayBillScreenProps> = ({
       };
       setSuccessReceiptModal(receiptData);
     } catch (err: any) {
-      Alert.alert('Verification Error', err?.message || 'Unable to confirm bill payment.');
+      notifyCustomer(err?.message || 'Unable to confirm bill payment.');
     } finally {
       setIsProcessing(false);
     }
@@ -757,7 +758,7 @@ export const PayBillScreen: React.FC<PayBillScreenProps> = ({
           onCancel={() => setRazorpayOrder(null)}
           onFailure={(msg) => {
             setRazorpayOrder(null);
-            Alert.alert('Payment Failed', msg || 'Payment could not be completed.');
+            notifyCustomer(msg || 'Payment could not be completed.');
           }}
         />
       </View>

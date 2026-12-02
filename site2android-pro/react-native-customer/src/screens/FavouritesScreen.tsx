@@ -7,6 +7,7 @@
  */
 
 import React, { useState } from 'react';
+import { notifyCustomer } from '../utils/notify';
 import {
   StyleSheet,
   View,
@@ -154,7 +155,7 @@ export const FavouritesScreen: React.FC<FavouritesScreenProps> = ({
                       {/* Direct Actions Buttons */}
                       <TouchableOpacity
                         style={styles.bookBtn}
-                        onPress={() => Alert.alert('Action Success', `Sleek table seating booked at ${item.name}!`)}
+                        onPress={() => notifyCustomer(`Sleek table seating booked at ${item.name}!`)}
                       >
                         <Text style={styles.bookBtnText}>Book Seating Now</Text>
                       </TouchableOpacity>

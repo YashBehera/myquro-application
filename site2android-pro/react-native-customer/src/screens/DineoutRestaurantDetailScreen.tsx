@@ -1,4 +1,5 @@
 import React, { useState, useRef, useMemo } from 'react';
+import { notifyCustomer } from '../utils/notify';
 import {
   StyleSheet,
   View,
@@ -408,7 +409,7 @@ export const DineoutRestaurantDetailScreen: React.FC<DineoutRestaurantDetailScre
     if (Platform.OS === 'android') {
       ToastAndroid.show(msg, ToastAndroid.SHORT);
     } else {
-      Alert.alert('', msg);
+      notifyCustomer(msg);
     }
   };
 

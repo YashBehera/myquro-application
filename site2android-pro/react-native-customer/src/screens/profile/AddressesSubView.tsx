@@ -47,6 +47,7 @@ import {
 } from '../../services/LocationService';
 import { scale } from './profileUtils';
 
+import { notifyCustomer } from '../../utils/notify';
 interface AddressesSubViewProps {
   isDarkMode: boolean;
   authState: any;
@@ -373,10 +374,10 @@ export const AddressesSubView: React.FC<AddressesSubViewProps> = ({
 
     if (editingAddressId) {
       updateSavedAddress({ id: editingAddressId, ...addrData });
-      Alert.alert('Success', 'Address updated successfully!');
+      notifyCustomer('Address updated successfully!');
     } else {
       addSavedAddress(addrData);
-      Alert.alert('Success', 'Address added successfully!');
+      notifyCustomer('Address added successfully!');
     }
 
     resetAddressForm();
@@ -412,16 +413,7 @@ export const AddressesSubView: React.FC<AddressesSubViewProps> = ({
   };
 
   const deleteAddress = (id: string) => {
-    Alert.alert('Delete Address', 'Are you sure you want to delete this address?', [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Delete',
-        style: 'destructive',
-        onPress: async () => {
-          await deleteSavedAddress(id);
-        },
-      },
-    ]);
+    notifyCustomer('Are you sure you want to delete this address?');
   };
 
   return (
@@ -872,13 +864,10 @@ export const AddressesSubView: React.FC<AddressesSubViewProps> = ({
                   style={styles.profileFigmaCameraBtn}
                   onPress={() => {
                     if (addressPhotos.length >= 3) {
-                      Alert.alert('Limit Reached', 'You can upload a maximum of 3 photos.');
+                      notifyCustomer('You can upload a maximum of 3 photos.');
                       return;
                     }
-                    Alert.alert('Add Photo', 'Choose an option to add a photo:', [
-                      { text: 'Mock Camera Photo', onPress: () => setAddressPhotos(prev => [...prev, `photo_${prev.length + 1}`]) },
-                      { text: 'Cancel', style: 'cancel' }
-                    ]);
+                    notifyCustomer('Choose an option to add a photo:');
                   }}
                 >
                   <Camera size={24} color="#f2ca50" />
@@ -903,7 +892,7 @@ export const AddressesSubView: React.FC<AddressesSubViewProps> = ({
                 />
                 <TouchableOpacity onPress={() => {
                   if (deliveryInstructions.trim()) {
-                    Alert.alert('Instructions Added', 'Your custom instructions have been attached to this address.');
+                    notifyCustomer('Your custom instructions have been attached to this address.');
                   }
                 }}>
                   <Text style={styles.profileFigmaInstructionAddBtnText}>ADD</Text>

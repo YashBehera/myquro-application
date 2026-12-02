@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { notifyCustomer } from '../utils/notify';
 import {
   View,
   Text,
@@ -125,7 +126,7 @@ export const DeliveredOrderView: React.FC<DeliveredOrderViewProps> = ({
 
   const handleStarPress = (rating: number) => {
     if (isDeliveryLocked) {
-      Alert.alert('Delivery Rated', 'You have already submitted rating for this delivery.');
+      notifyCustomer('You have already submitted rating for this delivery.');
       return;
     }
     setModalInitialType('delivery');
@@ -135,7 +136,7 @@ export const DeliveredOrderView: React.FC<DeliveredOrderViewProps> = ({
 
   const handleRateItemsPress = () => {
     if (isFoodLocked) {
-      Alert.alert('Food Rated', 'You have already submitted review for food items in this order.');
+      notifyCustomer('You have already submitted review for food items in this order.');
       return;
     }
     if (onRateItems) {
@@ -185,12 +186,9 @@ export const DeliveredOrderView: React.FC<DeliveredOrderViewProps> = ({
       console.warn('Error submitting rating in DeliveredOrderView:', e);
     }
 
-    Alert.alert(
-      'Thank You!',
-      result.deliveryRating !== undefined
+    notifyCustomer(result.deliveryRating !== undefined
         ? 'Your delivery partner rating has been submitted.'
-        : 'Your meal & dish review has been submitted.'
-    );
+        : 'Your meal & dish review has been submitted.');
   };
 
   const handleCallRiderOrSupport = () => {
@@ -199,7 +197,7 @@ export const DeliveredOrderView: React.FC<DeliveredOrderViewProps> = ({
     } else if (onContactSupport) {
       onContactSupport();
     } else {
-      Alert.alert('Delivery Support', 'Connecting you to delivery support hotline...');
+      notifyCustomer('Connecting you to delivery support hotline...');
     }
   };
 
@@ -233,11 +231,7 @@ export const DeliveredOrderView: React.FC<DeliveredOrderViewProps> = ({
         <TouchableOpacity
           activeOpacity={0.8}
           onPress={() => {
-            Alert.alert('Order Options', `Order #${orderId || 'Recent'}`, [
-              { text: 'View Invoice', onPress: () => { } },
-              { text: 'Get Help', onPress: onContactSupport },
-              { text: 'Close', style: 'cancel' },
-            ]);
+            notifyCustomer(`Order #${orderId || 'Recent'}`);
           }}
           style={styles.headerRoundBtn}
         >

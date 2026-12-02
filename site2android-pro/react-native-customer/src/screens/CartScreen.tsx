@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { notifyCustomer } from '../utils/notify';
 import {
   StyleSheet,
   View,
@@ -221,15 +222,7 @@ export const CartScreen: React.FC<CartScreenProps> = ({
     if (cartItems.length === 0) return;
 
     if (serviceability && !serviceability.isServiceable) {
-      Alert.alert(
-        serviceability.code === 'OUT_OF_DELIVERY_RANGE' ? 'Outside Delivery Area' : 'Delivery Unavailable',
-        serviceability.reason || `This restaurant cannot deliver to your selected address (max ${MAX_DELIVERY_RADIUS_KM} km).`,
-        [
-          { text: 'Change Address', onPress: () => setShowLocationSheet(true) },
-          { text: 'Clear Cart', style: 'destructive', onPress: () => clearCart() },
-          { text: 'OK', style: 'cancel' },
-        ]
-      );
+      notifyCustomer(serviceability.reason || `This restaurant cannot deliver to your selected address (max ${MAX_DELIVERY_RADIUS_KM} km).`);
       return;
     }
 
@@ -257,7 +250,7 @@ export const CartScreen: React.FC<CartScreenProps> = ({
       });
       setRazorpayOrder(order);
     } catch (err: any) {
-      Alert.alert('Payment Setup Failed', err?.message || 'Unable to reach payment gateway.');
+      notifyCustomer(err?.message || 'Unable to reach payment gateway.');
     } finally {
       setLoading(false);
     }
@@ -310,7 +303,7 @@ export const CartScreen: React.FC<CartScreenProps> = ({
       }
     } catch (err: any) {
       setShowOrderLoader(false);
-      Alert.alert('Checkout Failed', err.message || 'Unable to place order. Please try again.');
+      notifyCustomer(err.message || 'Unable to place order. Please try again.');
     } finally {
       setLoading(false);
     }
@@ -319,7 +312,7 @@ export const CartScreen: React.FC<CartScreenProps> = ({
   const handleApplyOffer = (offer: any) => {
     setAppliedOffer(offer);
     setShowOffersModal(false);
-    Alert.alert('Coupon Applied', `Code ${offer.code} has been successfully applied to your cart!`);
+    notifyCustomer(`Code ${offer.code} has been successfully applied to your cart!`);
   };
 
   if (cartItems.length === 0 && !showOrderLoader) {
@@ -389,7 +382,7 @@ export const CartScreen: React.FC<CartScreenProps> = ({
           </View>
           <TouchableOpacity
             style={styles.changeBtn}
-            onPress={() => Alert.alert('Address', 'Deliver addresses can be updated in Profile.')}
+            onPress={() => notifyCustomer('Deliver addresses can be updated in Profile.')}
           >
             <Text style={styles.changeBtnText}>Change</Text>
           </TouchableOpacity>
@@ -838,7 +831,7 @@ export const CartScreen: React.FC<CartScreenProps> = ({
         }}
         onShare={() => {
           Clipboard.setString(`myquro://order/track/${confirmationOrderId}`);
-          Alert.alert("Share Summary", "Link copied to clipboard! You can share this link with friends to track together.");
+          notifyCustomer("Link copied to clipboard! You can share this link with friends to track together.");
         }}
         orderId={confirmationOrderId}
         restaurantName={confirmRestaurantName}
@@ -877,7 +870,7 @@ export const CartScreen: React.FC<CartScreenProps> = ({
         onCancel={() => setRazorpayOrder(null)}
         onFailure={(msg) => {
           setRazorpayOrder(null);
-          Alert.alert('Payment Failed', msg || 'Payment could not be completed.');
+          notifyCustomer(msg || 'Payment could not be completed.');
         }}
       />
 

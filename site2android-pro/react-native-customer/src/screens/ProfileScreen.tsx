@@ -68,6 +68,7 @@ import { RefundScreen } from './profile/RefundScreen';
 import { RatingService } from '../services/RatingService';
 import { OrderRatingModal } from '../components/OrderRatingModal';
 
+import { notifyCustomer } from '../utils/notify';
 // ─── Figma Node 3025:799 & 3029:1729 Profile Assets ──────────────────────────
 const profHeadphones         = require('../assets/profile/profHeadphones.png');
 const profPhoneIcon          = require('../assets/profile/profPhoneIcon.png');
@@ -418,7 +419,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
     if (Platform.OS === 'android') {
       ToastAndroid.show(msg, ToastAndroid.SHORT);
     } else {
-      Alert.alert('', msg);
+      notifyCustomer(msg);
     }
   };
 
@@ -692,7 +693,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
       showToast('Profile updated successfully!');
       setCurrentView('main');
     } catch (e: any) {
-      Alert.alert('Error', e.message || 'Could not update profile.');
+      notifyCustomer(e.message || 'Could not update profile.');
     } finally {
       setIsLoading(false);
     }

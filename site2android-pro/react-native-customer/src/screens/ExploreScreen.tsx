@@ -7,6 +7,7 @@
  */
 
 import React, { useState } from 'react';
+import { notifyCustomer } from '../utils/notify';
 import {
   StyleSheet,
   View,
@@ -95,7 +96,7 @@ export const ExploreScreen: React.FC<ExploreScreenProps> = ({ onNavigateToDining
         </Text>
         <TouchableOpacity
           style={styles.exploreBtn}
-          onPress={() => Alert.alert('Main App', 'Browsing incredible menus below!')}
+          onPress={() => notifyCustomer('Browsing incredible menus below!')}
         >
           <Text style={styles.exploreBtnText}>Explore Restaurants</Text>
         </TouchableOpacity>
@@ -294,7 +295,7 @@ export const ExploreScreen: React.FC<ExploreScreenProps> = ({ onNavigateToDining
                             if (onNavigateToDining) {
                               onNavigateToDining(item.id);
                             } else {
-                              Alert.alert('Booking Action', `Confirming table reservation at ${item.name}!`);
+                              notifyCustomer(`Confirming table reservation at ${item.name}!`);
                             }
                           }}
                         >

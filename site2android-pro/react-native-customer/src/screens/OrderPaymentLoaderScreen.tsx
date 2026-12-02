@@ -480,11 +480,83 @@ export const OrderPaymentLoaderScreen: React.FC<OrderPaymentLoaderScreenProps> =
       transparent={false}
       animationType="fade"
       statusBarTranslucent
-      onRequestClose={() => {}}
+      onRequestClose={() => {
+        if (paymentStatus === 'failed' && onCancel) {
+          onCancel();
+        }
+      }}
     >
       <StatusBar barStyle="light-content" backgroundColor="#030305" translucent={false} />
 
       <View style={{ flex: 1, backgroundColor: '#030305' }}>
+        {paymentStatus === 'failed' ? (
+          <View style={[styles.failedPageRoot, { paddingTop: insets.top + 28 * SCALE, paddingBottom: Math.max(insets.bottom + 20, 28) }]}>
+            <View style={styles.failedCenterContent}>
+              {/* Hero Crimson Warning Halo */}
+              <View style={styles.failedHaloOuter}>
+                <View style={styles.failedHaloInner}>
+                  <AlertTriangle size={46 * SCALE} color="#FF5252" strokeWidth={2.2} />
+                </View>
+              </View>
+
+              {/* Title Hierarchy */}
+              <View style={styles.failedTitleRow}>
+                <Text style={styles.failedTitleWhite}>Order </Text>
+                <Text style={styles.failedTitleCrimson}>Failed</Text>
+              </View>
+
+              <View style={styles.sparkleDividerRow}>
+                <View style={styles.failedDividerLine} />
+                <Svg width={14 * SCALE} height={14 * SCALE} viewBox="0 0 24 24" fill="none">
+                  <Path d="M12 0L14.5 9.5L24 12L14.5 14.5L12 24L9.5 14.5L0 12L9.5 9.5L12 0Z" fill="#FF6B6B" />
+                </Svg>
+                <View style={styles.failedDividerLine} />
+              </View>
+
+              {/* Failure Reason Card */}
+              <View style={styles.errorReasonCard}>
+                <Text style={styles.errorReasonLabel}>WHY IT COULDN'T BE PLACED</Text>
+                <Text style={styles.errorSubText}>
+                  {errorMessage || 'Unable to confirm your order with the restaurant.'}
+                </Text>
+              </View>
+
+              {/* Safe Cart & Address Notice */}
+              <View style={styles.errorCartSafePill}>
+                <Text style={styles.errorCartSafeNotice}>
+                  ✓ Your cart items and address have been safely preserved.
+                </Text>
+              </View>
+            </View>
+
+            {/* Full-Width Bottom Actions */}
+            <View style={styles.failedBottomActions}>
+              <View style={styles.errorButtonsRow}>
+                {onCancel && (
+                  <TouchableOpacity
+                    style={styles.cancelBackBtn}
+                    activeOpacity={0.85}
+                    onPress={onCancel}
+                    accessibilityRole="button"
+                    accessibilityLabel="Return to checkout cart"
+                  >
+                    <Text style={styles.cancelBackBtnText}>Back to Cart</Text>
+                  </TouchableOpacity>
+                )}
+                <TouchableOpacity
+                  style={styles.retryBtn}
+                  activeOpacity={0.85}
+                  onPress={executeOrderFlow}
+                  accessibilityRole="button"
+                  accessibilityLabel="Retry placing order"
+                >
+                  <RotateCcw size={17 * SCALE} color="#000000" />
+                  <Text style={styles.retryBtnText}>Retry</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          </View>
+        ) : (
         <Animated.View style={[styles.root, { opacity: rootFadeAnim }]}>
         {/* Fixed Top Layout Spacer */}
         <View style={{ height: insets.top + 32 * SCALE }} />
@@ -858,46 +930,8 @@ export const OrderPaymentLoaderScreen: React.FC<OrderPaymentLoaderScreenProps> =
             </View>
           </Animated.View>
         </View>
-
-        {/* Network Error Recovery Overlay */}
-        {paymentStatus === 'failed' && (
-          <View style={styles.errorCardOverlay}>
-            <View style={styles.errorIconWrap}>
-              <AlertTriangle size={28 * SCALE} color="#FF4D4F" />
-            </View>
-            <Text style={styles.errorTitleText}>Order Placement Failed</Text>
-            <Text style={styles.errorSubText}>
-              {errorMessage || 'Unable to confirm your order with the restaurant.'}
-            </Text>
-            <Text style={styles.errorCartSafeNotice}>
-              ✓ Your cart items and address have been safely preserved.
-            </Text>
-            <View style={styles.errorButtonsRow}>
-              {onCancel && (
-                <TouchableOpacity
-                  style={styles.cancelBackBtn}
-                  activeOpacity={0.85}
-                  onPress={onCancel}
-                  accessibilityRole="button"
-                  accessibilityLabel="Return to checkout cart"
-                >
-                  <Text style={styles.cancelBackBtnText}>Back to Cart</Text>
-                </TouchableOpacity>
-              )}
-              <TouchableOpacity
-                style={styles.retryBtn}
-                activeOpacity={0.85}
-                onPress={executeOrderFlow}
-                accessibilityRole="button"
-                accessibilityLabel="Retry placing order"
-              >
-                <RotateCcw size={16 * SCALE} color="#000000" />
-                <Text style={styles.retryBtnText}>Retry</Text>
-              </TouchableOpacity>
-            </View>
-          </View>
-        )}
       </Animated.View>
+        )}
       </View>
     </Modal>
   );
@@ -1227,71 +1261,131 @@ const styles = StyleSheet.create({
   },
 
   // ── 4. Error Card Overlay ──────────────────────────────────────
-  errorCardOverlay: {
-    position: 'absolute',
-    bottom: 40 * SCALE,
-    left: 16 * SCALE,
-    right: 16 * SCALE,
-    backgroundColor: '#160C0C',
-    borderWidth: 1.5,
-    borderColor: '#6B1D1D',
-    borderRadius: 20 * SCALE,
-    padding: 18 * SCALE,
+  failedPageRoot: {
+    flex: 1,
+    backgroundColor: '#030305',
+    paddingHorizontal: 22 * SCALE,
+    justifyContent: 'space-between',
     alignItems: 'center',
-    gap: 8 * SCALE,
-    zIndex: 100,
-    shadowColor: '#000000',
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.7,
-    shadowRadius: 16,
-    elevation: 8,
   },
-  errorIconWrap: {
-    marginBottom: 2,
+  failedCenterContent: {
+    flex: 1,
+    width: '100%',
+    maxWidth: isTablet ? 480 : undefined,
+    justifyContent: 'center',
+    alignItems: 'center',
   },
-  errorTitleText: {
+  failedHaloOuter: {
+    width: 136 * SCALE,
+    height: 136 * SCALE,
+    borderRadius: 68 * SCALE,
+    backgroundColor: 'rgba(255, 77, 79, 0.08)',
+    borderWidth: 1.5,
+    borderColor: 'rgba(255, 82, 82, 0.28)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 24 * SCALE,
+  },
+  failedHaloInner: {
+    width: 96 * SCALE,
+    height: 96 * SCALE,
+    borderRadius: 48 * SCALE,
+    backgroundColor: '#1B0B0D',
+    borderWidth: 1.5,
+    borderColor: 'rgba(255, 82, 82, 0.45)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  failedTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 14 * SCALE,
+  },
+  failedTitleWhite: {
     fontFamily: 'Urbanist-Bold',
-    fontSize: 16 * SCALE,
-    color: '#FF6B6B',
-    textAlign: 'center',
+    fontSize: 28 * SCALE,
+    color: '#FFFFFF',
+    letterSpacing: -0.3,
+  },
+  failedTitleCrimson: {
+    fontFamily: 'Urbanist-Bold',
+    fontSize: 28 * SCALE,
+    color: '#FF5A5F',
+    letterSpacing: -0.3,
+  },
+  failedDividerLine: {
+    width: 44 * SCALE,
+    height: 1.2,
+    backgroundColor: 'rgba(255, 107, 107, 0.45)',
+  },
+  errorReasonCard: {
+    width: '100%',
+    backgroundColor: '#120A0B',
+    borderWidth: 1.2,
+    borderColor: '#4B1C20',
+    borderRadius: 18 * SCALE,
+    paddingVertical: 16 * SCALE,
+    paddingHorizontal: 18 * SCALE,
+    alignItems: 'center',
+    gap: 6 * SCALE,
+    marginTop: 6 * SCALE,
+  },
+  errorReasonLabel: {
+    fontFamily: 'Urbanist-Bold',
+    fontSize: 10.5 * SCALE,
+    color: '#FF7875',
+    letterSpacing: 1,
   },
   errorSubText: {
-    fontFamily: 'Urbanist-Regular',
-    fontSize: 13 * SCALE,
-    color: '#C0C0C0',
+    fontFamily: 'Urbanist-Medium',
+    fontSize: 14.5 * SCALE,
+    color: '#F0F0F5',
     textAlign: 'center',
-    lineHeight: 18 * SCALE,
+    lineHeight: 21 * SCALE,
+  },
+  errorCartSafePill: {
+    marginTop: 16 * SCALE,
+    backgroundColor: 'rgba(74, 222, 128, 0.08)',
+    borderWidth: 1,
+    borderColor: 'rgba(74, 222, 128, 0.24)',
+    borderRadius: 14 * SCALE,
+    paddingHorizontal: 14 * SCALE,
+    paddingVertical: 10 * SCALE,
+    width: '100%',
   },
   errorCartSafeNotice: {
     fontFamily: 'Urbanist-Medium',
-    fontSize: 12 * SCALE,
+    fontSize: 12.5 * SCALE,
     color: '#4ADE80',
     textAlign: 'center',
-    marginTop: 2,
-    marginBottom: 4,
+  },
+  failedBottomActions: {
+    width: '100%',
+    maxWidth: isTablet ? 480 : undefined,
+    paddingTop: 12 * SCALE,
   },
   errorButtonsRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 12 * SCALE,
-    marginTop: 6,
     width: '100%',
   },
   cancelBackBtn: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#201A1A',
-    borderWidth: 1,
-    borderColor: '#4A3535',
-    borderRadius: 12 * SCALE,
-    paddingVertical: 11 * SCALE,
+    backgroundColor: '#16161B',
+    borderWidth: 1.2,
+    borderColor: '#34343D',
+    borderRadius: 14 * SCALE,
+    paddingVertical: 14 * SCALE,
   },
   cancelBackBtnText: {
     fontFamily: 'Urbanist-Bold',
-    fontSize: 13.5 * SCALE,
-    color: '#E0E0E0',
+    fontSize: 14.5 * SCALE,
+    color: '#F3F4F6',
   },
   retryBtn: {
     flex: 1,
@@ -1299,13 +1393,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: '#DEA430',
-    borderRadius: 12 * SCALE,
-    paddingVertical: 11 * SCALE,
-    gap: 6 * SCALE,
+    borderRadius: 14 * SCALE,
+    paddingVertical: 14 * SCALE,
+    gap: 7 * SCALE,
   },
   retryBtnText: {
     fontFamily: 'Urbanist-Bold',
-    fontSize: 13.5 * SCALE,
+    fontSize: 14.5 * SCALE,
     color: '#000000',
   },
 });

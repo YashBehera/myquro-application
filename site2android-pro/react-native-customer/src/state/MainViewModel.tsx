@@ -6,7 +6,8 @@
  */
 
 import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
-import { Platform, Alert } from 'react-native';
+import { notifyCustomer } from '../utils/notify';
+import { Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Restaurant, FoodCategory, AuthState, CartItem } from '../types';
 import { RestaurantRepository } from '../data/RestaurantRepository';
@@ -1142,34 +1143,22 @@ export const ViewModelProvider: React.FC<{ children: ReactNode }> = ({ children 
     const resolvedPrice = normalizeRupeePrice(item.price);
 
     if (cartItems.length > 0 && cartItems[0].restaurantId !== item.restaurantId) {
-      const currentRestro = cartItems[0].restaurantName || 'another restaurant';
-      Alert.alert(
-        "Replace cart items?",
-        `Your cart contains items from ${currentRestro}. Do you want to discard them and add items from ${item.restaurantName || 'this restaurant'}?`,
-        [
-          { text: "Cancel", style: "cancel" },
-          {
-            text: "Replace",
-            onPress: () => {
-              const newItem: CartItem = {
-                id: item.id,
-                name: item.name,
-                price: resolvedPrice,
-                quantity: qtyToAdd,
-                image: item.image,
-                isVeg: item.isVeg ?? false,
-                description: item.description || '',
-                restaurantId: item.restaurantId,
-                restaurantName: item.restaurantName || '',
-                variantId: item.variantId || null,
-                customization: item.customization || undefined,
-              };
-              setCartItems([newItem]);
-              saveCartItems([newItem]);
-            }
-          }
-        ]
-      );
+      const newItem: CartItem = {
+        id: item.id,
+        name: item.name,
+        price: resolvedPrice,
+        quantity: qtyToAdd,
+        image: item.image,
+        isVeg: item.isVeg ?? false,
+        description: item.description || '',
+        restaurantId: item.restaurantId,
+        restaurantName: item.restaurantName || '',
+        variantId: item.variantId || null,
+        customization: item.customization || undefined,
+      };
+      setCartItems([newItem]);
+      saveCartItems([newItem]);
+      notifyCustomer(`Cart updated for ${item.restaurantName || 'this restaurant'}`);
     } else {
       const existingIndex = cartItems.findIndex(i => i.id === item.id);
       let updated: CartItem[];
@@ -1225,21 +1214,9 @@ export const ViewModelProvider: React.FC<{ children: ReactNode }> = ({ children 
     });
 
     if (cartItems.length > 0 && cartItems[0].restaurantId !== restId) {
-      const currentRestro = cartItems[0].restaurantName || 'another restaurant';
-      Alert.alert(
-        "Replace cart items?",
-        `Your cart contains items from ${currentRestro}. Do you want to discard them and add ${formattedNewItems.length} item(s) from ${restName || 'this restaurant'}?`,
-        [
-          { text: "Cancel", style: "cancel" },
-          {
-            text: "Replace",
-            onPress: () => {
-              setCartItems(formattedNewItems);
-              saveCartItems(formattedNewItems);
-            }
-          }
-        ]
-      );
+      setCartItems(formattedNewItems);
+      saveCartItems(formattedNewItems);
+      notifyCustomer(`Cart updated for ${restName || 'this restaurant'}`);
       return;
     }
 

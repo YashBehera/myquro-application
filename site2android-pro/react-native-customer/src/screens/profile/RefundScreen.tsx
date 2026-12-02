@@ -15,6 +15,7 @@ import { ArrowLeft, CheckCircle, Clock, ChevronRight, AlertCircle, RefreshCw } f
 import { useViewModel } from '../../state/MainViewModel';
 import { getSafeTopPadding, getSafeBottomPadding } from '../../utils/responsive';
 
+import { notifyCustomer } from '../../utils/notify';
 interface RefundItem {
   id: string;
   orderId: string;
@@ -110,12 +111,9 @@ export const RefundScreen: React.FC<RefundScreenProps> = ({
   const handleFeedback = (refundId: string, answer: 'yes' | 'no') => {
     setFeedbackGiven((prev) => ({ ...prev, [refundId]: true }));
     if (answer === 'yes') {
-      Alert.alert('Thank You!', 'Glad to hear your refund arrived safely.');
+      notifyCustomer('Glad to hear your refund arrived safely.');
     } else {
-      Alert.alert(
-        'Support Ticket Created',
-        'We have logged your refund inquiry. Our support team will verify with your bank and contact you shortly.'
-      );
+      notifyCustomer('We have logged your refund inquiry. Our support team will verify with your bank and contact you shortly.');
     }
   };
 
@@ -197,10 +195,7 @@ export const RefundScreen: React.FC<RefundScreenProps> = ({
                 if (onNavigateToOrder && selectedRefund.orderId) {
                   onNavigateToOrder(selectedRefund.orderId);
                 } else {
-                  Alert.alert(
-                    'Order Info',
-                    `Order ID: #${selectedRefund.orderId}\nRestaurant: ${selectedRefund.restaurantName}`
-                  );
+                  notifyCustomer(`Order ID: #${selectedRefund.orderId}\nRestaurant: ${selectedRefund.restaurantName}`);
                 }
               }}
             >
@@ -276,10 +271,7 @@ export const RefundScreen: React.FC<RefundScreenProps> = ({
                 </Text>
                 <TouchableOpacity
                   onPress={() =>
-                    Alert.alert(
-                      'What is RRN?',
-                      'Retrieval Reference Number (RRN) is a unique 12-digit number used by banks to track financial transactions and refund settlements.'
-                    )
+                    notifyCustomer('Retrieval Reference Number (RRN) is a unique 12-digit number used by banks to track financial transactions and refund settlements.')
                   }
                 >
                   <Text style={styles.rrnLink}>What is RRN?</Text>

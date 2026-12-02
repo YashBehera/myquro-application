@@ -36,12 +36,12 @@ export interface CreateDeliveryOfferParams {
 const DISPATCH_CACHE_TTL_MS = 2000;
 let pendingCandidatesCache: { expiresAt: number; data: DispatchCandidate[] } | null = null;
 
-export const RIDER_BASE_PAY_RUPEES = 25;
+export const RIDER_BASE_PAY_RUPEES = 30;
 export const RIDER_BASE_DISTANCE_KM = 2;
-export const RIDER_EXTRA_KM_PAY_RUPEES = 7;
+export const RIDER_EXTRA_KM_PAY_RUPEES = 8;
 
 /**
- * Computes Tier-2 rider payout: ₹25 base (0-2 km) + ₹7/km beyond 2 km.
+ * Computes Tier-2 rider payout: ₹30 base (0-2 km) + ₹8/km beyond 2 km.
  */
 export function calculateRiderPayout(distanceKm: number): number {
   const dist = Math.max(0, Number(distanceKm) || 0);

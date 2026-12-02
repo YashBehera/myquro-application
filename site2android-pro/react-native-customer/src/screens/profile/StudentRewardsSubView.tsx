@@ -14,6 +14,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ArrowLeft } from 'lucide-react-native';
 import { getSafeTopPadding, getSafeBottomPadding } from '../../utils/responsive';
 
+import { notifyCustomer } from '../../utils/notify';
 interface StudentRewardsSubViewProps {
   onBack: () => void;
 }
@@ -131,14 +132,10 @@ export const StudentRewardsSubView: React.FC<StudentRewardsSubViewProps> = ({
           activeOpacity={isValidEmail ? 0.7 : 1}
           onPress={() => {
             if (!isValidEmail) {
-              Alert.alert('Invalid Email', 'Please enter a valid student email address ending in .edu or .ac.in');
+              notifyCustomer('Please enter a valid student email address ending in .edu or .ac.in');
               return;
             }
-            Alert.alert(
-              'Verification Sent',
-              `A verification link has been sent to ${studentEmail}. Verify your student status to unlock rewards!`,
-              [{ text: 'OK', onPress: onBack }]
-            );
+            notifyCustomer(`A verification link has been sent to ${studentEmail}. Verify your student status to unlock rewards!`);
           }}
         >
           <Text style={[styles.profileFigmaStudentSubmitBtnText, isValidEmail && styles.profileFigmaStudentSubmitBtnTextActive]}>

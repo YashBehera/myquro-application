@@ -19,6 +19,7 @@
  */
 
 import React, { useMemo, useState, useRef, useEffect } from 'react';
+import { notifyCustomer } from '../utils/notify';
 import {
   StyleSheet,
   View,
@@ -28,7 +29,6 @@ import {
   Dimensions,
   Platform,
   TextInput,
-  Alert,
   Modal,
   ActivityIndicator,
   Image,
@@ -734,6 +734,13 @@ export const CheckoutScreen: React.FC<CheckoutScreenProps> = ({
     } else {
       updated = safeCart.filter((_, idx) => idx !== index);
     }
+    if (updated.length === 0) {
+      if (syncCartItems) {
+        syncCartItems([]);
+      }
+      onBack();
+      return;
+    }
     setCart(updated);
     if (syncCartItems) {
       syncCartItems(
@@ -830,19 +837,15 @@ export const CheckoutScreen: React.FC<CheckoutScreenProps> = ({
     lastTapRef.current = now;
 
     if (safeCart.length === 0) {
-      Alert.alert("Empty Cart", "Please add items to your cart before placing an order.");
+      notifyCustomer("Please add items to your cart before placing an order.");
       return;
     }
 
     if (serviceability && !serviceability.isServiceable) {
-      Alert.alert(
-        serviceability.code === 'OUT_OF_DELIVERY_RANGE' ? 'Outside Delivery Area' : 'Outlet Unavailable',
-        serviceability.reason || `Delivery is unavailable for your selected address (max ${MAX_DELIVERY_RADIUS_KM} km).`,
-        [
-          { text: 'Change Address', onPress: () => setShowAddressModal(true) },
-          { text: 'Cancel', style: 'cancel' },
-        ]
+      notifyCustomer(
+        serviceability.reason || `Delivery is unavailable for your selected address (max ${MAX_DELIVERY_RADIUS_KM} km).`
       );
+      setShowAddressModal(true);
       return;
     }
 
@@ -918,7 +921,7 @@ export const CheckoutScreen: React.FC<CheckoutScreenProps> = ({
           const errMsg = String(nativeErr?.message || nativeErr?.description || '');
           setRazorpayOrder(null);
           if (!errMsg.toLowerCase().includes('cancel') && !errMsg.toLowerCase().includes('dismiss')) {
-            Alert.alert('Payment Failed', errMsg || 'Payment was not completed. Please try again.');
+            notifyCustomer(errMsg || 'Payment was not completed. Please try again.');
           }
           return;
         }
@@ -926,7 +929,7 @@ export const CheckoutScreen: React.FC<CheckoutScreenProps> = ({
 
       setRazorpayOrder(order);
     } catch (err: any) {
-      Alert.alert('Payment Setup Failed', err?.message || 'Unable to reach payment gateway.');
+      notifyCustomer(err?.message || 'Unable to reach payment gateway.');
     } finally {
       setIsProcessingPayment(false);
     }
@@ -1122,6 +1125,7 @@ export const CheckoutScreen: React.FC<CheckoutScreenProps> = ({
                         <TouchableOpacity
                           style={styles.cartStepperBtn}
                           activeOpacity={0.6}
+                          delayPressIn={0}
                           hitSlop={{ top: 14, bottom: 14, left: 14, right: 14 }}
                           onPress={() => handleDecreaseQty(index)}
                         >
@@ -1622,7 +1626,7 @@ export const CheckoutScreen: React.FC<CheckoutScreenProps> = ({
             WALLET: <Text style={styles.walletAmount}>₹0</Text>
           </Text>
           <Text style={styles.walletDot}>•</Text>
-          <TouchableOpacity onPress={() => Alert.alert("Add Funds", "Redirecting to wallet recharge...")}>
+          <TouchableOpacity onPress={() => notifyCustomer("Wallet recharge coming soon")}>
             <Text style={styles.walletAddFunds}>Add Funds</Text>
           </TouchableOpacity>
         </View>
@@ -2129,7 +2133,7 @@ export const CheckoutScreen: React.FC<CheckoutScreenProps> = ({
         }}
         onFailure={(msg) => {
           setRazorpayOrder(null);
-          Alert.alert('Payment Failed', msg || 'Payment could not be completed. Please try again.');
+          notifyCustomer(msg || 'Payment could not be completed. Please try again.');
         }}
       />
     </View>

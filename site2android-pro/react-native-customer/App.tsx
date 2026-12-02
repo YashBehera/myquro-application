@@ -175,11 +175,13 @@ const MainAppContent: React.FC = () => {
     const prev = prevScreenRef.current;
     prevScreenRef.current = activeScreen;
 
-    // Bottom tab switching (home <-> explore <-> reorder) should be instantaneous without screen flashing
-    const isTabSwitch = (prev === 'home' || prev === 'explore' || prev === 'reorder') &&
-                        (activeScreen === 'home' || activeScreen === 'explore' || activeScreen === 'reorder');
+    // Bottom tab switching or closing checkout should be instantaneous without transition delay
+    const isInstantSwitch =
+      prev === 'checkout' ||
+      ((prev === 'home' || prev === 'explore' || prev === 'reorder') &&
+        (activeScreen === 'home' || activeScreen === 'explore' || activeScreen === 'reorder'));
 
-    if (isTabSwitch) {
+    if (isInstantSwitch) {
       screenOpacity.setValue(1);
       screenTranslateY.setValue(0);
       screenScale.setValue(1);
@@ -328,36 +330,14 @@ const MainAppContent: React.FC = () => {
     return <LoginScreen onBack={goBack} />;
   }
 
+  const isHomeInStack = navStack.some((f) => f.screen === 'home');
+
   const renderScreen = () => {
     switch (activeScreen) {
       case 'login':
         return <LoginScreen onBack={goBack} />;
       case 'home':
-        return (
-          <HomeScreen
-            onNavigateToExplore={() => pushScreen('explore')}
-            onNavigateToFavourites={() => pushScreen('favourites')}
-            onNavigateToProfile={() => pushScreen('profile')}
-            onNavigateToSearch={navigateToSearch}
-            onNavigateToRestaurant={navigateToRestaurant}
-            onNavigateToCart={() => pushScreen('cart')}
-            onNavigateToDining={() => {
-              pushScreen('dining', { selectedRestaurantId: null });
-            }}
-            onNavigateToDelightfulDeals={() => {
-              pushScreen('delightful-deals');
-            }}
-            onNavigateToFreeTreat={() => {
-              pushScreen('free-treat');
-            }}
-            onNavigateToMin200={() => {
-              pushScreen('min-200');
-            }}
-            onNavigateToInstamart={() => {
-              pushScreen('instamart');
-            }}
-          />
-        );
+        return null;
       case 'explore':
         return (
           <ExploreScreen
@@ -575,7 +555,48 @@ const MainAppContent: React.FC = () => {
           },
         ]}
       >
-        {renderScreen()}
+        {/* Keep HomeScreen laid out underneath with zero display:none layout thrash */}
+        {isHomeInStack && (
+          <View
+            pointerEvents={activeScreen === 'home' ? 'auto' : 'none'}
+            style={[
+              StyleSheet.absoluteFill,
+              {
+                opacity: activeScreen === 'home' ? 1 : 0,
+                zIndex: activeScreen === 'home' ? 2 : 0,
+              },
+            ]}
+          >
+            <HomeScreen
+              onNavigateToExplore={() => pushScreen('explore')}
+              onNavigateToFavourites={() => pushScreen('favourites')}
+              onNavigateToProfile={() => pushScreen('profile')}
+              onNavigateToSearch={navigateToSearch}
+              onNavigateToRestaurant={navigateToRestaurant}
+              onNavigateToCart={() => pushScreen('cart')}
+              onNavigateToDining={() => {
+                pushScreen('dining', { selectedRestaurantId: null });
+              }}
+              onNavigateToDelightfulDeals={() => {
+                pushScreen('delightful-deals');
+              }}
+              onNavigateToFreeTreat={() => {
+                pushScreen('free-treat');
+              }}
+              onNavigateToMin200={() => {
+                pushScreen('min-200');
+              }}
+              onNavigateToInstamart={() => {
+                pushScreen('instamart');
+              }}
+            />
+          </View>
+        )}
+        {activeScreen !== 'home' && (
+          <View style={[StyleSheet.absoluteFill, { backgroundColor: '#000000', zIndex: 5 }]}>
+            {renderScreen()}
+          </View>
+        )}
       </Animated.View>
 
       {/* ── FIGMA BOTTOM NAV BAR ── (node 3019:296–316) */}
@@ -595,34 +616,44 @@ const MainAppContent: React.FC = () => {
         <View style={[styles.bottomNavBar, { bottom: Math.max(insets.bottom, 14) }]}>
           {/* Food */}
           <TouchableOpacity
-            style={styles.navItem}
-            activeOpacity={0.8}
+            style={[styles.navItem, activeScreen === 'home' && styles.navItemActive]}
+            activeOpacity={0.85}
             onPress={() => switchTab('home')}
             accessibilityRole="tab"
             accessibilityLabel="Food delivery home tab"
             accessibilityState={{ selected: activeScreen === 'home' }}
           >
-            <Image source={navFoodImg} style={styles.navIconFood} />
-            <Text style={[styles.navLabel, activeScreen === 'home' && styles.navLabelActive]}>Food</Text>
+            <Image
+              source={navFoodImg}
+              style={[styles.navIconFood, activeScreen !== 'home' && styles.navIconInactive]}
+            />
+            <Text style={[styles.navLabel, activeScreen === 'home' && styles.navLabelActive]}>
+              Food
+            </Text>
           </TouchableOpacity>
 
           {/* Bolt */}
           <TouchableOpacity
-            style={styles.navItem}
-            activeOpacity={0.8}
+            style={[styles.navItem, activeScreen === 'explore' && styles.navItemActive]}
+            activeOpacity={0.85}
             onPress={() => switchTab('explore')}
             accessibilityRole="tab"
             accessibilityLabel="Bolt quick delivery tab"
             accessibilityState={{ selected: activeScreen === 'explore' }}
           >
-            <Image source={navBoltImg} style={styles.navIconBolt} />
-            <Text style={[styles.navLabel, activeScreen === 'explore' && styles.navLabelActive]}>Bolt</Text>
+            <Image
+              source={navBoltImg}
+              style={[styles.navIconBolt, activeScreen !== 'explore' && styles.navIconInactive]}
+            />
+            <Text style={[styles.navLabel, activeScreen === 'explore' && styles.navLabelActive]}>
+              Bolt
+            </Text>
           </TouchableOpacity>
 
           {/* Reorder */}
           <TouchableOpacity
-            style={styles.navItem}
-            activeOpacity={0.8}
+            style={[styles.navItem, activeScreen === 'reorder' && styles.navItemActive]}
+            activeOpacity={0.85}
             onPress={() => switchTab('reorder')}
             accessibilityRole="tab"
             accessibilityLabel="Reorder past meals tab"
@@ -632,10 +663,14 @@ const MainAppContent: React.FC = () => {
               source={navReorderImg}
               style={[
                 styles.navIconReorder,
-                activeScreen === 'reorder' && { tintColor: '#D4AF37' },
+                activeScreen === 'reorder'
+                  ? { tintColor: '#FFE082' }
+                  : styles.navIconInactive,
               ]}
             />
-            <Text style={[styles.navLabel, activeScreen === 'reorder' && styles.navLabelActive]}>Reorder</Text>
+            <Text style={[styles.navLabel, activeScreen === 'reorder' && styles.navLabelActive]}>
+              Reorder
+            </Text>
           </TouchableOpacity>
         </View>
       )}
@@ -843,43 +878,54 @@ const styles = StyleSheet.create({
   // ── FIGMA BOTTOM NAV ──────────────────────────────────────────
   bottomNavBar: {
     position: 'absolute',
-    left: 16,
-    right: 16,
-    maxWidth: isTablet ? 480 : undefined,
+    left: 24,
+    right: 24,
+    maxWidth: isTablet ? 440 : undefined,
     alignSelf: 'center',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    backgroundColor: 'rgba(10, 10, 9, 0.96)',
-    borderWidth: 1.2,
-    borderColor: '#262218',
-    height: 66,
-    paddingHorizontal: 8,
-    borderRadius: 33,
+    backgroundColor: 'rgba(14, 12, 8, 0.94)',
+    borderWidth: 1.1,
+    borderColor: 'rgba(255, 224, 130, 0.24)',
+    height: 62,
+    padding: 5,
+    gap: 5,
+    borderRadius: 31,
     elevation: 16,
     shadowColor: '#000000',
     shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.55,
+    shadowOpacity: 0.6,
     shadowRadius: 16,
     zIndex: 100,
   },
   navItem: {
     flex: 1,
+    height: '100%',
+    borderRadius: 26,
     alignItems: 'center',
     justifyContent: 'center',
     paddingVertical: 4,
   },
+  navItemActive: {
+    backgroundColor: 'rgba(184, 130, 18, 0.22)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 224, 130, 0.42)',
+  },
+  navIconInactive: {
+    opacity: 0.72,
+  },
   navIconFood: {
-    width: 28,
-    height: 22,
+    width: 24,
+    height: 20,
     resizeMode: 'contain',
-    marginBottom: 4,
+    marginBottom: 2,
   },
   navIconBolt: {
-    width: 26,
-    height: 22,
+    width: 22,
+    height: 20,
     resizeMode: 'contain',
-    marginBottom: 4,
+    marginBottom: 2,
   },
   navIconStore: {
     width: 26,
@@ -912,19 +958,20 @@ const styles = StyleSheet.create({
     color: '#000000',
   },
   navIconReorder: {
-    width: 24,
-    height: 22,
+    width: 22,
+    height: 20,
     resizeMode: 'contain',
-    marginBottom: 4,
+    marginBottom: 2,
   },
   navLabel: {
-    fontFamily: 'Urbanist-Regular',
-    fontSize: 11,
-    color: '#717171',
+    fontFamily: 'Urbanist-Medium',
+    fontSize: 10.5,
+    color: '#9A9486',
     textAlign: 'center',
+    lineHeight: 13,
   },
   navLabelActive: {
-    color: '#A2883D',
+    color: '#FFE082',
     fontFamily: 'Urbanist-Bold',
   },
 

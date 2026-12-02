@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { notifyCustomer } from '../../utils/notify';
 import {
   StyleSheet,
   View,
@@ -233,16 +234,16 @@ export const PaymentsSubView: React.FC<PaymentsSubViewProps> = ({
 
   const handleSaveNewCard = async () => {
     if (!cardHolderName.trim()) {
-      Alert.alert('Required Field', 'Please enter the name on the card.');
+      notifyCustomer('Please enter the name on the card.');
       return;
     }
     const rawDigits = cardNumber.replace(/\D/g, '');
     if (rawDigits.length < 16) {
-      Alert.alert('Invalid Card', 'Please enter a valid 16-digit card number.');
+      notifyCustomer('Please enter a valid 16-digit card number.');
       return;
     }
     if (cardExpiry.length < 5) {
-      Alert.alert('Invalid Expiry', 'Please enter expiry in MM/YY format.');
+      notifyCustomer('Please enter expiry in MM/YY format.');
       return;
     }
 
@@ -266,7 +267,7 @@ export const PaymentsSubView: React.FC<PaymentsSubViewProps> = ({
     setCardExpiry('');
     setCardCvv('');
     setShowAddCardModal(false);
-    showToast ? showToast('Card saved successfully!') : Alert.alert('Success', 'Card saved successfully!');
+    showToast ? showToast('Card saved successfully!') : notifyCustomer('Card saved successfully!');
   };
 
   const handleDeleteCard = async (cardId: string) => {
@@ -274,7 +275,7 @@ export const PaymentsSubView: React.FC<PaymentsSubViewProps> = ({
     setSavedCards(updated);
     await AsyncStorage.setItem('@myquro_saved_cards', JSON.stringify(updated));
     setShowManageCardModal(null);
-    showToast ? showToast('Card removed') : Alert.alert('Deleted', 'Card removed successfully.');
+    showToast ? showToast('Card removed') : notifyCustomer('Card removed successfully.');
   };
 
   const toggleWalletLink = async (walletKey: string) => {
@@ -287,7 +288,7 @@ export const PaymentsSubView: React.FC<PaymentsSubViewProps> = ({
     setShowWalletModal(null);
     const isLinked = updated[walletKey];
     const msg = isLinked ? 'Wallet linked successfully!' : 'Wallet unlinked.';
-    showToast ? showToast(msg) : Alert.alert('Success', msg);
+    showToast ? showToast(msg) : notifyCustomer(msg);
   };
 
   return (
@@ -664,7 +665,7 @@ export const PaymentsSubView: React.FC<PaymentsSubViewProps> = ({
               activeOpacity={0.8}
               onPress={() => {
                 setShowUpiModal(false);
-                showToast ? showToast('UPI updated successfully!') : Alert.alert('Success', 'UPI settings updated.');
+                showToast ? showToast('UPI updated successfully!') : notifyCustomer('UPI settings updated.');
               }}
             >
               <Text style={styles.modalPrimaryBtnText}>Save UPI ID</Text>

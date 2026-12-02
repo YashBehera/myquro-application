@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect } from "react";
+import { notifyCustomer } from '../utils/notify';
 import {
   StyleSheet,
   View,
@@ -68,7 +69,7 @@ export const LoginScreen: React.FC<{ onBack: () => void }> = ({ onBack }) => {
   const handleSendOtp = async () => {
     if (isLoading) return;
     if (phone.length < 10) {
-      Alert.alert("Invalid Phone Number", "Please enter a valid 10-digit mobile number");
+      notifyCustomer("Please enter a valid 10-digit mobile number");
       return;
     }
     setIsLoading(true);
@@ -79,10 +80,7 @@ export const LoginScreen: React.FC<{ onBack: () => void }> = ({ onBack }) => {
       setAuthMode("otp");
       setCooldown(30);
     } catch (error: any) {
-      Alert.alert(
-        "Could Not Send OTP",
-        error.message || "Unable to send verification code. Please check your network connection and try again."
-      );
+      notifyCustomer(error.message || "Unable to send verification code. Please check your network connection and try again.");
     } finally {
       setIsLoading(false);
     }
@@ -96,7 +94,7 @@ export const LoginScreen: React.FC<{ onBack: () => void }> = ({ onBack }) => {
       const fullPhone = phone.startsWith('+91') ? phone : '+91' + phone;
       await sendOtp(fullPhone);
       setCooldown(30);
-      Alert.alert("OTP Resent", `A new 6-digit code has been sent to +91 ${phone}`);
+      notifyCustomer(`A new 6-digit code has been sent to +91 ${phone}`);
     } catch (error: any) {
       setOtpError(error.message || "Failed to resend OTP. Please try again.");
     } finally {
@@ -371,7 +369,7 @@ export const LoginScreen: React.FC<{ onBack: () => void }> = ({ onBack }) => {
               <TouchableOpacity
                 style={styles.needHelpBtn}
                 onPress={() =>
-                  Alert.alert("Help", "Contacting customer support...")
+                  notifyCustomer("Contacting customer support...")
                 }
               >
                 <Text style={styles.needHelpText}>NEED HELP?</Text>

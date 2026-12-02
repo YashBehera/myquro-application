@@ -38,6 +38,8 @@ import {
   Sliders,
   ChevronDown,
   Check,
+  Search,
+  Mic,
 } from 'lucide-react-native';
 
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -46,6 +48,7 @@ import { LocationSelectorSheet } from './LocationSelectorSheet';
 import { formatRatingCount } from '../utils/ratingFormat';
 import { cleanLocationLabel } from '../services/LocationService';
 import { TopSearchSheetOverlay } from '../components/TopSearchSheetOverlay';
+import { TopGoldBackdrop, CategoryTileGradient, TOP_GOLD_STATUS_COLOR } from '../components/TopSectionTheme';
 import { DineoutRestaurantDetailScreen } from './DineoutRestaurantDetailScreen';
 import { DiningCategoryScreen, DiningMoodKey } from './DiningCategoryScreen';
 import { BookingConfirmationScreen } from './BookingConfirmationScreen';
@@ -64,51 +67,52 @@ import {
 // ─── Direct Figma Asset Imports (Node 3019:288 - Pixel-identical to HomeScreen) ───
 import Svg, { Rect, Path, Defs, LinearGradient as SvgLinearGradient, RadialGradient, Stop } from 'react-native-svg';
 
+import { notifyCustomer } from '../utils/notify';
 // ─── Direct Figma Asset Imports (Node 3019:288 & 3080:76) ───────────────────
-const imgImage44      = require('../assets/home/figma/imgImage44.png'); // Gold Chevron
-const imgImage40      = require('../assets/home/figma/imgImage40.png'); // Gold Location Pin
-const imgImage43      = require('../assets/home/figma/imgImage43.png'); // Scooter Graphic
-const imgImage42      = require('../assets/home/figma/imgImage42.png'); // Yellow Profile Pin
-const imgImage41      = require('../assets/home/figma/imgImage41.png'); // Hamburger 3 Lines
+const imgImage44 = require('../assets/home/figma/imgImage44.png'); // Gold Chevron
+const imgImage40 = require('../assets/home/figma/imgImage40.png'); // Gold Location Pin
+const imgImage43 = require('../assets/home/figma/imgImage43.png'); // Scooter Graphic
+const imgImage42 = require('../assets/home/figma/imgImage42.png'); // Yellow Profile Pin
+const imgImage41 = require('../assets/home/figma/imgImage41.png'); // Hamburger 3 Lines
 
 // Category Tiles Assets
-const imgImage39      = require('../assets/home/figma/imgImage39.png'); // Food Burger
-const imgImage38      = require('../assets/home/figma/imgImage38.png'); // Instamart Bag
-const imgImage37      = require('../assets/home/figma/imgImage37.png'); // Dineout Cloche
-const imgImage36      = require('../assets/home/figma/imgImage36.png'); // Wine Stores Bottle/Glass
+const imgImage39 = require('../assets/home/figma/imgImage39.png'); // Food Burger
+const imgImage38 = require('../assets/home/figma/imgImage38.png'); // Instamart Bag
+const imgImage37 = require('../assets/home/figma/imgImage37.png'); // Dineout Cloche
+const imgImage36 = require('../assets/home/figma/imgImage36.png'); // Wine Stores Bottle/Glass
 
 // Search & Veg Assets
-const imgImage35      = require('../assets/home/figma/imgImage35.png'); // Search Glass
-const imgImage34      = require('../assets/home/figma/imgImage34.png'); // Yellow Mic
+const imgImage35 = require('../assets/home/figma/imgImage35.png'); // Search Glass
+const imgImage34 = require('../assets/home/figma/imgImage34.png'); // Yellow Mic
 const imgBackground11 = require('../assets/home/figma/imgBackground11.png'); // Divider
 
-const figmaWineIcon    = require('../assets/home/figma_wine_icon.png');
-const resDominos       = require('../assets/profile/orderResDominos.png');
-const resAsiaSeven     = require('../assets/profile/orderResAsiaSeven.png');
-const resMaharaja      = require('../assets/profile/orderResMaharaja.png');
+const figmaWineIcon = require('../assets/home/figma_wine_icon.png');
+const resDominos = require('../assets/profile/orderResDominos.png');
+const resAsiaSeven = require('../assets/profile/orderResAsiaSeven.png');
+const resMaharaja = require('../assets/profile/orderResMaharaja.png');
 
 // ─── DineOut Figma Dev Mode Assets (Node 3080:76) ──────────────────────────
 const heroDiningTable = require('../assets/dineout/hero_dining_table.png');
-const cat50Off        = require('../assets/dineout/cat_50_off.png');
-const catTopDeals     = require('../assets/dineout/cat_top_deals.png');
-const catFineDining   = require('../assets/dineout/cat_fine_dining.png');
-const catNightlifePubs= require('../assets/dineout/cat_nightlife_pubs.png');
-const hdfcIcon        = require('../assets/dineout/hdfc_icon.png');
-const flashDealBg     = require('../assets/dineout/flash_deal_bg.png');
+const cat50Off = require('../assets/dineout/cat_50_off.png');
+const catTopDeals = require('../assets/dineout/cat_top_deals.png');
+const catFineDining = require('../assets/dineout/cat_fine_dining.png');
+const catNightlifePubs = require('../assets/dineout/cat_nightlife_pubs.png');
+const hdfcIcon = require('../assets/dineout/hdfc_icon.png');
+const flashDealBg = require('../assets/dineout/flash_deal_bg.png');
 
 // ─── DineOut Grid and Carousel Assets ─────────────────────────────────────
 const restaurantsNearMe = require('../assets/dineout/restaurants_near_me.png');
 const lateNightSpecials = require('../assets/dineout/late_night_specials.png');
-const moodCafes         = require('../assets/dineout/mood_cafes.png');
-const moodNightlife     = require('../assets/dineout/mood_nightlife.png');
-const moodBuffets       = require('../assets/dineout/mood_buffets.png');
-const moodVeg           = require('../assets/dineout/mood_veg.png');
-const moodRooftop       = require('../assets/dineout/mood_rooftop.png');
-const moodFamily        = require('../assets/dineout/mood_family.png');
-const moodLuxury        = require('../assets/dineout/mood_luxury.png');
-const moodBudget        = require('../assets/dineout/mood_budget.png');
-const resTasteOfChina   = require('../assets/dineout/res_taste_of_china.png');
-const resKrutiCoffee    = require('../assets/dineout/res_kruti_coffee.png');
+const moodCafes = require('../assets/dineout/mood_cafes.png');
+const moodNightlife = require('../assets/dineout/mood_nightlife.png');
+const moodBuffets = require('../assets/dineout/mood_buffets.png');
+const moodVeg = require('../assets/dineout/mood_veg.png');
+const moodRooftop = require('../assets/dineout/mood_rooftop.png');
+const moodFamily = require('../assets/dineout/mood_family.png');
+const moodLuxury = require('../assets/dineout/mood_luxury.png');
+const moodBudget = require('../assets/dineout/mood_budget.png');
+const resTasteOfChina = require('../assets/dineout/res_taste_of_china.png');
+const resKrutiCoffee = require('../assets/dineout/res_kruti_coffee.png');
 
 interface DiningOutScreenProps {
   onBack: () => void;
@@ -156,6 +160,10 @@ export const DiningOutScreen: React.FC<DiningOutScreenProps> = ({
     insets.top,
     Platform.OS === 'android' ? (StatusBar.currentHeight || 28) : 44
   );
+
+  // Scroll value for seamless top Royal Gold backdrop & sticky search/tabs
+  const diningScrollY = useRef(new Animated.Value(0)).current;
+  const topBackdropHeight = safeStickyTop + Math.round(440 * SCALE);
 
   // Screen Tabs: 'explore' | 'bookings'
   const [activeTab, setActiveTab] = useState<'explore' | 'bookings'>('explore');
@@ -223,7 +231,7 @@ export const DiningOutScreen: React.FC<DiningOutScreenProps> = ({
     if (Platform.OS === 'android') {
       ToastAndroid.show(msg, ToastAndroid.SHORT);
     } else {
-      Alert.alert('', msg);
+      notifyCustomer(msg);
     }
   };
 
@@ -336,23 +344,7 @@ export const DiningOutScreen: React.FC<DiningOutScreenProps> = ({
   };
 
   const handleCancelBooking = (bookingId: string) => {
-    Alert.alert(
-      'Cancel Reservation?',
-      'Are you sure you want to cancel this table booking?',
-      [
-        { text: 'Keep Reservation', style: 'cancel' },
-        {
-          text: 'Yes, Cancel',
-          style: 'destructive',
-          onPress: () => {
-            setMyReservations((prev) =>
-              prev.map((r) => (r.id === bookingId ? { ...r, status: 'cancelled' } : r))
-            );
-            showToast('Reservation Cancelled');
-          },
-        },
-      ]
-    );
+    notifyCustomer('Are you sure you want to cancel this table booking?');
   };
 
   // Filter venues across all comprehensive 2-column filters and sorting
@@ -518,16 +510,24 @@ export const DiningOutScreen: React.FC<DiningOutScreenProps> = ({
 
   return (
     <View style={styles.root}>
-      <StatusBar barStyle="light-content" backgroundColor="#000000" translucent={false} />
+      <StatusBar barStyle="light-content" backgroundColor={TOP_GOLD_STATUS_COLOR} translucent={false} />
 
-      {/* Solid Black Top Safe Area Inset / Dynamic Island Header */}
-      <View style={{ height: safeStickyTop, backgroundColor: '#000000', width: '100%' }} />
+      {/* Continuous Bright Royal Gold Backdrop matching HomeScreen */}
+      <TopGoldBackdrop height={topBackdropHeight} scrollY={diningScrollY} idPrefix="dining" />
 
-      <ScrollView
-        style={styles.root}
+      {/* Transparent Top Safe Area Inset so continuous gold gradient reaches top edge */}
+      <View style={{ height: safeStickyTop, backgroundColor: 'transparent', width: '100%', zIndex: 1 }} />
+
+      <Animated.ScrollView
+        style={{ flex: 1, zIndex: 1 }}
         contentContainerStyle={[styles.scrollContent, { paddingBottom: 110 + insets.bottom }]}
         showsVerticalScrollIndicator={false}
         stickyHeaderIndices={[2]}
+        scrollEventThrottle={16}
+        onScroll={Animated.event(
+          [{ nativeEvent: { contentOffset: { y: diningScrollY } } }],
+          { useNativeDriver: true }
+        )}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
@@ -604,6 +604,7 @@ export const DiningOutScreen: React.FC<DiningOutScreenProps> = ({
             activeOpacity={0.85}
             onPress={() => (onNavigateToHome ? onNavigateToHome() : onBack())}
           >
+            <CategoryTileGradient gradId="diningFoodGrad" />
             <Image source={imgImage39} style={styles.catBurgerImg} />
             <Text style={styles.catTileLabel}>Food</Text>
           </TouchableOpacity>
@@ -614,6 +615,7 @@ export const DiningOutScreen: React.FC<DiningOutScreenProps> = ({
             activeOpacity={0.85}
             onPress={() => onNavigateToInstamart && onNavigateToInstamart()}
           >
+            <CategoryTileGradient gradId="diningInstaGrad" />
             <View style={styles.instamartImgWrap}>
               <Image source={imgImage38} style={styles.catInstamartImg} />
               <View style={styles.minsBadge}>
@@ -628,6 +630,7 @@ export const DiningOutScreen: React.FC<DiningOutScreenProps> = ({
             style={[styles.catTile, styles.catTileActive]}
             activeOpacity={0.85}
           >
+            <CategoryTileGradient active gradId="diningDineGrad" />
             <Image source={imgImage37} style={styles.catDineoutImg} />
             <Text style={[styles.catTileLabel, styles.catTileLabelActive]}>Dineout</Text>
           </TouchableOpacity>
@@ -637,6 +640,20 @@ export const DiningOutScreen: React.FC<DiningOutScreenProps> = ({
             [CHILD 2 - NATIVELY STICKY] SEARCH BAR & 2-WAY TAB SWITCHER
             ════════════════════════════════════════════════════════════════════════ */}
         <View style={styles.stickySearchAndNavWrapper}>
+          <Animated.View
+            pointerEvents="none"
+            style={[
+              StyleSheet.absoluteFill,
+              styles.stickyBackdropFade,
+              {
+                opacity: diningScrollY.interpolate({
+                  inputRange: [95, 165],
+                  outputRange: [0, 1],
+                  extrapolate: 'clamp',
+                }),
+              },
+            ]}
+          />
           {/* Search Input Bar & Functional VEG Toggle */}
           <View style={styles.searchRow}>
             <TouchableOpacity
@@ -644,10 +661,12 @@ export const DiningOutScreen: React.FC<DiningOutScreenProps> = ({
               activeOpacity={0.9}
               onPress={() => setIsSearchSheetOpen(true)}
             >
-              <Image source={imgImage35} style={styles.searchGlassImg} />
-              <Text style={styles.searchPlaceholderText}>Search restaurants, buffets, cafes...</Text>
-              <Image source={imgBackground11} style={styles.searchDividerImg} />
-              <Image source={imgImage34} style={styles.yellowMicImg} />
+              <Search size={17 * SCALE} color="#4A3208" strokeWidth={2.3} style={styles.searchGlassIcon} />
+              <Text style={styles.searchPlaceholderText} numberOfLines={1}>
+                Search restaurants, buffets, cafes...
+              </Text>
+              <View style={styles.searchDividerLine} />
+              <Mic size={17 * SCALE} color="#A66905" strokeWidth={2.2} />
             </TouchableOpacity>
 
             <TouchableOpacity
@@ -669,7 +688,7 @@ export const DiningOutScreen: React.FC<DiningOutScreenProps> = ({
               activeOpacity={0.8}
               onPress={() => setActiveTab('explore')}
             >
-              <Utensils size={15 * SCALE} color={activeTab === 'explore' ? '#AA8630' : '#7F7F7F'} style={{ marginRight: 6 }} />
+              <Utensils size={15 * SCALE} color={activeTab === 'explore' ? '#FFE494' : '#EAD69E'} style={{ marginRight: 6 }} />
               <Text style={[styles.tabText, activeTab === 'explore' && styles.tabTextActive]}>
                 Explore Dineout
               </Text>
@@ -680,7 +699,7 @@ export const DiningOutScreen: React.FC<DiningOutScreenProps> = ({
               activeOpacity={0.8}
               onPress={() => setActiveTab('bookings')}
             >
-              <Calendar size={15 * SCALE} color={activeTab === 'bookings' ? '#AA8630' : '#7F7F7F'} style={{ marginRight: 6 }} />
+              <Calendar size={15 * SCALE} color={activeTab === 'bookings' ? '#FFE494' : '#EAD69E'} style={{ marginRight: 6 }} />
               <Text style={[styles.tabText, activeTab === 'bookings' && styles.tabTextActive]}>
                 My Bookings ({myReservations.filter((r) => r.status === 'confirmed').length})
               </Text>
@@ -694,261 +713,510 @@ export const DiningOutScreen: React.FC<DiningOutScreenProps> = ({
         <View style={styles.tabContentContainer}>
           {activeTab === 'explore' ? (
             <>
-            {/* ══════════════════════════════════════════════════════════════════════
+              {/* ══════════════════════════════════════════════════════════════════════
                 [1] FIGMA HERO BANNER: GOOD FOOD, GREAT MOMENTS (NODE 3080:293)
                 ══════════════════════════════════════════════════════════════════════ */}
-            <View style={styles.figmaHeroBannerCard}>
-              <Image source={heroDiningTable} style={styles.figmaHeroBgImg} resizeMode="cover" />
-              
-              {/* Dark Gradient Overlay for High-Contrast Text Legibility */}
-              <Svg width="100%" height="100%" style={StyleSheet.absoluteFill}>
-                <Defs>
-                  <SvgLinearGradient id="heroDarkGrad" x1="0%" y1="0%" x2="70%" y2="0%">
-                    <Stop offset="0%" stopColor="#09090B" stopOpacity="0.95" />
-                    <Stop offset="50%" stopColor="#09090B" stopOpacity="0.75" />
-                    <Stop offset="100%" stopColor="#09090B" stopOpacity="0.1" />
-                  </SvgLinearGradient>
-                </Defs>
-                <Rect width="100%" height="100%" fill="url(#heroDarkGrad)" />
-              </Svg>
-              
-              <View style={styles.figmaHeroContent}>
-                <View style={styles.figmaHeroTitleGroup}>
-                  <Text style={styles.figmaHeroTitleWhite}>Good food,</Text>
-                  <Text style={styles.figmaHeroTitleGold}>great moments</Text>
-                </View>
-                
-                <Text style={styles.figmaHeroSubtitle}>
-                  Discover top restaurants{'\n'}and unforgettable experiences.
-                </Text>
+              <View style={styles.figmaHeroBannerCard}>
+                <Image source={heroDiningTable} style={styles.figmaHeroBgImg} resizeMode="cover" />
 
-                <TouchableOpacity
-                  style={styles.figmaHeroBtn}
-                  activeOpacity={0.85}
-                  onPress={() => {
-                    if (Platform.OS === 'android') {
-                      ToastAndroid.show('Exploring top dineout restaurants', ToastAndroid.SHORT);
-                    }
-                  }}
-                >
-                  <Text style={styles.figmaHeroBtnText}>EXPLORE DINEOUT</Text>
-                  <Text style={styles.figmaHeroBtnArrow}>›</Text>
-                </TouchableOpacity>
+                {/* Dark Gradient Overlay for High-Contrast Text Legibility */}
+                <Svg width="100%" height="100%" style={StyleSheet.absoluteFill}>
+                  <Defs>
+                    <SvgLinearGradient id="heroDarkGrad" x1="0%" y1="0%" x2="70%" y2="0%">
+                      <Stop offset="0%" stopColor="#09090B" stopOpacity="0.95" />
+                      <Stop offset="50%" stopColor="#09090B" stopOpacity="0.75" />
+                      <Stop offset="100%" stopColor="#09090B" stopOpacity="0.1" />
+                    </SvgLinearGradient>
+                  </Defs>
+                  <Rect width="100%" height="100%" fill="url(#heroDarkGrad)" />
+                </Svg>
 
-                {/* 3 Dots Carousel Indicator */}
-                <View style={styles.figmaHeroDotsRow}>
-                  <View style={[styles.figmaHeroDot, styles.figmaHeroDotActive]} />
-                  <View style={styles.figmaHeroDot} />
-                  <View style={styles.figmaHeroDot} />
+                <View style={styles.figmaHeroContent}>
+                  <View style={styles.figmaHeroTitleGroup}>
+                    <Text style={styles.figmaHeroTitleWhite}>Good food,</Text>
+                    <Text style={styles.figmaHeroTitleGold}>great moments</Text>
+                  </View>
+
+                  <Text style={styles.figmaHeroSubtitle}>
+                    Discover top restaurants{'\n'}and unforgettable experiences.
+                  </Text>
+
+                  <TouchableOpacity
+                    style={styles.figmaHeroBtn}
+                    activeOpacity={0.85}
+                    onPress={() => {
+                      if (Platform.OS === 'android') {
+                        ToastAndroid.show('Exploring top dineout restaurants', ToastAndroid.SHORT);
+                      }
+                    }}
+                  >
+                    <Text style={styles.figmaHeroBtnText}>EXPLORE DINEOUT</Text>
+                    <Text style={styles.figmaHeroBtnArrow}>›</Text>
+                  </TouchableOpacity>
+
+                  {/* 3 Dots Carousel Indicator */}
+                  <View style={styles.figmaHeroDotsRow}>
+                    <View style={[styles.figmaHeroDot, styles.figmaHeroDotActive]} />
+                    <View style={styles.figmaHeroDot} />
+                    <View style={styles.figmaHeroDot} />
+                  </View>
                 </View>
               </View>
-            </View>
 
-            {/* ══════════════════════════════════════════════════════════════════════
+              {/* ══════════════════════════════════════════════════════════════════════
                 [2] 4 CATEGORY CARDS GRID (FIGMA NODES 3080:247-273)
                 ══════════════════════════════════════════════════════════════════════ */}
-            <View style={styles.figmaCatCardsGrid}>
-              {/* Card 1: Up To 50% OFF */}
-              <TouchableOpacity
-                style={styles.figmaCatCard}
-                activeOpacity={0.85}
-                onPress={() => setSelectedMoodCategory('BUFFET')}
-              >
-                <View style={styles.figmaCatCardHeader}>
-                  <Text style={styles.figmaCatCardTitleMuted}>Up To</Text>
-                  <Text style={styles.figmaCatCardTitleGold}>50%OFF</Text>
-                </View>
-                <Image source={cat50Off} style={styles.figmaCatCardImg} resizeMode="contain" />
-              </TouchableOpacity>
-
-              {/* Card 2: Top Deals */}
-              <TouchableOpacity
-                style={styles.figmaCatCard}
-                activeOpacity={0.85}
-                onPress={() => setSelectedMoodCategory('ROOFTOP')}
-              >
-                <View style={styles.figmaCatCardHeader}>
-                  <Text style={styles.figmaCatCardTitleWhite}>Top</Text>
-                  <Text style={styles.figmaCatCardTitleWhite}>Deals</Text>
-                </View>
-                <Image source={catTopDeals} style={styles.figmaCatCardImg} resizeMode="contain" />
-              </TouchableOpacity>
-
-              {/* Card 3: Fine Dining */}
-              <TouchableOpacity
-                style={styles.figmaCatCard}
-                activeOpacity={0.85}
-                onPress={() => setSelectedMoodCategory('LUXURY')}
-              >
-                <View style={styles.figmaCatCardHeader}>
-                  <Text style={styles.figmaCatCardTitleWhite}>Fine</Text>
-                  <Text style={styles.figmaCatCardTitleWhite}>Dining</Text>
-                </View>
-                <Image source={catFineDining} style={styles.figmaCatCardImg} resizeMode="contain" />
-              </TouchableOpacity>
-
-              {/* Card 4: Nightlife & Pubs */}
-              <TouchableOpacity
-                style={styles.figmaCatCard}
-                activeOpacity={0.85}
-                onPress={() => setSelectedMoodCategory('NIGHTLIFE')}
-              >
-                <View style={styles.figmaCatCardHeader}>
-                  <Text style={styles.figmaCatCardTitleWhite}>Nightlife</Text>
-                  <Text style={styles.figmaCatCardTitleWhite}>&Pubs</Text>
-                </View>
-                <Image source={catNightlifePubs} style={styles.figmaCatCardImg} resizeMode="contain" />
-              </TouchableOpacity>
-            </View>
-
-            {/* ══════════════════════════════════════════════════════════════════════
-                [5] YASH, WHAT'S ON YOUR MIND? SECTION
-                ══════════════════════════════════════════════════════════════════════ */}
-            <View style={styles.yashSectionContainer}>
-              <Text style={styles.yashGreetingText}>
-                <Text style={styles.yashNameGold}>{userFirstName}</Text>, what's on your mind?
-              </Text>
-
-              {/* Top 2 Banners: Restaurants Near Me & Late Night Specials */}
-              <View style={styles.topTwoBannersRow}>
-                {/* Banner 1: Restaurants Near Me */}
+              <View style={styles.figmaCatCardsGrid}>
+                {/* Card 1: Up To 50% OFF */}
                 <TouchableOpacity
-                  style={styles.wideBannerCard}
+                  style={styles.figmaCatCard}
                   activeOpacity={0.85}
-                  onPress={() => setSelectedMoodCategory('ALL')}
+                  onPress={() => setSelectedMoodCategory('BUFFET')}
                 >
-                  <Text style={styles.wideBannerTitle}>Restaurants{'\n'}near me</Text>
-                  <Image source={restaurantsNearMe} style={styles.wideBannerImg} resizeMode="contain" />
+                  <View style={styles.figmaCatCardHeader}>
+                    <Text style={styles.figmaCatCardTitleMuted}>Up To</Text>
+                    <Text style={styles.figmaCatCardTitleGold}>50%OFF</Text>
+                  </View>
+                  <Image source={cat50Off} style={styles.figmaCatCardImg} resizeMode="contain" />
                 </TouchableOpacity>
 
-                {/* Banner 2: Late Night Specials */}
+                {/* Card 2: Top Deals */}
                 <TouchableOpacity
-                  style={styles.wideBannerCard}
+                  style={styles.figmaCatCard}
                   activeOpacity={0.85}
                   onPress={() => setSelectedMoodCategory('ROOFTOP')}
                 >
-                  <Text style={styles.wideBannerTitle}>Late night{'\n'}specials</Text>
-                  <Image source={lateNightSpecials} style={styles.wideBannerImg} resizeMode="contain" />
+                  <View style={styles.figmaCatCardHeader}>
+                    <Text style={styles.figmaCatCardTitleWhite}>Top</Text>
+                    <Text style={styles.figmaCatCardTitleWhite}>Deals</Text>
+                  </View>
+                  <Image source={catTopDeals} style={styles.figmaCatCardImg} resizeMode="contain" />
+                </TouchableOpacity>
+
+                {/* Card 3: Fine Dining */}
+                <TouchableOpacity
+                  style={styles.figmaCatCard}
+                  activeOpacity={0.85}
+                  onPress={() => setSelectedMoodCategory('LUXURY')}
+                >
+                  <View style={styles.figmaCatCardHeader}>
+                    <Text style={styles.figmaCatCardTitleWhite}>Fine</Text>
+                    <Text style={styles.figmaCatCardTitleWhite}>Dining</Text>
+                  </View>
+                  <Image source={catFineDining} style={styles.figmaCatCardImg} resizeMode="contain" />
+                </TouchableOpacity>
+
+                {/* Card 4: Nightlife & Pubs */}
+                <TouchableOpacity
+                  style={styles.figmaCatCard}
+                  activeOpacity={0.85}
+                  onPress={() => setSelectedMoodCategory('NIGHTLIFE')}
+                >
+                  <View style={styles.figmaCatCardHeader}>
+                    <Text style={styles.figmaCatCardTitleWhite}>Nightlife</Text>
+                    <Text style={styles.figmaCatCardTitleWhite}>&Pubs</Text>
+                  </View>
+                  <Image source={catNightlifePubs} style={styles.figmaCatCardImg} resizeMode="contain" />
                 </TouchableOpacity>
               </View>
 
-              {/* 4x2 Mood Categories Grid */}
-              <View style={styles.moodGridContainer}>
-                {/* Row 1 */}
-                <View style={styles.moodGridRow}>
-                  {/* Category 1: Cafes */}
-                  <TouchableOpacity style={styles.gridMoodCard} activeOpacity={0.85} onPress={() => setSelectedMoodCategory('CAFE')}>
-                    <View style={styles.gridMoodHeaderWrap}>
-                      <Coffee size={15 * SCALE} color="#DEA430" style={styles.gridMoodIcon} />
-                      <Text style={styles.gridMoodTitle}>Cafes</Text>
-                    </View>
-                    <Image source={moodCafes} style={styles.gridMoodImg} resizeMode="cover" />
+              {/* ══════════════════════════════════════════════════════════════════════
+                [5] YASH, WHAT'S ON YOUR MIND? SECTION
+                ══════════════════════════════════════════════════════════════════════ */}
+              <View style={styles.yashSectionContainer}>
+                <Text style={styles.yashGreetingText}>
+                  <Text style={styles.yashNameGold}>{userFirstName}</Text>, what's on your mind?
+                </Text>
+
+                {/* Top 2 Banners: Restaurants Near Me & Late Night Specials */}
+                <View style={styles.topTwoBannersRow}>
+                  {/* Banner 1: Restaurants Near Me */}
+                  <TouchableOpacity
+                    style={styles.wideBannerCard}
+                    activeOpacity={0.85}
+                    onPress={() => setSelectedMoodCategory('ALL')}
+                  >
+                    <Text style={styles.wideBannerTitle}>Restaurants{'\n'}near me</Text>
+                    <Image source={restaurantsNearMe} style={styles.wideBannerImg} resizeMode="contain" />
                   </TouchableOpacity>
 
-                  {/* Category 2: Nightlife & Drinks */}
-                  <TouchableOpacity style={styles.gridMoodCard} activeOpacity={0.85} onPress={() => setSelectedMoodCategory('NIGHTLIFE')}>
-                    <View style={styles.gridMoodHeaderWrap}>
-                      <Wine size={15 * SCALE} color="#DEA430" style={styles.gridMoodIcon} />
-                      <Text style={styles.gridMoodTitle}>Nightlife &{'\n'}Drinks</Text>
-                    </View>
-                    <Image source={moodNightlife} style={styles.gridMoodImg} resizeMode="cover" />
-                  </TouchableOpacity>
-
-                  {/* Category 3: Buffets */}
-                  <TouchableOpacity style={styles.gridMoodCard} activeOpacity={0.85} onPress={() => setSelectedMoodCategory('BUFFET')}>
-                    <View style={styles.gridMoodHeaderWrap}>
-                      <Utensils size={15 * SCALE} color="#DEA430" style={styles.gridMoodIcon} />
-                      <Text style={styles.gridMoodTitle}>Buffets</Text>
-                    </View>
-                    <Image source={moodBuffets} style={styles.gridMoodImg} resizeMode="cover" />
-                  </TouchableOpacity>
-
-                  {/* Category 4: Pure Veg */}
-                  <TouchableOpacity style={styles.gridMoodCard} activeOpacity={0.85} onPress={() => setSelectedMoodCategory('PURE_VEG')}>
-                    <View style={styles.gridMoodHeaderWrap}>
-                      <Leaf size={15 * SCALE} color="#4ADE80" style={styles.gridMoodIcon} />
-                      <Text style={[styles.gridMoodTitle, { color: '#4ADE80' }]}>Pure Veg</Text>
-                    </View>
-                    <Image source={moodVeg} style={styles.gridMoodImg} resizeMode="cover" />
+                  {/* Banner 2: Late Night Specials */}
+                  <TouchableOpacity
+                    style={styles.wideBannerCard}
+                    activeOpacity={0.85}
+                    onPress={() => setSelectedMoodCategory('ROOFTOP')}
+                  >
+                    <Text style={styles.wideBannerTitle}>Late night{'\n'}specials</Text>
+                    <Image source={lateNightSpecials} style={styles.wideBannerImg} resizeMode="contain" />
                   </TouchableOpacity>
                 </View>
 
-                {/* Row 2 */}
-                <View style={styles.moodGridRow}>
-                  {/* Category 5: Rooftop Places */}
-                  <TouchableOpacity style={styles.gridMoodCard} activeOpacity={0.85} onPress={() => setSelectedMoodCategory('ROOFTOP')}>
-                    <View style={styles.gridMoodHeaderWrap}>
-                      <Sunset size={15 * SCALE} color="#DEA430" style={styles.gridMoodIcon} />
-                      <Text style={styles.gridMoodTitle}>Rooftop{'\n'}Places</Text>
-                    </View>
-                    <Image source={moodRooftop} style={styles.gridMoodImg} resizeMode="cover" />
-                  </TouchableOpacity>
+                {/* 4x2 Mood Categories Grid */}
+                <View style={styles.moodGridContainer}>
+                  {/* Row 1 */}
+                  <View style={styles.moodGridRow}>
+                    {/* Category 1: Cafes */}
+                    <TouchableOpacity style={styles.gridMoodCard} activeOpacity={0.85} onPress={() => setSelectedMoodCategory('CAFE')}>
+                      <View style={styles.gridMoodHeaderWrap}>
+                        <Coffee size={15 * SCALE} color="#DEA430" style={styles.gridMoodIcon} />
+                        <Text style={styles.gridMoodTitle}>Cafes</Text>
+                      </View>
+                      <Image source={moodCafes} style={styles.gridMoodImg} resizeMode="cover" />
+                    </TouchableOpacity>
 
-                  {/* Category 6: Family Friendly */}
-                  <TouchableOpacity style={styles.gridMoodCard} activeOpacity={0.85} onPress={() => setSelectedMoodCategory('FAMILY')}>
-                    <View style={styles.gridMoodHeaderWrap}>
-                      <Users size={15 * SCALE} color="#DEA430" style={styles.gridMoodIcon} />
-                      <Text style={styles.gridMoodTitle}>Family{'\n'}Friendly</Text>
-                    </View>
-                    <Image source={moodFamily} style={styles.gridMoodImg} resizeMode="cover" />
-                  </TouchableOpacity>
+                    {/* Category 2: Nightlife & Drinks */}
+                    <TouchableOpacity style={styles.gridMoodCard} activeOpacity={0.85} onPress={() => setSelectedMoodCategory('NIGHTLIFE')}>
+                      <View style={styles.gridMoodHeaderWrap}>
+                        <Wine size={15 * SCALE} color="#DEA430" style={styles.gridMoodIcon} />
+                        <Text style={styles.gridMoodTitle}>Nightlife &{'\n'}Drinks</Text>
+                      </View>
+                      <Image source={moodNightlife} style={styles.gridMoodImg} resizeMode="cover" />
+                    </TouchableOpacity>
 
-                  {/* Category 7: Luxury Dining */}
-                  <TouchableOpacity style={styles.gridMoodCard} activeOpacity={0.85} onPress={() => setSelectedMoodCategory('LUXURY')}>
-                    <View style={styles.gridMoodHeaderWrap}>
-                      <Crown size={15 * SCALE} color="#DEA430" style={styles.gridMoodIcon} />
-                      <Text style={styles.gridMoodTitle}>Luxury{'\n'}dining</Text>
-                    </View>
-                    <Image source={moodLuxury} style={styles.gridMoodImg} resizeMode="cover" />
-                  </TouchableOpacity>
+                    {/* Category 3: Buffets */}
+                    <TouchableOpacity style={styles.gridMoodCard} activeOpacity={0.85} onPress={() => setSelectedMoodCategory('BUFFET')}>
+                      <View style={styles.gridMoodHeaderWrap}>
+                        <Utensils size={15 * SCALE} color="#DEA430" style={styles.gridMoodIcon} />
+                        <Text style={styles.gridMoodTitle}>Buffets</Text>
+                      </View>
+                      <Image source={moodBuffets} style={styles.gridMoodImg} resizeMode="cover" />
+                    </TouchableOpacity>
 
-                  {/* Category 8: Budget Friendly */}
-                  <TouchableOpacity style={styles.gridMoodCard} activeOpacity={0.85} onPress={() => setSelectedMoodCategory('BUDGET')}>
-                    <View style={styles.gridMoodHeaderWrap}>
-                      <Coins size={15 * SCALE} color="#DEA430" style={styles.gridMoodIcon} />
-                      <Text style={styles.gridMoodTitle}>Budget{'\n'}friendly</Text>
-                    </View>
-                    <Image source={moodBudget} style={styles.gridMoodImg} resizeMode="cover" />
-                  </TouchableOpacity>
+                    {/* Category 4: Pure Veg */}
+                    <TouchableOpacity style={styles.gridMoodCard} activeOpacity={0.85} onPress={() => setSelectedMoodCategory('PURE_VEG')}>
+                      <View style={styles.gridMoodHeaderWrap}>
+                        <Leaf size={15 * SCALE} color="#4ADE80" style={styles.gridMoodIcon} />
+                        <Text style={[styles.gridMoodTitle, { color: '#4ADE80' }]}>Pure Veg</Text>
+                      </View>
+                      <Image source={moodVeg} style={styles.gridMoodImg} resizeMode="cover" />
+                    </TouchableOpacity>
+                  </View>
+
+                  {/* Row 2 */}
+                  <View style={styles.moodGridRow}>
+                    {/* Category 5: Rooftop Places */}
+                    <TouchableOpacity style={styles.gridMoodCard} activeOpacity={0.85} onPress={() => setSelectedMoodCategory('ROOFTOP')}>
+                      <View style={styles.gridMoodHeaderWrap}>
+                        <Sunset size={15 * SCALE} color="#DEA430" style={styles.gridMoodIcon} />
+                        <Text style={styles.gridMoodTitle}>Rooftop{'\n'}Places</Text>
+                      </View>
+                      <Image source={moodRooftop} style={styles.gridMoodImg} resizeMode="cover" />
+                    </TouchableOpacity>
+
+                    {/* Category 6: Family Friendly */}
+                    <TouchableOpacity style={styles.gridMoodCard} activeOpacity={0.85} onPress={() => setSelectedMoodCategory('FAMILY')}>
+                      <View style={styles.gridMoodHeaderWrap}>
+                        <Users size={15 * SCALE} color="#DEA430" style={styles.gridMoodIcon} />
+                        <Text style={styles.gridMoodTitle}>Family{'\n'}Friendly</Text>
+                      </View>
+                      <Image source={moodFamily} style={styles.gridMoodImg} resizeMode="cover" />
+                    </TouchableOpacity>
+
+                    {/* Category 7: Luxury Dining */}
+                    <TouchableOpacity style={styles.gridMoodCard} activeOpacity={0.85} onPress={() => setSelectedMoodCategory('LUXURY')}>
+                      <View style={styles.gridMoodHeaderWrap}>
+                        <Crown size={15 * SCALE} color="#DEA430" style={styles.gridMoodIcon} />
+                        <Text style={styles.gridMoodTitle}>Luxury{'\n'}dining</Text>
+                      </View>
+                      <Image source={moodLuxury} style={styles.gridMoodImg} resizeMode="cover" />
+                    </TouchableOpacity>
+
+                    {/* Category 8: Budget Friendly */}
+                    <TouchableOpacity style={styles.gridMoodCard} activeOpacity={0.85} onPress={() => setSelectedMoodCategory('BUDGET')}>
+                      <View style={styles.gridMoodHeaderWrap}>
+                        <Coins size={15 * SCALE} color="#DEA430" style={styles.gridMoodIcon} />
+                        <Text style={styles.gridMoodTitle}>Budget{'\n'}friendly</Text>
+                      </View>
+                      <Image source={moodBudget} style={styles.gridMoodImg} resizeMode="cover" />
+                    </TouchableOpacity>
+                  </View>
                 </View>
               </View>
-            </View>
 
-            {/* ══════════════════════════════════════════════════════════════════════
+              {/* ══════════════════════════════════════════════════════════════════════
                 [6] TOP 10 RESTAURANTS IN TOWN SECTION (HORIZONTAL CAROUSEL)
                 ══════════════════════════════════════════════════════════════════════ */}
-            <View style={styles.topRestaurantsSection}>
-              <View style={styles.topResHeaderRow}>
-                <Text style={styles.topResTitle}>Top 10 restaurants in town</Text>
-                <TouchableOpacity activeOpacity={0.8} onPress={() => setSelectedMood('ALL')}>
-                  <Text style={styles.topResViewAllText}>View all ›</Text>
-                </TouchableOpacity>
+              <View style={styles.topRestaurantsSection}>
+                <View style={styles.topResHeaderRow}>
+                  <Text style={styles.topResTitle}>Top 10 restaurants in town</Text>
+                  <TouchableOpacity activeOpacity={0.8} onPress={() => setSelectedMood('ALL')}>
+                    <Text style={styles.topResViewAllText}>View all ›</Text>
+                  </TouchableOpacity>
+                </View>
+
+                {/* Horizontal Scroll Carousel */}
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={styles.topResCarouselContainer}
+                >
+                  {dineoutVenues.slice(0, 10).map((venue) => {
+                    const isFav = favouriteRestaurantsList?.some((f) => f.id === venue.id);
+                    return (
+                      <TouchableOpacity
+                        key={venue.id}
+                        style={styles.carouselResCard}
+                        activeOpacity={0.9}
+                        onPress={() => handleSelectDineoutRestaurant(venue)}
+                      >
+                        {/* Image Container with Floating Badges */}
+                        <View style={styles.resCardImgWrap}>
+                          <Image
+                            source={typeof venue.image === 'object' ? venue.image : { uri: venue.coverUrl }}
+                            style={styles.resCardImg}
+                            resizeMode="cover"
+                          />
+                          <TouchableOpacity
+                            style={styles.resHeartBadge}
+                            activeOpacity={0.8}
+                            onPress={(e) => {
+                              e.stopPropagation();
+                              toggleFavourite(venue.id);
+                            }}
+                          >
+                            <Heart
+                              size={14 * SCALE}
+                              color={isFav ? '#FF4D4D' : '#FFFFFF'}
+                              fill={isFav ? '#FF4D4D' : 'transparent'}
+                            />
+                          </TouchableOpacity>
+                        </View>
+
+                        {/* Details */}
+                        <View style={styles.resCardInfo}>
+                          <View style={styles.resNameRow}>
+                            <Text style={styles.resNameText} numberOfLines={1}>{venue.name}</Text>
+                            <View style={styles.resRatingPill}>
+                              <Star size={11 * SCALE} color="#FFFFFF" fill="#FFFFFF" style={{ marginRight: 3 }} />
+                              <Text style={styles.resRatingText}>{typeof venue.rating === 'number' ? venue.rating.toFixed(1) : venue.rating}</Text>
+                            </View>
+                          </View>
+
+                          <Text style={styles.resLocationText}>
+                            {venue.location}{venue.distance ? `, ${venue.distance}` : ''}
+                          </Text>
+                          <Text style={styles.resCuisineCostText}>
+                            {venue.cuisine} • {venue.costForTwo}
+                          </Text>
+
+                          {/* Offers Tag */}
+                          <View style={styles.resOfferTagRow}>
+                            <View style={styles.resPercentBox}>
+                              <Text style={styles.resPercentText}>%</Text>
+                            </View>
+                            <Text style={styles.resOfferMainText} numberOfLines={1}>
+                              {venue.discountTag || 'Flat 15% off on pre-booking'}
+                            </Text>
+                            <Text style={styles.resOfferExtraCount}>+2 offers</Text>
+                          </View>
+                        </View>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </ScrollView>
               </View>
 
-              {/* Horizontal Scroll Carousel */}
+              {/* ══════════════════════════════════════════════════════════════════════
+                [7] FIGMA PREMIUM FILTER MENU ROW (FIGMA NODE 3080:76)
+                ══════════════════════════════════════════════════════════════════════ */}
               <ScrollView
                 horizontal
                 showsHorizontalScrollIndicator={false}
-                contentContainerStyle={styles.topResCarouselContainer}
+                contentContainerStyle={styles.figmaFiltersScrollContainer}
               >
-                {dineoutVenues.slice(0, 10).map((venue) => {
+                {/* Filter */}
+                <TouchableOpacity
+                  style={[
+                    styles.figmaFilterPill,
+                    (isVegOnly || minRatingFilter !== null || (selectedMood !== 'ALL') || (availabilityFilter !== 'all') || (sortBy !== 'relevance')) && styles.figmaFilterPillActive,
+                  ]}
+                  activeOpacity={0.8}
+                  onPress={() => setIsFilterModalOpen(true)}
+                >
+                  <Text
+                    style={[
+                      styles.figmaFilterPillText,
+                      (isVegOnly || minRatingFilter !== null || (selectedMood !== 'ALL') || (availabilityFilter !== 'all') || (sortBy !== 'relevance')) && styles.figmaFilterPillTextActive,
+                    ]}
+                  >
+                    Filter
+                  </Text>
+                  <Sliders
+                    size={13 * SCALE}
+                    color={(isVegOnly || minRatingFilter !== null || (selectedMood !== 'ALL') || (availabilityFilter !== 'all') || (sortBy !== 'relevance')) ? '#000000' : '#DEA430'}
+                    style={{ marginLeft: 6 }}
+                  />
+                </TouchableOpacity>
+
+                {/* Sort By */}
+                <TouchableOpacity
+                  style={[
+                    styles.figmaFilterPill,
+                    sortBy !== 'relevance' && styles.figmaFilterPillActive,
+                  ]}
+                  activeOpacity={0.8}
+                  onPress={() => setIsSortModalOpen(true)}
+                >
+                  <Text
+                    style={[
+                      styles.figmaFilterPillText,
+                      sortBy !== 'relevance' && styles.figmaFilterPillTextActive,
+                    ]}
+                  >
+                    {sortBy === 'rating' ? 'Rating: High' : sortBy === 'cost_asc' ? 'Cost: Low-High' : sortBy === 'cost_desc' ? 'Cost: High-Low' : sortBy === 'distance' ? 'Nearest' : 'Sort By'}
+                  </Text>
+                  <ChevronDown
+                    size={13 * SCALE}
+                    color={sortBy !== 'relevance' ? '#000000' : '#DEA430'}
+                    style={{ marginLeft: 6 }}
+                  />
+                </TouchableOpacity>
+
+                {/* Available Today */}
+                <TouchableOpacity
+                  style={[
+                    styles.figmaFilterPill,
+                    availabilityFilter === 'today' && styles.figmaFilterPillActive,
+                  ]}
+                  activeOpacity={0.8}
+                  onPress={() => setAvailabilityFilter(availabilityFilter === 'today' ? 'all' : 'today')}
+                >
+                  <Calendar
+                    size={13 * SCALE}
+                    color={availabilityFilter === 'today' ? '#000000' : '#DEA430'}
+                    style={{ marginRight: 6 }}
+                  />
+                  <Text
+                    style={[
+                      styles.figmaFilterPillText,
+                      availabilityFilter === 'today' && styles.figmaFilterPillTextActive,
+                    ]}
+                  >
+                    Available Today
+                  </Text>
+                </TouchableOpacity>
+
+                {/* Available Tomorrow */}
+                <TouchableOpacity
+                  style={[
+                    styles.figmaFilterPill,
+                    availabilityFilter === 'tomorrow' && styles.figmaFilterPillActive,
+                  ]}
+                  activeOpacity={0.8}
+                  onPress={() => setAvailabilityFilter(availabilityFilter === 'tomorrow' ? 'all' : 'tomorrow')}
+                >
+                  <Calendar
+                    size={13 * SCALE}
+                    color={availabilityFilter === 'tomorrow' ? '#000000' : '#DEA430'}
+                    style={{ marginRight: 6 }}
+                  />
+                  <Text
+                    style={[
+                      styles.figmaFilterPillText,
+                      availabilityFilter === 'tomorrow' && styles.figmaFilterPillTextActive,
+                    ]}
+                  >
+                    Available Tomorrow
+                  </Text>
+                </TouchableOpacity>
+
+                {/* Pure Veg */}
+                <TouchableOpacity
+                  style={[
+                    styles.figmaFilterPill,
+                    isVegOnly && styles.figmaFilterPillActive,
+                  ]}
+                  activeOpacity={0.8}
+                  onPress={() => setIsVegOnly(!isVegOnly)}
+                >
+                  <Leaf
+                    size={12 * SCALE}
+                    color={isVegOnly ? '#000000' : '#4CAF50'}
+                    style={{ marginRight: 4 }}
+                  />
+                  <Text
+                    style={[
+                      styles.figmaFilterPillText,
+                      isVegOnly && styles.figmaFilterPillTextActive,
+                    ]}
+                  >
+                    Pure Veg
+                  </Text>
+                </TouchableOpacity>
+
+                {/* Rating 4.0+ */}
+                <TouchableOpacity
+                  style={[
+                    styles.figmaFilterPill,
+                    minRatingFilter === 4.0 && styles.figmaFilterPillActive,
+                  ]}
+                  activeOpacity={0.8}
+                  onPress={() => setMinRatingFilter(minRatingFilter === 4.0 ? null : 4.0)}
+                >
+                  <Star
+                    size={12 * SCALE}
+                    color={minRatingFilter === 4.0 ? '#000000' : '#DEA430'}
+                    fill={minRatingFilter === 4.0 ? '#000000' : '#DEA430'}
+                    style={{ marginRight: 4 }}
+                  />
+                  <Text
+                    style={[
+                      styles.figmaFilterPillText,
+                      minRatingFilter === 4.0 && styles.figmaFilterPillTextActive,
+                    ]}
+                  >
+                    Rating 4.0+
+                  </Text>
+                </TouchableOpacity>
+              </ScrollView>
+
+              {/* ══════════════════════════════════════════════════════════════════════
+                [8] RESTAURANTS TO EXPLORE HEADING
+                ══════════════════════════════════════════════════════════════════════ */}
+              <View style={styles.figmaExploreTitleSection}>
+                <Text style={styles.figmaExploreMainTitle}>
+                  <Text style={styles.figmaExploreCountGold}>{filteredVenues.length}</Text> restaurants to explore
+                </Text>
+                <Text style={styles.figmaExploreSubtitle}>Featured restaurants</Text>
+              </View>
+
+              {/* ══════════════════════════════════════════════════════════════════════
+                [9] PREMIUM RESTAURANT CARDS (PIXEL-PERFECT FROM FIGMA SCREENSHOT)
+                ══════════════════════════════════════════════════════════════════════ */}
+              {filteredVenues.length === 0 ? (
+                <View style={{ paddingVertical: 40, alignItems: 'center', justifyContent: 'center' }}>
+                  <Text style={{ fontFamily: 'Urbanist-Bold', fontSize: 16, color: '#DEA430', marginBottom: 6 }}>
+                    No Restaurants Available
+                  </Text>
+                  <Text style={{ fontFamily: 'Urbanist-Regular', fontSize: 13, color: '#8E8E8E' }}>
+                    Try changing your mood or search filters.
+                  </Text>
+                </View>
+              ) : (
+                filteredVenues.map((venue) => {
                   const isFav = favouriteRestaurantsList?.some((f) => f.id === venue.id);
+
+                  const rating = typeof venue.rating === 'number' ? venue.rating.toFixed(1) : venue.rating;
+                  const name = venue.name;
+                  const cuisine = venue.cuisine;
+                  const cost = venue.costForTwo;
+                  const distanceText = venue.distance;
+                  const locationText = venue.location;
+
                   return (
                     <TouchableOpacity
                       key={venue.id}
-                      style={styles.carouselResCard}
+                      style={styles.figmaResCardContainer}
                       activeOpacity={0.9}
                       onPress={() => handleSelectDineoutRestaurant(venue)}
                     >
-                      {/* Image Container with Floating Badges */}
-                      <View style={styles.resCardImgWrap}>
-                        <Image
-                          source={typeof venue.image === 'object' ? venue.image : { uri: venue.coverUrl }}
-                          style={styles.resCardImg}
-                          resizeMode="cover"
-                        />
+                      {/* Image and badges */}
+                      <View style={styles.figmaResImgWrapper}>
+                        <Image source={{ uri: venue.coverUrl }} style={styles.figmaResCoverImg} resizeMode="cover" />
+
+                        {/* Floating Heart Icon */}
                         <TouchableOpacity
-                          style={styles.resHeartBadge}
+                          style={styles.figmaResHeartWrap}
                           activeOpacity={0.8}
                           onPress={(e) => {
                             e.stopPropagation();
@@ -956,421 +1224,172 @@ export const DiningOutScreen: React.FC<DiningOutScreenProps> = ({
                           }}
                         >
                           <Heart
-                            size={14 * SCALE}
+                            size={15 * SCALE}
                             color={isFav ? '#FF4D4D' : '#FFFFFF'}
                             fill={isFav ? '#FF4D4D' : 'transparent'}
                           />
                         </TouchableOpacity>
+
+                        {/* Carousel Dots Indicator Overlay */}
+                        <View style={styles.figmaCarouselDotsOverlay}>
+                          <View style={[styles.figmaCarouselDot, styles.figmaCarouselDotActive]} />
+                          <View style={styles.figmaCarouselDot} />
+                          <View style={styles.figmaCarouselDot} />
+                          <View style={styles.figmaCarouselDot} />
+                        </View>
                       </View>
 
-                      {/* Details */}
-                      <View style={styles.resCardInfo}>
-                        <View style={styles.resNameRow}>
-                          <Text style={styles.resNameText} numberOfLines={1}>{venue.name}</Text>
-                          <View style={styles.resRatingPill}>
+                      {/* Info details */}
+                      <View style={styles.figmaResInfoBlock}>
+                        {/* Title and Rating */}
+                        <View style={styles.figmaResTitleRow}>
+                          <Text style={styles.figmaResNameText}>{name}</Text>
+                          <View style={styles.figmaResRatingPill}>
                             <Star size={11 * SCALE} color="#FFFFFF" fill="#FFFFFF" style={{ marginRight: 3 }} />
-                            <Text style={styles.resRatingText}>{typeof venue.rating === 'number' ? venue.rating.toFixed(1) : venue.rating}</Text>
+                            <Text style={styles.figmaResRatingValue}>{rating}</Text>
                           </View>
                         </View>
 
-                        <Text style={styles.resLocationText}>
-                          {venue.location}{venue.distance ? `, ${venue.distance}` : ''}
-                        </Text>
-                        <Text style={styles.resCuisineCostText}>
-                          {venue.cuisine} • {venue.costForTwo}
-                        </Text>
+                        {/* Location row */}
+                        <View style={styles.figmaResDetailRow}>
+                          <MapPin size={12 * SCALE} color="#A1A1AA" style={{ marginRight: 6 }} />
+                          <Text style={styles.figmaResDetailText}>{locationText}, {distanceText}</Text>
+                        </View>
 
-                        {/* Offers Tag */}
-                        <View style={styles.resOfferTagRow}>
-                          <View style={styles.resPercentBox}>
-                            <Text style={styles.resPercentText}>%</Text>
+                        {/* Cuisine row */}
+                        <View style={styles.figmaResDetailRow}>
+                          <Utensils size={12 * SCALE} color="#A1A1AA" style={{ marginRight: 6 }} />
+                          <Text style={styles.figmaResDetailText}>{cuisine}  •  {cost}</Text>
+                        </View>
+
+                        {/* Divider Line */}
+                        <View style={styles.figmaResDivider} />
+
+                        {/* Offer Line 1 */}
+                        <View style={styles.figmaResOfferRow}>
+                          <View style={styles.figmaResGoldBadgePercent}>
+                            <Text style={styles.figmaResGoldBadgePercentText}>%</Text>
                           </View>
-                          <Text style={styles.resOfferMainText} numberOfLines={1}>
-                            {venue.discountTag || 'Flat 15% off on pre-booking'}
+                          <Text style={styles.figmaResOfferTitleText} numberOfLines={1}>
+                            Flat 20% off on pre-booking
                           </Text>
-                          <Text style={styles.resOfferExtraCount}>+2 offers</Text>
+                          <Text style={styles.figmaResOfferRightText}>+3 offers</Text>
+                        </View>
+
+                        {/* Offer Line 2 */}
+                        <View style={styles.figmaResOfferRow}>
+                          <View style={styles.figmaResGoldBadgeRupee}>
+                            <Text style={styles.figmaResGoldBadgeRupeeText}>₹</Text>
+                          </View>
+                          <Text style={styles.figmaResOfferTitleText} numberOfLines={1}>
+                            Get extra ₹75 off using <Text style={{ fontFamily: 'Urbanist-Bold', color: '#DEA430' }}>PAYTMUPI</Text>
+                          </Text>
                         </View>
                       </View>
                     </TouchableOpacity>
                   );
-                })}
-              </ScrollView>
-            </View>
+                }))}
+            </>
+          ) : (
+            /* ─── MY BOOKINGS TAB ─── */
+            <View style={styles.bookingsContainer}>
+              {myReservations.length === 0 ? (
+                <View style={styles.emptyBookingsWrap}>
+                  <Calendar size={48 * SCALE} color="#4A4A4A" style={{ marginBottom: 12 }} />
+                  <Text style={styles.emptyTitle}>No Table Bookings Yet</Text>
+                  <Text style={styles.emptyDesc}>
+                    Reserve tables at top restaurants and get guaranteed discounts & zero wait time.
+                  </Text>
+                  <TouchableOpacity
+                    style={styles.exploreDineoutBtn}
+                    onPress={() => setActiveTab('explore')}
+                  >
+                    <Text style={styles.exploreDineoutBtnText}>Explore Dineout Places</Text>
+                  </TouchableOpacity>
+                </View>
+              ) : (
+                myReservations.map((res) => {
+                  const isConfirmed = res.status === 'confirmed';
 
-            {/* ══════════════════════════════════════════════════════════════════════
-                [7] FIGMA PREMIUM FILTER MENU ROW (FIGMA NODE 3080:76)
-                ══════════════════════════════════════════════════════════════════════ */}
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.figmaFiltersScrollContainer}
-            >
-              {/* Filter */}
-              <TouchableOpacity
-                style={[
-                  styles.figmaFilterPill,
-                  (isVegOnly || minRatingFilter !== null || (selectedMood !== 'ALL') || (availabilityFilter !== 'all') || (sortBy !== 'relevance')) && styles.figmaFilterPillActive,
-                ]}
-                activeOpacity={0.8}
-                onPress={() => setIsFilterModalOpen(true)}
-              >
-                <Text
-                  style={[
-                    styles.figmaFilterPillText,
-                    (isVegOnly || minRatingFilter !== null || (selectedMood !== 'ALL') || (availabilityFilter !== 'all') || (sortBy !== 'relevance')) && styles.figmaFilterPillTextActive,
-                  ]}
-                >
-                  Filter
-                </Text>
-                <Sliders
-                  size={13 * SCALE}
-                  color={(isVegOnly || minRatingFilter !== null || (selectedMood !== 'ALL') || (availabilityFilter !== 'all') || (sortBy !== 'relevance')) ? '#000000' : '#DEA430'}
-                  style={{ marginLeft: 6 }}
-                />
-              </TouchableOpacity>
+                  return (
+                    <View key={res.id} style={styles.reservationCard}>
+                      {/* Res Card Header */}
+                      <TouchableOpacity
+                        style={styles.resCardHeader}
+                        activeOpacity={0.8}
+                        onPress={() => setSelectedBookingForConfirmation(res)}
+                      >
+                        <View style={{ flex: 1 }}>
+                          <Text style={styles.resVenueName}>{res.restaurantName}</Text>
+                          <View style={styles.venueLocRow}>
+                            <MapPin size={11 * SCALE} color="#747474" style={{ marginRight: 4 }} />
+                            <Text style={styles.venueLocText}>{res.restaurantAddress}</Text>
+                          </View>
+                        </View>
 
-              {/* Sort By */}
-              <TouchableOpacity
-                style={[
-                  styles.figmaFilterPill,
-                  sortBy !== 'relevance' && styles.figmaFilterPillActive,
-                ]}
-                activeOpacity={0.8}
-                onPress={() => setIsSortModalOpen(true)}
-              >
-                <Text
-                  style={[
-                    styles.figmaFilterPillText,
-                    sortBy !== 'relevance' && styles.figmaFilterPillTextActive,
-                  ]}
-                >
-                  {sortBy === 'rating' ? 'Rating: High' : sortBy === 'cost_asc' ? 'Cost: Low-High' : sortBy === 'cost_desc' ? 'Cost: High-Low' : sortBy === 'distance' ? 'Nearest' : 'Sort By'}
-                </Text>
-                <ChevronDown
-                  size={13 * SCALE}
-                  color={sortBy !== 'relevance' ? '#000000' : '#DEA430'}
-                  style={{ marginLeft: 6 }}
-                />
-              </TouchableOpacity>
+                        <View
+                          style={[
+                            styles.resStatusBadge,
+                            { backgroundColor: isConfirmed ? '#0F2613' : '#2A1212', borderColor: isConfirmed ? '#23632F' : '#6A1E1E' },
+                          ]}
+                        >
+                          <Text style={[styles.resStatusText, { color: isConfirmed ? '#4ADE80' : '#EF4444' }]}>
+                            {isConfirmed ? 'CONFIRMED' : 'CANCELLED'}
+                          </Text>
+                          {isConfirmed && <CheckCircle2 size={12 * SCALE} color="#4ADE80" style={{ marginLeft: 4 }} />}
+                        </View>
+                      </TouchableOpacity>
 
-              {/* Available Today */}
-              <TouchableOpacity
-                style={[
-                  styles.figmaFilterPill,
-                  availabilityFilter === 'today' && styles.figmaFilterPillActive,
-                ]}
-                activeOpacity={0.8}
-                onPress={() => setAvailabilityFilter(availabilityFilter === 'today' ? 'all' : 'today')}
-              >
-                <Calendar
-                  size={13 * SCALE}
-                  color={availabilityFilter === 'today' ? '#000000' : '#DEA430'}
-                  style={{ marginRight: 6 }}
-                />
-                <Text
-                  style={[
-                    styles.figmaFilterPillText,
-                    availabilityFilter === 'today' && styles.figmaFilterPillTextActive,
-                  ]}
-                >
-                  Available Today
-                </Text>
-              </TouchableOpacity>
+                      {/* Res Details Grid */}
+                      <View style={styles.resDetailsGrid}>
+                        <View style={styles.resGridCol}>
+                          <Text style={styles.resGridLabel}>DATE & TIME</Text>
+                          <Text style={styles.resGridValue}>
+                            {res.dateLabel} • {res.timeSlot}
+                          </Text>
+                        </View>
 
-              {/* Available Tomorrow */}
-              <TouchableOpacity
-                style={[
-                  styles.figmaFilterPill,
-                  availabilityFilter === 'tomorrow' && styles.figmaFilterPillActive,
-                ]}
-                activeOpacity={0.8}
-                onPress={() => setAvailabilityFilter(availabilityFilter === 'tomorrow' ? 'all' : 'tomorrow')}
-              >
-                <Calendar
-                  size={13 * SCALE}
-                  color={availabilityFilter === 'tomorrow' ? '#000000' : '#DEA430'}
-                  style={{ marginRight: 6 }}
-                />
-                <Text
-                  style={[
-                    styles.figmaFilterPillText,
-                    availabilityFilter === 'tomorrow' && styles.figmaFilterPillTextActive,
-                  ]}
-                >
-                  Available Tomorrow
-                </Text>
-              </TouchableOpacity>
-
-              {/* Pure Veg */}
-              <TouchableOpacity
-                style={[
-                  styles.figmaFilterPill,
-                  isVegOnly && styles.figmaFilterPillActive,
-                ]}
-                activeOpacity={0.8}
-                onPress={() => setIsVegOnly(!isVegOnly)}
-              >
-                <Leaf
-                  size={12 * SCALE}
-                  color={isVegOnly ? '#000000' : '#4CAF50'}
-                  style={{ marginRight: 4 }}
-                />
-                <Text
-                  style={[
-                    styles.figmaFilterPillText,
-                    isVegOnly && styles.figmaFilterPillTextActive,
-                  ]}
-                >
-                  Pure Veg
-                </Text>
-              </TouchableOpacity>
-
-              {/* Rating 4.0+ */}
-              <TouchableOpacity
-                style={[
-                  styles.figmaFilterPill,
-                  minRatingFilter === 4.0 && styles.figmaFilterPillActive,
-                ]}
-                activeOpacity={0.8}
-                onPress={() => setMinRatingFilter(minRatingFilter === 4.0 ? null : 4.0)}
-              >
-                <Star
-                  size={12 * SCALE}
-                  color={minRatingFilter === 4.0 ? '#000000' : '#DEA430'}
-                  fill={minRatingFilter === 4.0 ? '#000000' : '#DEA430'}
-                  style={{ marginRight: 4 }}
-                />
-                <Text
-                  style={[
-                    styles.figmaFilterPillText,
-                    minRatingFilter === 4.0 && styles.figmaFilterPillTextActive,
-                  ]}
-                >
-                  Rating 4.0+
-                </Text>
-              </TouchableOpacity>
-            </ScrollView>
-
-            {/* ══════════════════════════════════════════════════════════════════════
-                [8] RESTAURANTS TO EXPLORE HEADING
-                ══════════════════════════════════════════════════════════════════════ */}
-            <View style={styles.figmaExploreTitleSection}>
-              <Text style={styles.figmaExploreMainTitle}>
-                <Text style={styles.figmaExploreCountGold}>{filteredVenues.length}</Text> restaurants to explore
-              </Text>
-              <Text style={styles.figmaExploreSubtitle}>Featured restaurants</Text>
-            </View>
-
-            {/* ══════════════════════════════════════════════════════════════════════
-                [9] PREMIUM RESTAURANT CARDS (PIXEL-PERFECT FROM FIGMA SCREENSHOT)
-                ══════════════════════════════════════════════════════════════════════ */}
-            {filteredVenues.length === 0 ? (
-              <View style={{ paddingVertical: 40, alignItems: 'center', justifyContent: 'center' }}>
-                <Text style={{ fontFamily: 'Urbanist-Bold', fontSize: 16, color: '#DEA430', marginBottom: 6 }}>
-                  No Restaurants Available
-                </Text>
-                <Text style={{ fontFamily: 'Urbanist-Regular', fontSize: 13, color: '#8E8E8E' }}>
-                  Try changing your mood or search filters.
-                </Text>
-              </View>
-            ) : (
-              filteredVenues.map((venue) => {
-              const isFav = favouriteRestaurantsList?.some((f) => f.id === venue.id);
-              
-              const rating = typeof venue.rating === 'number' ? venue.rating.toFixed(1) : venue.rating;
-              const name = venue.name;
-              const cuisine = venue.cuisine;
-              const cost = venue.costForTwo;
-              const distanceText = venue.distance;
-              const locationText = venue.location;
-
-              return (
-                <TouchableOpacity
-                  key={venue.id}
-                  style={styles.figmaResCardContainer}
-                  activeOpacity={0.9}
-                  onPress={() => handleSelectDineoutRestaurant(venue)}
-                >
-                  {/* Image and badges */}
-                  <View style={styles.figmaResImgWrapper}>
-                    <Image source={{ uri: venue.coverUrl }} style={styles.figmaResCoverImg} resizeMode="cover" />
-                    
-                    {/* Floating Heart Icon */}
-                    <TouchableOpacity
-                      style={styles.figmaResHeartWrap}
-                      activeOpacity={0.8}
-                      onPress={(e) => {
-                        e.stopPropagation();
-                        toggleFavourite(venue.id);
-                      }}
-                    >
-                      <Heart
-                        size={15 * SCALE}
-                        color={isFav ? '#FF4D4D' : '#FFFFFF'}
-                        fill={isFav ? '#FF4D4D' : 'transparent'}
-                      />
-                    </TouchableOpacity>
-
-                    {/* Carousel Dots Indicator Overlay */}
-                    <View style={styles.figmaCarouselDotsOverlay}>
-                      <View style={[styles.figmaCarouselDot, styles.figmaCarouselDotActive]} />
-                      <View style={styles.figmaCarouselDot} />
-                      <View style={styles.figmaCarouselDot} />
-                      <View style={styles.figmaCarouselDot} />
-                    </View>
-                  </View>
-
-                  {/* Info details */}
-                  <View style={styles.figmaResInfoBlock}>
-                    {/* Title and Rating */}
-                    <View style={styles.figmaResTitleRow}>
-                      <Text style={styles.figmaResNameText}>{name}</Text>
-                      <View style={styles.figmaResRatingPill}>
-                        <Star size={11 * SCALE} color="#FFFFFF" fill="#FFFFFF" style={{ marginRight: 3 }} />
-                        <Text style={styles.figmaResRatingValue}>{rating}</Text>
-                      </View>
-                    </View>
-
-                    {/* Location row */}
-                    <View style={styles.figmaResDetailRow}>
-                      <MapPin size={12 * SCALE} color="#A1A1AA" style={{ marginRight: 6 }} />
-                      <Text style={styles.figmaResDetailText}>{locationText}, {distanceText}</Text>
-                    </View>
-
-                    {/* Cuisine row */}
-                    <View style={styles.figmaResDetailRow}>
-                      <Utensils size={12 * SCALE} color="#A1A1AA" style={{ marginRight: 6 }} />
-                      <Text style={styles.figmaResDetailText}>{cuisine}  •  {cost}</Text>
-                    </View>
-
-                    {/* Divider Line */}
-                    <View style={styles.figmaResDivider} />
-
-                    {/* Offer Line 1 */}
-                    <View style={styles.figmaResOfferRow}>
-                      <View style={styles.figmaResGoldBadgePercent}>
-                        <Text style={styles.figmaResGoldBadgePercentText}>%</Text>
-                      </View>
-                      <Text style={styles.figmaResOfferTitleText} numberOfLines={1}>
-                        Flat 20% off on pre-booking
-                      </Text>
-                      <Text style={styles.figmaResOfferRightText}>+3 offers</Text>
-                    </View>
-
-                    {/* Offer Line 2 */}
-                    <View style={styles.figmaResOfferRow}>
-                      <View style={styles.figmaResGoldBadgeRupee}>
-                        <Text style={styles.figmaResGoldBadgeRupeeText}>₹</Text>
-                      </View>
-                      <Text style={styles.figmaResOfferTitleText} numberOfLines={1}>
-                        Get extra ₹75 off using <Text style={{ fontFamily: 'Urbanist-Bold', color: '#DEA430' }}>PAYTMUPI</Text>
-                      </Text>
-                    </View>
-                  </View>
-                </TouchableOpacity>
-              );
-            }))}
-          </>
-        ) : (
-          /* ─── MY BOOKINGS TAB ─── */
-          <View style={styles.bookingsContainer}>
-            {myReservations.length === 0 ? (
-              <View style={styles.emptyBookingsWrap}>
-                <Calendar size={48 * SCALE} color="#4A4A4A" style={{ marginBottom: 12 }} />
-                <Text style={styles.emptyTitle}>No Table Bookings Yet</Text>
-                <Text style={styles.emptyDesc}>
-                  Reserve tables at top restaurants and get guaranteed discounts & zero wait time.
-                </Text>
-                <TouchableOpacity
-                  style={styles.exploreDineoutBtn}
-                  onPress={() => setActiveTab('explore')}
-                >
-                  <Text style={styles.exploreDineoutBtnText}>Explore Dineout Places</Text>
-                </TouchableOpacity>
-              </View>
-            ) : (
-              myReservations.map((res) => {
-                const isConfirmed = res.status === 'confirmed';
-
-                return (
-                  <View key={res.id} style={styles.reservationCard}>
-                    {/* Res Card Header */}
-                    <TouchableOpacity
-                      style={styles.resCardHeader}
-                      activeOpacity={0.8}
-                      onPress={() => setSelectedBookingForConfirmation(res)}
-                    >
-                      <View style={{ flex: 1 }}>
-                        <Text style={styles.resVenueName}>{res.restaurantName}</Text>
-                        <View style={styles.venueLocRow}>
-                          <MapPin size={11 * SCALE} color="#747474" style={{ marginRight: 4 }} />
-                          <Text style={styles.venueLocText}>{res.restaurantAddress}</Text>
+                        <View style={styles.resGridCol}>
+                          <Text style={styles.resGridLabel}>GUESTS & TABLE</Text>
+                          <Text style={styles.resGridValue}>
+                            {res.numberOfGuests} Guests • {res.tableNumber}
+                          </Text>
                         </View>
                       </View>
 
-                      <View
-                        style={[
-                          styles.resStatusBadge,
-                          { backgroundColor: isConfirmed ? '#0F2613' : '#2A1212', borderColor: isConfirmed ? '#23632F' : '#6A1E1E' },
-                        ]}
-                      >
-                        <Text style={[styles.resStatusText, { color: isConfirmed ? '#4ADE80' : '#EF4444' }]}>
-                          {isConfirmed ? 'CONFIRMED' : 'CANCELLED'}
-                        </Text>
-                        {isConfirmed && <CheckCircle2 size={12 * SCALE} color="#4ADE80" style={{ marginLeft: 4 }} />}
-                      </View>
-                    </TouchableOpacity>
-
-                    {/* Res Details Grid */}
-                    <View style={styles.resDetailsGrid}>
-                      <View style={styles.resGridCol}>
-                        <Text style={styles.resGridLabel}>DATE & TIME</Text>
-                        <Text style={styles.resGridValue}>
-                          {res.dateLabel} • {res.timeSlot}
-                        </Text>
+                      {/* Seating & Discount Banner */}
+                      <View style={styles.resOfferBanner}>
+                        <Sparkles size={13 * SCALE} color="#D4AF37" style={{ marginRight: 6 }} />
+                        <Text style={styles.resOfferText}>{res.totalDiscount} ({res.seatingArea})</Text>
                       </View>
 
-                      <View style={styles.resGridCol}>
-                        <Text style={styles.resGridLabel}>GUESTS & TABLE</Text>
-                        <Text style={styles.resGridValue}>
-                          {res.numberOfGuests} Guests • {res.tableNumber}
-                        </Text>
-                      </View>
+                      {/* Card Actions */}
+                      {isConfirmed && (
+                        <View style={styles.resActionsRow}>
+                          <TouchableOpacity
+                            style={styles.cancelResBtn}
+                            onPress={() => handleCancelBooking(res.id)}
+                          >
+                            <Text style={styles.cancelResText}>Cancel Table</Text>
+                          </TouchableOpacity>
+
+                          <TouchableOpacity
+                            style={styles.directionsBtn}
+                            onPress={() => showToast(`Opening GPS navigation to ${res.restaurantName}...`)}
+                          >
+                            <MapPin size={13 * SCALE} color="#A88733" style={{ marginRight: 4 }} />
+                            <Text style={styles.directionsBtnText}>Directions</Text>
+                          </TouchableOpacity>
+                        </View>
+                      )}
                     </View>
-
-                    {/* Seating & Discount Banner */}
-                    <View style={styles.resOfferBanner}>
-                      <Sparkles size={13 * SCALE} color="#D4AF37" style={{ marginRight: 6 }} />
-                      <Text style={styles.resOfferText}>{res.totalDiscount} ({res.seatingArea})</Text>
-                    </View>
-
-                    {/* Card Actions */}
-                    {isConfirmed && (
-                      <View style={styles.resActionsRow}>
-                        <TouchableOpacity
-                          style={styles.cancelResBtn}
-                          onPress={() => handleCancelBooking(res.id)}
-                        >
-                          <Text style={styles.cancelResText}>Cancel Table</Text>
-                        </TouchableOpacity>
-
-                        <TouchableOpacity
-                          style={styles.directionsBtn}
-                          onPress={() => showToast(`Opening GPS navigation to ${res.restaurantName}...`)}
-                        >
-                          <MapPin size={13 * SCALE} color="#A88733" style={{ marginRight: 4 }} />
-                          <Text style={styles.directionsBtnText}>Directions</Text>
-                        </TouchableOpacity>
-                      </View>
-                    )}
-                  </View>
-                );
-              })
-            )}
-          </View>
-        )}
+                  );
+                })
+              )}
+            </View>
+          )}
         </View>
-      </ScrollView>
+      </Animated.ScrollView>
 
       {/* ─── TABLE BOOKING MODAL SHEET ─── */}
       <Modal
@@ -2251,7 +2270,7 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     paddingBottom: 110,
-    backgroundColor: '#000000',
+    backgroundColor: 'transparent',
     width: '100%',
     maxWidth: isTablet ? 720 : undefined,
     alignSelf: 'center',
@@ -2264,7 +2283,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingHorizontal: 16,
     paddingBottom: 8,
-    backgroundColor: '#000000',
+    backgroundColor: 'transparent',
   },
   headerLeftCol: {
     flex: 1,
@@ -2279,15 +2298,19 @@ const styles = StyleSheet.create({
   homeText: {
     fontFamily: 'Urbanist-Bold',
     fontSize: 18 * SCALE,
-    color: '#A5822B',
+    color: '#FFFFFF',
     marginRight: 6,
     letterSpacing: -0.2,
     flexShrink: 1,
+    textShadowColor: 'rgba(42, 26, 0, 0.35)',
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 3,
   },
   goldChevronImg: {
     width: 9 * SCALE,
     height: 13 * SCALE,
     resizeMode: 'contain',
+    tintColor: '#FFF8DE',
     flexShrink: 0,
   },
   addressRow: {
@@ -2298,12 +2321,13 @@ const styles = StyleSheet.create({
     width: 11 * SCALE,
     height: 13 * SCALE,
     resizeMode: 'contain',
+    tintColor: '#FFE598',
     marginRight: 5,
   },
   addressText: {
-    fontFamily: 'Urbanist-Regular',
+    fontFamily: 'Urbanist-Medium',
     fontSize: 12 * SCALE,
-    color: '#666666',
+    color: '#FFF4D2',
     flex: 1,
   },
   headerRightCol: {
@@ -2312,11 +2336,11 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   freeDeliveryPill: {
-    backgroundColor: '#060604',
+    backgroundColor: 'rgba(54, 34, 3, 0.38)',
     borderWidth: 1,
-    borderColor: '#322E23',
+    borderColor: 'rgba(255, 228, 150, 0.45)',
     borderRadius: 22,
-    paddingHorizontal: 9 * SCALE,
+    paddingHorizontal: 10 * SCALE,
     paddingVertical: 5 * SCALE,
     alignItems: 'center',
     justifyContent: 'center',
@@ -2325,14 +2349,14 @@ const styles = StyleSheet.create({
   freeText: {
     fontFamily: 'Urbanist-Bold',
     fontSize: 9.5 * SCALE,
-    color: '#A5A5A5',
+    color: '#FFF8DF',
     lineHeight: 11 * SCALE,
   },
   deliveryText: {
-    fontFamily: 'Urbanist-Regular',
+    fontFamily: 'Urbanist-SemiBold',
     fontSize: 7 * SCALE,
-    color: '#7E7E7E',
-    letterSpacing: 0.2,
+    color: '#FFE08A',
+    letterSpacing: 0.3,
     lineHeight: 9 * SCALE,
     marginBottom: 2,
   },
@@ -2340,13 +2364,14 @@ const styles = StyleSheet.create({
     width: 22 * SCALE,
     height: 14 * SCALE,
     resizeMode: 'contain',
+    tintColor: '#FFE496',
   },
   profileMenuPill: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#040403',
+    backgroundColor: 'rgba(54, 34, 3, 0.38)',
     borderWidth: 1,
-    borderColor: '#221E1A',
+    borderColor: 'rgba(255, 228, 150, 0.45)',
     borderRadius: 20,
     paddingHorizontal: 10 * SCALE,
     paddingVertical: 9 * SCALE,
@@ -2361,6 +2386,7 @@ const styles = StyleSheet.create({
     width: 14 * SCALE,
     height: 10 * SCALE,
     resizeMode: 'contain',
+    tintColor: '#FFF8DF',
   },
 
   // ── 2. CATEGORY TILES (Pixel-Identical to HomeScreen.tsx) ─────────
@@ -2369,36 +2395,37 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 8,
     gap: 8,
-    backgroundColor: '#000000',
+    backgroundColor: 'transparent',
   },
   catTile: {
     flex: 1,
-    backgroundColor: '#0A0A09',
-    borderWidth: 1,
-    borderColor: '#1B1B1A',
+    position: 'relative',
+    overflow: 'hidden',
+    backgroundColor: 'transparent',
+    borderWidth: 0,
     borderTopLeftRadius: 22 * SCALE,
     borderTopRightRadius: 22 * SCALE,
     borderBottomLeftRadius: 4,
     borderBottomRightRadius: 4,
-    paddingVertical: 10 * SCALE,
+    paddingVertical: 9 * SCALE,
     alignItems: 'center',
     justifyContent: 'flex-end',
-    minHeight: 88 * SCALE,
+    minHeight: 86 * SCALE,
   },
   catTileActive: {
-    backgroundColor: '#0E0D0A',
-    borderColor: '#2A2518',
+    backgroundColor: 'transparent',
+    borderWidth: 0,
   },
   catBurgerImg: {
     width: 48 * SCALE,
     height: 44 * SCALE,
     resizeMode: 'contain',
-    marginBottom: 6,
+    marginBottom: 5,
   },
   instamartImgWrap: {
     position: 'relative',
     alignItems: 'center',
-    marginBottom: 6,
+    marginBottom: 5,
   },
   catInstamartImg: {
     width: 44 * SCALE,
@@ -2409,38 +2436,39 @@ const styles = StyleSheet.create({
     position: 'absolute',
     bottom: -2,
     left: -4,
-    backgroundColor: '#E2AB2C',
+    backgroundColor: '#FFE082',
     borderWidth: 1,
-    borderColor: '#927026',
+    borderColor: '#B57B0A',
     borderRadius: 4,
-    paddingHorizontal: 3,
+    paddingHorizontal: 3.5,
     paddingVertical: 1,
   },
   minsBadgeText: {
     fontFamily: 'Urbanist-Bold',
     fontSize: 7.5 * SCALE,
-    color: '#5E4312',
+    color: '#3A2300',
   },
   catDineoutImg: {
     width: 46 * SCALE,
     height: 44 * SCALE,
     resizeMode: 'contain',
-    marginBottom: 6,
+    marginBottom: 5,
   },
   catWineImg: {
     width: 42 * SCALE,
     height: 44 * SCALE,
     resizeMode: 'contain',
-    marginBottom: 6,
+    marginBottom: 5,
   },
   catTileLabel: {
-    fontFamily: 'Urbanist-Bold',
+    fontFamily: 'Urbanist-SemiBold',
     fontSize: 11.5 * SCALE,
-    color: '#7E7E7E',
+    color: '#F7E5B4',
     textAlign: 'center',
   },
   catTileLabelActive: {
-    color: '#A2833A',
+    fontFamily: 'Urbanist-Bold',
+    color: '#FFFFFF',
   },
 
   // ── 3. SEARCH & VEG (Pixel-Identical to HomeScreen.tsx) ───────────
@@ -2450,85 +2478,88 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 8,
     gap: 8,
-    backgroundColor: '#000000',
+    backgroundColor: 'transparent',
   },
   searchBar: {
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#0B0B0A',
+    backgroundColor: '#FFF5D6',
     borderWidth: 1,
-    borderColor: '#2B2822',
-    borderRadius: 18 * SCALE,
-    height: 48 * SCALE,
+    borderColor: 'rgba(255, 250, 232, 0.90)',
+    borderRadius: 16 * SCALE,
+    height: 46 * SCALE,
     paddingHorizontal: 14,
+    shadowColor: '#3A2200',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.18,
+    shadowRadius: 8,
+    elevation: 3,
   },
-  searchGlassImg: {
-    width: 17 * SCALE,
-    height: 17 * SCALE,
-    resizeMode: 'contain',
+  searchGlassIcon: {
     marginRight: 10,
   },
   searchPlaceholderText: {
     flex: 1,
-    fontFamily: 'Urbanist-Regular',
-    fontSize: 14 * SCALE,
-    color: '#4B4B4B',
+    fontFamily: 'Urbanist-Medium',
+    fontSize: 13.5 * SCALE,
+    color: '#5C400A',
   },
-  searchDividerImg: {
+  searchDividerLine: {
     width: 1,
     height: 20 * SCALE,
-    resizeMode: 'contain',
-    marginHorizontal: 8,
-  },
-  yellowMicImg: {
-    width: 15 * SCALE,
-    height: 18 * SCALE,
-    resizeMode: 'contain',
+    backgroundColor: 'rgba(92, 64, 10, 0.20)',
+    marginHorizontal: 10,
   },
   vegBtn: {
-    backgroundColor: '#090909',
-    borderWidth: 1.5,
-    borderColor: '#1F1F1F',
+    backgroundColor: '#FFF5D6',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 250, 232, 0.90)',
     borderRadius: 16 * SCALE,
     paddingHorizontal: 8 * SCALE,
     alignItems: 'center',
     justifyContent: 'center',
-    height: 48 * SCALE,
+    height: 46 * SCALE,
     minWidth: 54 * SCALE,
+    shadowColor: '#3A2200',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.18,
+    shadowRadius: 8,
+    elevation: 3,
   },
   vegBtnActive: {
-    borderColor: '#00A352',
-    backgroundColor: '#051A0E',
+    borderColor: '#16A34A',
+    backgroundColor: '#ECFDF3',
   },
   vegBtnText: {
     fontFamily: 'Urbanist-Bold',
-    fontSize: 10.5 * SCALE,
-    color: '#7D7D7D',
+    fontSize: 10 * SCALE,
+    color: '#4A3208',
     marginBottom: 3,
+    letterSpacing: 0.3,
   },
   vegBtnTextActive: {
-    color: '#00D06C',
+    color: '#15803D',
   },
   vegTrack: {
     width: 26 * SCALE,
     height: 14 * SCALE,
     borderRadius: 7 * SCALE,
-    backgroundColor: '#1E1E1E',
+    backgroundColor: '#E8D8AB',
     borderWidth: 1,
-    borderColor: '#333333',
+    borderColor: '#C9B172',
     padding: 1.5,
     justifyContent: 'center',
   },
   vegTrackActive: {
-    backgroundColor: '#00A352',
-    borderColor: '#00D06C',
+    backgroundColor: '#16A34A',
+    borderColor: '#15803D',
   },
   vegThumb: {
     width: 9 * SCALE,
     height: 9 * SCALE,
     borderRadius: 4.5 * SCALE,
-    backgroundColor: '#777777',
+    backgroundColor: '#6D5016',
   },
   vegThumbActive: {
     backgroundColor: '#FFFFFF',
@@ -2537,12 +2568,15 @@ const styles = StyleSheet.create({
 
   // ── 3. STICKY SEARCH & TAB SWITCHER WRAPPER ───────────────────
   stickySearchAndNavWrapper: {
-    backgroundColor: '#000000',
+    position: 'relative',
+    backgroundColor: 'transparent',
     paddingBottom: 4,
     zIndex: 20,
-    elevation: 8,
+  },
+  stickyBackdropFade: {
+    backgroundColor: 'rgba(12, 8, 2, 0.95)',
     borderBottomWidth: 1,
-    borderBottomColor: '#1A1813',
+    borderBottomColor: 'rgba(255, 224, 130, 0.18)',
   },
   tabContentContainer: {
     paddingTop: 8,
@@ -2551,9 +2585,9 @@ const styles = StyleSheet.create({
   // ── 4. 2-WAY TAB SWITCHER ────────────────────────────────────────
   tabSwitcherRow: {
     flexDirection: 'row',
-    backgroundColor: '#0D0D0D',
-    borderWidth: 1.5,
-    borderColor: '#191919',
+    backgroundColor: 'rgba(38, 24, 3, 0.58)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 224, 130, 0.28)',
     borderRadius: 20 * SCALE,
     height: 48 * SCALE,
     marginHorizontal: 14,
@@ -2569,18 +2603,18 @@ const styles = StyleSheet.create({
     borderRadius: 16 * SCALE,
   },
   tabBtnActive: {
-    backgroundColor: '#000000',
-    borderWidth: 2,
-    borderColor: '#AA8735',
+    backgroundColor: 'rgba(18, 12, 2, 0.88)',
+    borderWidth: 1.5,
+    borderColor: '#FFE494',
   },
   tabText: {
     fontFamily: 'Urbanist-Medium',
     fontSize: 13.5 * SCALE,
-    color: '#7F7F7F',
+    color: '#EAD69E',
   },
   tabTextActive: {
     fontFamily: 'Urbanist-Bold',
-    color: '#AA8630',
+    color: '#FFE494',
   },
 
   // ── 5. MOOD FILTER PILLS ─────────────────────────────────────────

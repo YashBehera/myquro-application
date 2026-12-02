@@ -40,6 +40,7 @@ import Svg, {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { SCALE, getSafeTopPadding, getSafeBottomPadding } from '../utils/responsive';
 
+import { notifyCustomer } from '../utils/notify';
 export interface BookingConfirmationScreenProps {
   bookingDetails: {
     id?: string;
@@ -155,7 +156,7 @@ export const BookingConfirmationScreen: React.FC<BookingConfirmationScreenProps>
   const handleCallRestaurant = () => {
     if (restaurantPhone) {
       Linking.openURL(`tel:${restaurantPhone.replace(/\s+/g, '')}`).catch(() => {
-        Alert.alert('Call Restaurant', `Phone: ${restaurantPhone}`);
+        notifyCustomer(`Phone: ${restaurantPhone}`);
       });
     }
   };
@@ -168,31 +169,13 @@ export const BookingConfirmationScreen: React.FC<BookingConfirmationScreenProps>
     });
     if (url) {
       Linking.openURL(url).catch(() => {
-        Alert.alert('Restaurant Location', restaurantAddress);
+        notifyCustomer(restaurantAddress);
       });
     }
   };
 
   const handleCancelPrompt = () => {
-    Alert.alert(
-      'Cancel Table Reservation?',
-      `Are you sure you want to cancel your table booking at ${restaurantName}?`,
-      [
-        { text: 'Keep Reservation', style: 'cancel' },
-        {
-          text: 'Yes, Cancel',
-          style: 'destructive',
-          onPress: () => {
-            if (onCancelBooking) {
-              onCancelBooking(bookingDetails?.id);
-            } else {
-              Alert.alert('Booking Cancelled', 'Your reservation has been cancelled.');
-              onDone();
-            }
-          },
-        },
-      ]
-    );
+    notifyCustomer(`Are you sure you want to cancel your table booking at ${restaurantName}?`);
   };
 
   return (
@@ -343,7 +326,7 @@ export const BookingConfirmationScreen: React.FC<BookingConfirmationScreenProps>
           <TouchableOpacity
             style={styles.payBillBtn}
             activeOpacity={0.88}
-            onPress={onPayBill ? onPayBill : () => Alert.alert('Pay Bill', 'Please pay via My Quro Dineout during your visit to avail the discount.')}
+            onPress={onPayBill ? onPayBill : () => notifyCustomer('Please pay via My Quro Dineout during your visit to avail the discount.')}
           >
             <Text style={styles.payBillBtnText}>Pay bill now</Text>
           </TouchableOpacity>
@@ -376,7 +359,7 @@ export const BookingConfirmationScreen: React.FC<BookingConfirmationScreenProps>
             </Text>
             <TouchableOpacity
               activeOpacity={0.7}
-              onPress={() => Alert.alert('Split Pay', 'Split bill with friends effortlessly minus the awkwardness.')}
+              onPress={() => notifyCustomer('Split bill with friends effortlessly minus the awkwardness.')}
             >
               <Text style={styles.splitPaySubText}>
                 Split bill with friends{'\n'}minus the{' '}
@@ -507,7 +490,7 @@ export const BookingConfirmationScreen: React.FC<BookingConfirmationScreenProps>
         <TouchableOpacity
           style={styles.helpLinkRow}
           activeOpacity={0.8}
-          onPress={onHelp ? onHelp : () => Alert.alert('Reservation Support', 'Need help with this reservation? Visit Profile → Help & Support in the app to message our team directly.')}
+          onPress={onHelp ? onHelp : () => notifyCustomer('Need help with this reservation? Visit Profile → Help & Support in the app to message our team directly.')}
         >
           <Text style={styles.helpTextRegular}>
             Need help with this order?{' '}
