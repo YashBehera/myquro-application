@@ -2,18 +2,18 @@ export const MAX_DELIVERY_RADIUS_KM = 10;
 export const WARN_DISTANCE_THRESHOLD_KM = 10;
 export const ABSOLUTE_MAX_CITY_RADIUS_KM = 45; // Intra-city maximum order radius
 
-export const PLATFORM_FEE_RUPEES = 5;
+export const PLATFORM_FEE_RUPEES = 8;
 export const SMALL_ORDER_FEE_RUPEES = 10;
 export const SMALL_ORDER_THRESHOLD_RUPEES = 200;
 export const FREE_DELIVERY_MIN_ORDER_RUPEES = 299;
-export const FREE_DELIVERY_MAX_DISTANCE_KM = 3;
-export const BASE_DELIVERY_FEE_RUPEES = 12;
-export const MID_RANGE_BASE_FEE_RUPEES = 10;
-export const MID_RANGE_KM_FEE_RUPEES = 6;
+export const FREE_DELIVERY_MAX_DISTANCE_KM = 2;
+export const BASE_DELIVERY_FEE_RUPEES = 15;
+export const MID_RANGE_BASE_FEE_RUPEES = 15;
+export const MID_RANGE_KM_FEE_RUPEES = 7;
 export const MID_RANGE_MAX_DISTANCE_KM = 6;
-export const LONG_RANGE_BASE_FEE_RUPEES = 28;
-export const LONG_RANGE_KM_FEE_RUPEES = 7;
-export const MAX_DELIVERY_FEE_RUPEES = 99;
+export const LONG_RANGE_BASE_FEE_RUPEES = 43;
+export const LONG_RANGE_KM_FEE_RUPEES = 8;
+export const MAX_DELIVERY_FEE_RUPEES = 95;
 export const EXPRESS_DELIVERY_FEE_RUPEES = 19;
 
 export interface OrderFeeBreakdown {
@@ -25,7 +25,7 @@ export interface OrderFeeBreakdown {
 
 /**
  * Computes transparent Stage-1 customer delivery, platform, small-order, and express fees (in whole INR)
- * aligned identically with the backend checkout calculation (FREE delivery only when food > ₹299 and distance < 3 km;
+ * aligned identically with the backend checkout calculation (FREE delivery only when food > ₹299 and distance <= 2 km;
  * ₹10 small-order fee applies when food < ₹200).
  */
 export function calculateOrderFees(params: {
@@ -48,7 +48,7 @@ export function calculateOrderFees(params: {
       : null;
 
   let deliveryFee = 0;
-  if (dist !== null && dist >= FREE_DELIVERY_MAX_DISTANCE_KM) {
+  if (dist !== null && dist > FREE_DELIVERY_MAX_DISTANCE_KM) {
     if (dist <= MID_RANGE_MAX_DISTANCE_KM) {
       const midKm = Math.max(1, Math.ceil(dist - FREE_DELIVERY_MAX_DISTANCE_KM));
       deliveryFee = MID_RANGE_BASE_FEE_RUPEES + midKm * MID_RANGE_KM_FEE_RUPEES;
