@@ -8,6 +8,9 @@ import { pushOfferToRider } from "./pushNotifications.js";
 export interface DispatchCandidate {
   id: string;
   restaurantId: string;
+  status: string;
+  prepTimeMinutes: number | null;
+  extendedPrepMinutes: number | null;
   notes: string | null;
   grandTotal: number | null;
   placedByUserId: string | null;
@@ -99,6 +102,54 @@ export function calculateRiderPayoutForOrder(distanceKm: number, notes?: unknown
   }
 }
 
+export function getRemainingPrepMinutes(order: {
+  status?: string | null;
+  prepTimeMinutes?: number | null;
+  extendedPrepMinutes?: number | null;
+  createdAt: Date | string;
+}): number {
+  if (order.status === "ready") return 0;
+  const totalPrepMin = (Number(order.prepTimeMinutes) || 20) + (Number(order.extendedPrepMinutes) || 0);
+  const elapsedMin = Math.max(0, (Date.now() - new Date(order.createdAt).getTime()) / 60_000);
+  return Math.max(0, totalPrepMin - elapsedMin);
+}
+
+/**
+ * Just-in-time (JIT) dispatch check:
+ * Dispatches immediately when status is "ready", or when remaining prep time
+ * is within the rider's estimated travel time to the restaurant + 3 min buffer.
+ */
+export function isOrderReadyForRiderDispatch(
+  order: {
+    status?: string | null;
+    prepTimeMinutes?: number | null;
+    extendedPrepMinutes?: number | null;
+    createdAt: Date | string;
+  },
+  pickupDistKm = 2
+): boolean {
+  if (order.status === "ready") return true;
+  const riderTravelMin = (Math.max(0, pickupDistKm) / 22) * 60;
+  const remainingPrepMin = getRemainingPrepMinutes(order);
+  return remainingPrepMin <= riderTravelMin + 3;
+}
+
+/**
+ * Composite rider ranking score (lower is better):
+ * balances pickup distance, JIT prep-time alignment, rider reliability, and rating.
+ */
+export function scoreRiderCandidate(
+  rider: { rejectionCount?: number | null; rating?: number | null },
+  pickupDistKm: number,
+  remainingPrepMin: number
+): number {
+  const travelMin = (Math.max(0, pickupDistKm) / 22) * 60;
+  const jitMismatch = Math.abs(travelMin - Math.max(0, remainingPrepMin));
+  const rejectionPenalty = Math.min(10, (Number(rider.rejectionCount) || 0) * 0.5);
+  const ratingBonus = (Number(rider.rating) || 0) * 0.5;
+  return pickupDistKm * 2.0 + jitMismatch * 0.7 + rejectionPenalty - ratingBonus;
+}
+
 export function invalidateDispatchCache(): void {
   pendingCandidatesCache = null;
 }
@@ -120,6 +171,9 @@ export async function getUnassignedDispatchCandidates(
     .select({
       id: orders.id,
       restaurantId: orders.restaurantId,
+      status: orders.status,
+      prepTimeMinutes: orders.prepTimeMinutes,
+      extendedPrepMinutes: orders.extendedPrepMinutes,
       notes: orders.notes,
       grandTotal: orders.grandTotal,
       placedByUserId: orders.placedByUserId,

@@ -644,6 +644,19 @@ router.post("/make-order", optionalAuth, async (req: any, res) => {
           deliveryType,
         })
       : { deliveryFee: 0, platformFee: 0, smallOrderFee: 0, expressFee: 0 };
+
+    if (
+      isDeliveryOrder &&
+      typeof serviceability.distanceKm === "number" &&
+      serviceability.distanceKm > 5 &&
+      subtotalRupees < 199
+    ) {
+      return res.status(400).json({
+        message: "Minimum order value of ₹199 is required for deliveries beyond 5 km.",
+        code: "MIN_ORDER_LONG_DISTANCE",
+        minOrderRupees: 199,
+      });
+    }
     const deliveryTipPaise = isDeliveryOrder
       ? Math.max(0, Math.round((Number(deliveryTip) || 0) * 100))
       : 0;

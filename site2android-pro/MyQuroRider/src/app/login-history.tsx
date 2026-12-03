@@ -75,42 +75,7 @@ export default function LoginHistoryScreen() {
     }
   };
 
-  // Helper to fallback default calendar weeks if server hasn't responded yet
-  const getDefaultWeeks = () => {
-    const now = new Date();
-    const currentDayOfWeek = now.getDay();
-    const distanceToMonday = (currentDayOfWeek + 6) % 7;
-    const currentMonday = new Date(now);
-    currentMonday.setDate(now.getDate() - distanceToMonday);
-
-    const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-    const weeks = [];
-
-    for (let w = 0; w < 5; w++) {
-      const mon = new Date(currentMonday);
-      mon.setDate(currentMonday.getDate() - (w * 7));
-      const sun = new Date(mon);
-      sun.setDate(mon.getDate() + 6);
-
-      let title = `Week ${getWeekNum(mon)}`;
-      if (w === 0) title = 'This Week';
-      else if (w === 1) title = 'Previous Week';
-
-      const dates = `${monthNames[mon.getMonth()]} ${String(mon.getDate()).padStart(2, '0')} – ${monthNames[sun.getMonth()]} ${String(sun.getDate()).padStart(2, '0')}`;
-      weeks.push({
-        id: `week_${w}`,
-        title,
-        dates,
-        totalDuration: w === 0 ? liveTodayDuration : '0h 0m',
-        days: [],
-      });
-    }
-    return weeks;
-  };
-
-  const weeksList = loginHistory?.pastWeeks && loginHistory.pastWeeks.length > 0
-    ? loginHistory.pastWeeks
-    : getDefaultWeeks();
+  const weeksList = Array.isArray(loginHistory?.pastWeeks) ? loginHistory.pastWeeks : [];
 
   const handleOpenWeek = (week: any) => {
     router.push({

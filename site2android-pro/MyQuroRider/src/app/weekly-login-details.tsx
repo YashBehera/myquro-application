@@ -26,43 +26,19 @@ export default function WeeklyLoginDetailsScreen() {
   const weekDates = params.dates || 'This Week';
   const weekTotalDuration = params.totalDuration || '0h 0m';
 
-  // Parse days from params or generate fallback 7 days
+  // Parse real login days from server params
   const daysList = useMemo(() => {
     if (params.daysData) {
       try {
         const parsed = JSON.parse(params.daysData);
-        if (Array.isArray(parsed) && parsed.length > 0) {
+        if (Array.isArray(parsed)) {
           return parsed;
         }
       } catch (e) {
         console.error('Error parsing daysData params:', e);
       }
     }
-
-    // Default fallback 7 days of the current week (Sunday down to Monday)
-    const now = new Date();
-    const currentDayOfWeek = now.getDay();
-    const distanceToMonday = (currentDayOfWeek + 6) % 7;
-    const mon = new Date(now);
-    mon.setDate(now.getDate() - distanceToMonday);
-
-    const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-    const dayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-
-    const fallbackDays = [];
-    for (let d = 6; d >= 0; d--) {
-      const dayDate = new Date(mon);
-      dayDate.setDate(mon.getDate() + d);
-      fallbackDays.push({
-        id: `day_${d}`,
-        date: dayDate.toISOString().split('T')[0],
-        title: `${dayNames[dayDate.getDay()]}, ${monthNames[dayDate.getMonth()]} ${dayDate.getDate()}`,
-        duration: '0h 0m',
-        hasLoggedIn: false,
-        sessions: [],
-      });
-    }
-    return fallbackDays;
+    return [];
   }, [params.daysData]);
 
   // Default expand today (or the first day with duty sessions)

@@ -34,6 +34,9 @@ import {
   toRupeesFromOrderPaise,
   calculateRiderPayout,
   calculateRiderPayoutForOrder,
+  getRemainingPrepMinutes,
+  isOrderReadyForRiderDispatch,
+  scoreRiderCandidate,
 } from "../lib/dispatch.js";
 import { applyRiderPenalty, PENALTY_CONFIG } from "../services/penaltyEngine.js";
 import {
@@ -46,6 +49,7 @@ const router = Router();
 
 // Store OTPs in memory for development (phone -> otp)
 const otpStore = new Map<string, { otp: string, expiresAt: number }>();
+const otpRateLimitStore = new Map<string, { count: number; windowStart: number; lastSentAt: number }>();
 
 // POST /api/delivery/auth/send-otp
 router.post("/auth/send-otp", async (req, res) => {
@@ -61,18 +65,34 @@ router.post("/auth/send-otp", async (req, res) => {
       cleanPhone = "+91" + cleanPhone.replace(/\D/g, '').slice(-10);
     }
 
+    const now = Date.now();
+    const rate = otpRateLimitStore.get(cleanPhone);
+    if (rate) {
+      if (now - rate.lastSentAt < 30_000) {
+        return res.status(429).json({ message: "Please wait 30 seconds before requesting another OTP." });
+      }
+      if (now - rate.windowStart < 15 * 60 * 1000 && rate.count >= 5) {
+        return res.status(429).json({ message: "Too many OTP requests. Please try again in 15 minutes." });
+      }
+    }
+
+    const nextRate =
+      rate && now - rate.windowStart < 15 * 60 * 1000
+        ? { count: rate.count + 1, windowStart: rate.windowStart, lastSentAt: now }
+        : { count: 1, windowStart: now, lastSentAt: now };
+    otpRateLimitStore.set(cleanPhone, nextRate);
+
     // Generate a 6 digit OTP
     const otp = Math.floor(100000 + Math.random() * 900000).toString();
-    otpStore.set(cleanPhone, { otp, expiresAt: Date.now() + 10 * 60 * 1000 });
-    otpStore.set(phone, { otp, expiresAt: Date.now() + 10 * 60 * 1000 }); // Store both formats
+    otpStore.set(cleanPhone, { otp, expiresAt: now + 10 * 60 * 1000 });
+    otpStore.set(phone, { otp, expiresAt: now + 10 * 60 * 1000 }); // Store both formats
 
-    console.log(`🔑 Rider OTP for ${cleanPhone} (${phone}): ${otp}`);
+    console.log(`🔑 Rider OTP generated for ${cleanPhone}`);
 
     return res.status(200).json({
       success: true,
       message: "OTP sent successfully",
-      // In dev mode, we can include the OTP in the response for easy testing
-      devOtp: otp
+      ...(process.env.NODE_ENV !== "production" ? { devOtp: otp } : {}),
     });
   } catch (err) {
     console.error("❌ Send OTP Error:", err);
@@ -528,6 +548,8 @@ router.post("/assign", requireAuth, async (req: any, res) => {
         longitude: deliveryRiders.longitude,
         status: deliveryRiders.status,
         penaltyCooldownUntil: deliveryRiders.penaltyCooldownUntil,
+        rejectionCount: deliveryRiders.rejectionCount,
+        rating: deliveryRiders.rating,
       })
       .from(deliveryRiders)
       .innerJoin(authUsers, eq(deliveryRiders.id, authUsers.id))
@@ -571,15 +593,20 @@ router.post("/assign", requireAuth, async (req: any, res) => {
       });
     }
 
+    const remainingPrepMin = getRemainingPrepMinutes(order);
     const ridersWithDist = activeRiders
-      .map((r) => ({
-        rider: r,
-        dist: isValidCoordinatePair(r.latitude, r.longitude)
+      .map((r) => {
+        const dist = isValidCoordinatePair(r.latitude, r.longitude)
           ? haversineDistance(restLat, restLng, Number(r.latitude), Number(r.longitude))
-          : 0,
-      }))
+          : 0;
+        return {
+          rider: r,
+          dist,
+          score: scoreRiderCandidate(r, dist, remainingPrepMin),
+        };
+      })
       .filter((x) => !isValidCoordinatePair(x.rider.latitude, x.rider.longitude) || x.dist <= MAX_RIDER_PICKUP_RADIUS_KM)
-      .sort((a, b) => a.dist - b.dist);
+      .sort((a, b) => a.score - b.score);
 
     if (ridersWithDist.length === 0) {
       return res.status(400).json({ message: "No nearby delivery riders are available right now." });
@@ -1010,9 +1037,10 @@ router.get("/offers", requireAuth, async (req: any, res) => {
         const restLat = Number(order.restaurantLat);
         const restLng = Number(order.restaurantLng);
 
-        // Enforce pickup proximity if rider has valid GPS
+        // Enforce pickup proximity & JIT prep-time readiness
+        let pickupDist = 2;
         if (isValidCoordinatePair(rider.latitude, rider.longitude)) {
-          const pickupDist = haversineDistance(
+          pickupDist = haversineDistance(
             Number(rider.latitude),
             Number(rider.longitude),
             restLat,
@@ -1021,6 +1049,10 @@ router.get("/offers", requireAuth, async (req: any, res) => {
           if (pickupDist > MAX_RIDER_PICKUP_RADIUS_KM) {
             continue;
           }
+        }
+
+        if (!isOrderReadyForRiderDispatch(order, pickupDist)) {
+          continue;
         }
 
         const distanceKm = Number(haversineDistance(restLat, restLng, latitude, longitude).toFixed(2));
@@ -1351,6 +1383,8 @@ router.post("/decline", requireAuth, async (req: any, res) => {
         latitude: deliveryRiders.latitude,
         longitude: deliveryRiders.longitude,
         penaltyCooldownUntil: deliveryRiders.penaltyCooldownUntil,
+        rejectionCount: deliveryRiders.rejectionCount,
+        rating: deliveryRiders.rating,
       })
       .from(deliveryRiders)
       .innerJoin(authUsers, eq(deliveryRiders.id, authUsers.id))
@@ -1374,14 +1408,18 @@ router.post("/decline", requireAuth, async (req: any, res) => {
         const rDeclined = riderDeclinedOrders.get(r.id);
         return !rDeclined || !rDeclined.has(orderId);
       })
-      .map((r) => ({
-        rider: r,
-        dist: isValidCoordinatePair(r.latitude, r.longitude)
+      .map((r) => {
+        const dist = isValidCoordinatePair(r.latitude, r.longitude)
           ? haversineDistance(restLat, restLng, Number(r.latitude), Number(r.longitude))
-          : 0,
-      }))
+          : 0;
+        return {
+          rider: r,
+          dist,
+          score: scoreRiderCandidate(r, dist, 5),
+        };
+      })
       .filter((x) => !isValidCoordinatePair(x.rider.latitude, x.rider.longitude) || x.dist <= MAX_RIDER_PICKUP_RADIUS_KM)
-      .sort((a, b) => a.dist - b.dist);
+      .sort((a, b) => a.score - b.score);
 
     if (eligibleRiders.length === 0) {
       emitToOrder(orderId, "delivery-update", {

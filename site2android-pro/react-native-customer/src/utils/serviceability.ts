@@ -1,10 +1,10 @@
-export const MAX_DELIVERY_RADIUS_KM = 10;
-export const WARN_DISTANCE_THRESHOLD_KM = 10;
+export const MAX_DELIVERY_RADIUS_KM = 8;
+export const WARN_DISTANCE_THRESHOLD_KM = 8;
 export const ABSOLUTE_MAX_CITY_RADIUS_KM = 45; // Intra-city maximum order radius
 
 export const PLATFORM_FEE_RUPEES = 8;
 export const SMALL_ORDER_FEE_RUPEES = 10;
-export const SMALL_ORDER_THRESHOLD_RUPEES = 200;
+export const SMALL_ORDER_THRESHOLD_RUPEES = 150;
 export const FREE_DELIVERY_MIN_ORDER_RUPEES = 299;
 export const FREE_DELIVERY_MAX_DISTANCE_KM = 2;
 export const BASE_DELIVERY_FEE_RUPEES = 15;
