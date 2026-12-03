@@ -119,20 +119,32 @@ export default function OnboardingScreen() {
   // Step 30: Delivery Onboarding 9 - Free Delivery Kit Promo (Node 3041:78)
   const [step, setStep] = useState<1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20 | 21 | 22 | 23 | 24 | 25 | 26 | 27 | 28 | 29 | 30>(1);
 
-  // Skip language/notification steps after first install
+  // Resume incomplete onboarding or skip first-install intro cleanly
   useEffect(() => {
-    const checkFirstInstall = async () => {
+    const checkStartupStep = async () => {
       try {
+        const storedAuth = await AsyncStorage.getItem('@rider_auth');
+        if (storedAuth) {
+          const parsed = JSON.parse(storedAuth);
+          if (parsed?.token) {
+            if (parsed.onboardingCompleted === true) {
+              router.replace('/(tabs)');
+              return;
+            }
+            // Rider created MPIN / logged in but closed mid-onboarding: resume at Step 4 checklist
+            setStep(4);
+            return;
+          }
+        }
         const seen = await AsyncStorage.getItem('@app_first_install_done');
         if (seen === 'true') {
-          // Already saw language/notification steps — go straight to login
           setStep(3);
         }
-      } catch (e) {
+      } catch {
         // ignore, default to step 1
       }
     };
-    checkFirstInstall();
+    checkStartupStep();
   }, []);
   const [selectedLang, setSelectedLang] = useState<string>('en');
   const [mobileNumber, setMobileNumber] = useState<string>('');
@@ -242,7 +254,7 @@ export default function OnboardingScreen() {
             if (rev?.city) geocodedCity = rev.city.toLowerCase();
           }
         }
-      } catch {}
+      } catch { }
 
       const query = lat !== null && lng !== null ? `?lat=${lat}&lng=${lng}` : '';
       const res = await fetch(`${BACKEND_URL}/api/rider/onboarding/cities${query}`);
@@ -778,510 +790,510 @@ export default function OnboardingScreen() {
     <View style={styles.container}>
       <StatusBar barStyle="light-content" backgroundColor="#0E0C0A" />
 
-        {/* STEP 30: DELIVERY ONBOARDING 9 - FREE DELIVERY KIT PROMO (Figma Node 3041:78) */}
-        {step === 30 ? (
-          <SafeAreaView style={styles.page30Container}>
-            {/* Top Control Bar */}
-            <View style={styles.page30TopBar}>
-              <View style={styles.page30TopControlsRight}>
-                {/* Audio/Voice Toggle Button */}
-                <TouchableOpacity style={styles.page30VoiceBtn} activeOpacity={0.8}>
-                  <Ionicons name="volume-high" size={16} color="#000000" />
-                </TouchableOpacity>
+      {/* STEP 30: DELIVERY ONBOARDING 9 - FREE DELIVERY KIT PROMO (Figma Node 3041:78) */}
+      {step === 30 ? (
+        <SafeAreaView style={styles.page30Container}>
+          {/* Top Control Bar */}
+          <View style={styles.page30TopBar}>
+            <View style={styles.page30TopControlsRight}>
+              {/* Audio/Voice Toggle Button */}
+              <TouchableOpacity style={styles.page30VoiceBtn} activeOpacity={0.8}>
+                <Ionicons name="volume-high" size={16} color="#000000" />
+              </TouchableOpacity>
 
-                {/* Language Selector Pill */}
-                <TouchableOpacity style={styles.page30LangPill} activeOpacity={0.8}>
-                  <Ionicons name="language-outline" size={14} color="#2A2A2A" style={{ marginRight: 4 }} />
-                  <Text style={styles.page30LangText}>English</Text>
-                  <Ionicons name="chevron-down" size={14} color="#2A2A2A" style={{ marginLeft: 4 }} />
-                </TouchableOpacity>
-              </View>
+              {/* Language Selector Pill */}
+              <TouchableOpacity style={styles.page30LangPill} activeOpacity={0.8}>
+                <Ionicons name="language-outline" size={14} color="#2A2A2A" style={{ marginRight: 4 }} />
+                <Text style={styles.page30LangText}>English</Text>
+                <Ionicons name="chevron-down" size={14} color="#2A2A2A" style={{ marginLeft: 4 }} />
+              </TouchableOpacity>
+            </View>
+          </View>
+
+          {/* Main Showcase Content Area */}
+          <View style={styles.page30ContentArea}>
+            {/* Free Delivery Kit Graphic Image */}
+            <Image
+              source={require('../../assets/images/gift box.png')}
+              style={styles.page30KitImage}
+              resizeMode="contain"
+            />
+
+            {/* Headline Tutorial Text */}
+            <Text style={styles.page30HeadlineText}>
+              Free Delivery Kit After 2 Days Of Work And Minimum 10 Orders
+            </Text>
+          </View>
+
+          {/* Bottom Buttons Row: Back + Start Delivering */}
+          <View style={styles.page30BottomCard}>
+            <View style={styles.page30ButtonsRow}>
+              {/* Back Button */}
+              <TouchableOpacity
+                onPress={() => setStep(29)}
+                style={styles.page30BackBtn}
+                activeOpacity={0.8}
+              >
+                <Ionicons name="chevron-back" size={22} color="#F2CA50" />
+              </TouchableOpacity>
+
+              {/* Golden Start Delivering Button - Launch App */}
+              <TouchableOpacity
+                onPress={handleEnterDashboard}
+                style={styles.page30StartBtnTouch}
+                activeOpacity={0.8}
+              >
+                <View style={styles.page30StartBtnInner}>
+                  <Text style={styles.page30StartBtnText}>Start Delivering</Text>
+                  <Ionicons name="chevron-forward" size={20} color="#000000" />
+                </View>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </SafeAreaView>
+      ) : step === 29 ? (
+        <SafeAreaView style={styles.page29Container}>
+          {/* Top Control Bar */}
+          <View style={styles.page29TopBar}>
+            <View style={styles.page29TopControlsRight}>
+              {/* Audio/Voice Toggle Button */}
+              <TouchableOpacity style={styles.page29VoiceBtn} activeOpacity={0.8}>
+                <Ionicons name="volume-high" size={16} color="#000000" />
+              </TouchableOpacity>
+
+              {/* Language Selector Pill */}
+              <TouchableOpacity style={styles.page29LangPill} activeOpacity={0.8}>
+                <Ionicons name="language-outline" size={14} color="#2A2A2A" style={{ marginRight: 4 }} />
+                <Text style={styles.page29LangText}>English</Text>
+                <Ionicons name="chevron-down" size={14} color="#2A2A2A" style={{ marginLeft: 4 }} />
+              </TouchableOpacity>
+            </View>
+          </View>
+
+          {/* Main Content Area */}
+          <View style={styles.page29ContentArea}>
+            {/* Welcome Greetings Header */}
+            <View style={styles.page29HeaderBlock}>
+              <Text style={styles.page29Subtitle}>Welcome</Text>
+              <Text style={styles.page29Title}>{driverProfile.name || aadhaarFullName || 'Delivery Partner'}</Text>
             </View>
 
-            {/* Main Showcase Content Area */}
-            <View style={styles.page30ContentArea}>
-              {/* Free Delivery Kit Graphic Image */}
+            {/* Delivery Dost Mascot & Speech Bubble Block */}
+            <View style={styles.page29MascotSection}>
+              {/* Speech Bubble */}
+              <View style={styles.page29SpeechBubble}>
+                <Text style={styles.page29SpeechText}>
+                  I’m your dost. Here for you, always.
+                </Text>
+                <View style={styles.page29SpeechTail} />
+              </View>
+
+              {/* Delivery Dost Mascot Image */}
               <Image
-                source={require('../../assets/images/gift box.png')}
-                style={styles.page30KitImage}
+                source={require('../../assets/images/dost.png')}
+                style={styles.page29MascotImage}
                 resizeMode="contain"
               />
-
-              {/* Headline Tutorial Text */}
-              <Text style={styles.page30HeadlineText}>
-                Free Delivery Kit After 2 Days Of Work And Minimum 10 Orders
-              </Text>
             </View>
+          </View>
 
-            {/* Bottom Buttons Row: Back + Start Delivering */}
-            <View style={styles.page30BottomCard}>
-              <View style={styles.page30ButtonsRow}>
-                {/* Back Button */}
-                <TouchableOpacity
-                  onPress={() => setStep(29)}
-                  style={styles.page30BackBtn}
-                  activeOpacity={0.8}
-                >
-                  <Ionicons name="chevron-back" size={22} color="#F2CA50" />
-                </TouchableOpacity>
-
-                {/* Golden Start Delivering Button - Launch App */}
-                <TouchableOpacity
-                  onPress={handleEnterDashboard}
-                  style={styles.page30StartBtnTouch}
-                  activeOpacity={0.8}
-                >
-                  <View style={styles.page30StartBtnInner}>
-                    <Text style={styles.page30StartBtnText}>Start Delivering</Text>
-                    <Ionicons name="chevron-forward" size={20} color="#000000" />
-                  </View>
-                </TouchableOpacity>
+          {/* Bottom Full-Width "Lets start" Button - Advances to Step 30 */}
+          <View style={styles.page29BottomCard}>
+            <TouchableOpacity
+              onPress={() => setStep(30)}
+              style={styles.page29StartBtnTouch}
+              activeOpacity={0.8}
+            >
+              <View style={styles.page29StartBtnInner}>
+                <Text style={styles.page29StartBtnText}>Lets start</Text>
+                <Ionicons name="chevron-forward" size={20} color="#000000" />
               </View>
+            </TouchableOpacity>
+          </View>
+        </SafeAreaView>
+      ) : step === 28 ? (
+        <SafeAreaView style={styles.page28Container}>
+          {/* Top Control Bar */}
+          <View style={styles.page28TopBar}>
+            <View style={styles.page28TopControlsRight}>
+              {/* Audio/Voice Toggle Button */}
+              <TouchableOpacity style={styles.page28VoiceBtn} activeOpacity={0.8}>
+                <Ionicons name="volume-high" size={16} color="#000000" />
+              </TouchableOpacity>
+
+              {/* Language Selector Pill */}
+              <TouchableOpacity style={styles.page28LangPill} activeOpacity={0.8}>
+                <Ionicons name="language-outline" size={14} color="#2A2A2A" style={{ marginRight: 4 }} />
+                <Text style={styles.page28LangText}>English</Text>
+                <Ionicons name="chevron-down" size={14} color="#2A2A2A" style={{ marginLeft: 4 }} />
+              </TouchableOpacity>
             </View>
-          </SafeAreaView>
-        ) : step === 29 ? (
-          <SafeAreaView style={styles.page29Container}>
-            {/* Top Control Bar */}
-            <View style={styles.page29TopBar}>
-              <View style={styles.page29TopControlsRight}>
-                {/* Audio/Voice Toggle Button */}
-                <TouchableOpacity style={styles.page29VoiceBtn} activeOpacity={0.8}>
-                  <Ionicons name="volume-high" size={16} color="#000000" />
-                </TouchableOpacity>
+          </View>
 
-                {/* Language Selector Pill */}
-                <TouchableOpacity style={styles.page29LangPill} activeOpacity={0.8}>
-                  <Ionicons name="language-outline" size={14} color="#2A2A2A" style={{ marginRight: 4 }} />
-                  <Text style={styles.page29LangText}>English</Text>
-                  <Ionicons name="chevron-down" size={14} color="#2A2A2A" style={{ marginLeft: 4 }} />
-                </TouchableOpacity>
-              </View>
-            </View>
+          {/* Main Showcase Content Area */}
+          <View style={styles.page28ContentArea}>
+            {/* Rider Cash Payout Mascot Image */}
+            <Image
+              source={require('../../assets/images/rider_cash_payout_mascot.png')}
+              style={styles.page28MascotImage}
+              resizeMode="contain"
+            />
 
-            {/* Main Content Area */}
-            <View style={styles.page29ContentArea}>
-              {/* Welcome Greetings Header */}
-              <View style={styles.page29HeaderBlock}>
-                <Text style={styles.page29Subtitle}>Welcome</Text>
-                <Text style={styles.page29Title}>{driverProfile.name || aadhaarFullName || 'Delivery Partner'}</Text>
-              </View>
+            {/* Headline Tutorial Text */}
+            <Text style={styles.page28HeadlineText}>
+              Earn Daily, Get Payout Next Day
+            </Text>
+          </View>
 
-              {/* Delivery Dost Mascot & Speech Bubble Block */}
-              <View style={styles.page29MascotSection}>
-                {/* Speech Bubble */}
-                <View style={styles.page29SpeechBubble}>
-                  <Text style={styles.page29SpeechText}>
-                    I’m your dost. Here for you, always.
-                  </Text>
-                  <View style={styles.page29SpeechTail} />
+          {/* Bottom Buttons Row: Back + Next */}
+          <View style={styles.page28BottomCard}>
+            <View style={styles.page28ButtonsRow}>
+              {/* Back Button */}
+              <TouchableOpacity
+                onPress={() => setStep(27)}
+                style={styles.page28BackBtn}
+                activeOpacity={0.8}
+              >
+                <Ionicons name="chevron-back" size={22} color="#F2CA50" />
+              </TouchableOpacity>
+
+              {/* Golden Next Button - Advances to Step 29 */}
+              <TouchableOpacity
+                onPress={() => setStep(29)}
+                style={styles.page28NextBtnTouch}
+                activeOpacity={0.8}
+              >
+                <View style={styles.page28NextBtnInner}>
+                  <Text style={styles.page28NextBtnText}>Next</Text>
+                  <Ionicons name="chevron-forward" size={20} color="#000000" />
                 </View>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </SafeAreaView>
+      ) : step === 27 ? (
+        <SafeAreaView style={styles.page27Container}>
+          {/* Top Control Bar */}
+          <View style={styles.page27TopBar}>
+            <View style={styles.page27TopControlsRight}>
+              {/* Audio/Voice Toggle Button */}
+              <TouchableOpacity style={styles.page27VoiceBtn} activeOpacity={0.8}>
+                <Ionicons name="volume-high" size={16} color="#000000" />
+              </TouchableOpacity>
 
-                {/* Delivery Dost Mascot Image */}
+              {/* Language Selector Pill */}
+              <TouchableOpacity style={styles.page27LangPill} activeOpacity={0.8}>
+                <Ionicons name="language-outline" size={14} color="#2A2A2A" style={{ marginRight: 4 }} />
+                <Text style={styles.page27LangText}>English</Text>
+                <Ionicons name="chevron-down" size={14} color="#2A2A2A" style={{ marginLeft: 4 }} />
+              </TouchableOpacity>
+            </View>
+          </View>
+
+          {/* Main Showcase Content Area */}
+          <View style={styles.page27ContentArea}>
+            {/* Order Offer Showcase Card */}
+            <View style={styles.page27OrderCard}>
+              <Text style={styles.page27EarningLabel}>Estimated earning</Text>
+
+              {/* Rupee Symbol Icons Row */}
+              <View style={styles.page27RupeeRow}>
                 <Image
-                  source={require('../../assets/images/dost.png')}
-                  style={styles.page29MascotImage}
+                  source={require('../../assets/images/rupee_symbol_icon.png')}
+                  style={styles.page27RupeeIcon}
+                  resizeMode="contain"
+                />
+                <Image
+                  source={require('../../assets/images/rupee_symbol_icon.png')}
+                  style={styles.page27RupeeIcon}
+                  resizeMode="contain"
+                />
+                <Image
+                  source={require('../../assets/images/rupee_symbol_icon.png')}
+                  style={styles.page27RupeeIcon}
+                  resizeMode="contain"
+                />
+              </View>
+
+              {/* Placeholder Skeleton Bars */}
+              <View style={styles.page27SkeletonBar1} />
+              <View style={styles.page27SkeletonBar2} />
+
+              {/* Accept Order Button */}
+              <TouchableOpacity
+                onPress={() => setStep(28)}
+                style={styles.page27AcceptBtnTouch}
+                activeOpacity={0.8}
+              >
+                <Text style={styles.page27AcceptBtnText}>Accept order</Text>
+              </TouchableOpacity>
+            </View>
+
+            {/* Headline Tutorial Text */}
+            <Text style={styles.page27HeadlineText}>
+              Got A New Order? Tap Accept
+            </Text>
+          </View>
+
+          {/* Bottom Buttons Row: Back + Next */}
+          <View style={styles.page27BottomCard}>
+            <View style={styles.page27ButtonsRow}>
+              {/* Back Button */}
+              <TouchableOpacity
+                onPress={() => setStep(26)}
+                style={styles.page27BackBtn}
+                activeOpacity={0.8}
+              >
+                <Ionicons name="chevron-back" size={22} color="#F2CA50" />
+              </TouchableOpacity>
+
+              {/* Golden Next Button - Advances to Step 28 */}
+              <TouchableOpacity
+                onPress={() => setStep(28)}
+                style={styles.page27NextBtnTouch}
+                activeOpacity={0.8}
+              >
+                <View style={styles.page27NextBtnInner}>
+                  <Text style={styles.page27NextBtnText}>Next</Text>
+                  <Ionicons name="chevron-forward" size={20} color="#000000" />
+                </View>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </SafeAreaView>
+      ) : step === 26 ? (
+        <SafeAreaView style={styles.page26Container}>
+          {/* Top Control Bar */}
+          <View style={styles.page26TopBar}>
+            <View style={styles.page26TopControlsRight}>
+              {/* Audio/Voice Toggle Button */}
+              <TouchableOpacity style={styles.page26VoiceBtn} activeOpacity={0.8}>
+                <Ionicons name="volume-high" size={16} color="#000000" />
+              </TouchableOpacity>
+
+              {/* Language Selector Pill */}
+              <TouchableOpacity style={styles.page26LangPill} activeOpacity={0.8}>
+                <Ionicons name="language-outline" size={14} color="#2A2A2A" style={{ marginRight: 4 }} />
+                <Text style={styles.page26LangText}>English</Text>
+                <Ionicons name="chevron-down" size={14} color="#2A2A2A" style={{ marginLeft: 4 }} />
+              </TouchableOpacity>
+            </View>
+          </View>
+
+          {/* Main Showcase Content Area */}
+          <View style={styles.page26ContentArea}>
+            {/* Center Online Toggle Showcase Card */}
+            <View style={styles.page26ShowcaseCard}>
+              <Text style={styles.page26TimeText}>09:30 AM</Text>
+
+              {/* Online Toggle Switch Badge */}
+              <View style={styles.page26ToggleBadge}>
+                <Text style={styles.page26OnlineLabel}>Online</Text>
+                <Image
+                  source={require('../../assets/images/online_toggle_switch.png')}
+                  style={styles.page26ToggleIcon}
                   resizeMode="contain"
                 />
               </View>
             </View>
 
-            {/* Bottom Full-Width "Lets start" Button - Advances to Step 30 */}
-            <View style={styles.page29BottomCard}>
+            {/* Headline Tutorial Text */}
+            <Text style={styles.page26HeadlineText}>
+              Go Online & Stay Near Restaurants!
+            </Text>
+          </View>
+
+          {/* Bottom Buttons Row: Back + Next */}
+          <View style={styles.page26BottomCard}>
+            <View style={styles.page26ButtonsRow}>
+              {/* Back Button */}
               <TouchableOpacity
-                onPress={() => setStep(30)}
-                style={styles.page29StartBtnTouch}
+                onPress={() => setStep(25)}
+                style={styles.page26BackBtn}
                 activeOpacity={0.8}
               >
-                <View style={styles.page29StartBtnInner}>
-                  <Text style={styles.page29StartBtnText}>Lets start</Text>
+                <Ionicons name="chevron-back" size={22} color="#F2CA50" />
+              </TouchableOpacity>
+
+              {/* Golden Next Button - Advances to Step 27 */}
+              <TouchableOpacity
+                onPress={() => setStep(27)}
+                style={styles.page26NextBtnTouch}
+                activeOpacity={0.8}
+              >
+                <View style={styles.page26NextBtnInner}>
+                  <Text style={styles.page26NextBtnText}>Next</Text>
                   <Ionicons name="chevron-forward" size={20} color="#000000" />
                 </View>
               </TouchableOpacity>
             </View>
-          </SafeAreaView>
-        ) : step === 28 ? (
-          <SafeAreaView style={styles.page28Container}>
-            {/* Top Control Bar */}
-            <View style={styles.page28TopBar}>
-              <View style={styles.page28TopControlsRight}>
-                {/* Audio/Voice Toggle Button */}
-                <TouchableOpacity style={styles.page28VoiceBtn} activeOpacity={0.8}>
-                  <Ionicons name="volume-high" size={16} color="#000000" />
-                </TouchableOpacity>
+          </View>
+        </SafeAreaView>
+      ) : step === 25 ? (
+        <SafeAreaView style={styles.page25Container}>
+          {/* Top Control Bar */}
+          <View style={styles.page25TopBar}>
+            <View style={styles.page25TopControlsRight}>
+              {/* Audio/Voice Toggle Button */}
+              <TouchableOpacity style={styles.page25VoiceBtn} activeOpacity={0.8}>
+                <Ionicons name="volume-high" size={16} color="#000000" />
+              </TouchableOpacity>
 
-                {/* Language Selector Pill */}
-                <TouchableOpacity style={styles.page28LangPill} activeOpacity={0.8}>
-                  <Ionicons name="language-outline" size={14} color="#2A2A2A" style={{ marginRight: 4 }} />
-                  <Text style={styles.page28LangText}>English</Text>
-                  <Ionicons name="chevron-down" size={14} color="#2A2A2A" style={{ marginLeft: 4 }} />
-                </TouchableOpacity>
-              </View>
+              {/* Language Selector Pill */}
+              <TouchableOpacity style={styles.page25LangPill} activeOpacity={0.8}>
+                <Ionicons name="language-outline" size={14} color="#2A2A2A" style={{ marginRight: 4 }} />
+                <Text style={styles.page25LangText}>English</Text>
+                <Ionicons name="chevron-down" size={14} color="#2A2A2A" style={{ marginLeft: 4 }} />
+              </TouchableOpacity>
             </View>
+          </View>
 
-            {/* Main Showcase Content Area */}
-            <View style={styles.page28ContentArea}>
-              {/* Rider Cash Payout Mascot Image */}
-              <Image
-                source={require('../../assets/images/rider_cash_payout_mascot.png')}
-                style={styles.page28MascotImage}
-                resizeMode="contain"
-              />
+          {/* Map Area with Gradient Overlays */}
+          <View style={styles.page25MapWrapper}>
+            <Image
+              source={require('../../assets/images/work_zone_map_bg.png')}
+              style={styles.page25MapImage}
+              resizeMode="cover"
+            />
+            <LinearGradient
+              colors={['#0E0C0A', 'transparent']}
+              style={styles.page25TopGradient}
+            />
+            <LinearGradient
+              colors={['transparent', '#0E0C0A']}
+              style={styles.page25BottomGradient}
+            />
+          </View>
 
-              {/* Headline Tutorial Text */}
-              <Text style={styles.page28HeadlineText}>
-                Earn Daily, Get Payout Next Day
+          {/* Bottom Zone Confirmation Details & Navigation Controls */}
+          <View style={styles.page25BottomCard}>
+            <View style={styles.page25ZoneInfoBlock}>
+              <Text style={styles.page25ZoneSubtitle}>Your Work Zone</Text>
+              <Text style={styles.page25ZoneTitle}>
+                {(zonesList.find(z => z.id === selectedZone)?.name || driverProfile.zone || 'Assigned Zone').toUpperCase()}
               </Text>
             </View>
 
             {/* Bottom Buttons Row: Back + Next */}
-            <View style={styles.page28BottomCard}>
-              <View style={styles.page28ButtonsRow}>
-                {/* Back Button */}
-                <TouchableOpacity
-                  onPress={() => setStep(27)}
-                  style={styles.page28BackBtn}
-                  activeOpacity={0.8}
-                >
-                  <Ionicons name="chevron-back" size={22} color="#F2CA50" />
-                </TouchableOpacity>
+            <View style={styles.page25ButtonsRow}>
+              {/* Back Button */}
+              <TouchableOpacity
+                onPress={() => setStep(24)}
+                style={styles.page25BackBtn}
+                activeOpacity={0.8}
+              >
+                <Ionicons name="chevron-back" size={22} color="#F2CA50" />
+              </TouchableOpacity>
 
-                {/* Golden Next Button - Advances to Step 29 */}
-                <TouchableOpacity
-                  onPress={() => setStep(29)}
-                  style={styles.page28NextBtnTouch}
-                  activeOpacity={0.8}
-                >
-                  <View style={styles.page28NextBtnInner}>
-                    <Text style={styles.page28NextBtnText}>Next</Text>
-                    <Ionicons name="chevron-forward" size={20} color="#000000" />
-                  </View>
-                </TouchableOpacity>
-              </View>
-            </View>
-          </SafeAreaView>
-        ) : step === 27 ? (
-          <SafeAreaView style={styles.page27Container}>
-            {/* Top Control Bar */}
-            <View style={styles.page27TopBar}>
-              <View style={styles.page27TopControlsRight}>
-                {/* Audio/Voice Toggle Button */}
-                <TouchableOpacity style={styles.page27VoiceBtn} activeOpacity={0.8}>
-                  <Ionicons name="volume-high" size={16} color="#000000" />
-                </TouchableOpacity>
-
-                {/* Language Selector Pill */}
-                <TouchableOpacity style={styles.page27LangPill} activeOpacity={0.8}>
-                  <Ionicons name="language-outline" size={14} color="#2A2A2A" style={{ marginRight: 4 }} />
-                  <Text style={styles.page27LangText}>English</Text>
-                  <Ionicons name="chevron-down" size={14} color="#2A2A2A" style={{ marginLeft: 4 }} />
-                </TouchableOpacity>
-              </View>
-            </View>
-
-            {/* Main Showcase Content Area */}
-            <View style={styles.page27ContentArea}>
-              {/* Order Offer Showcase Card */}
-              <View style={styles.page27OrderCard}>
-                <Text style={styles.page27EarningLabel}>Estimated earning</Text>
-
-                {/* Rupee Symbol Icons Row */}
-                <View style={styles.page27RupeeRow}>
-                  <Image
-                    source={require('../../assets/images/rupee_symbol_icon.png')}
-                    style={styles.page27RupeeIcon}
-                    resizeMode="contain"
-                  />
-                  <Image
-                    source={require('../../assets/images/rupee_symbol_icon.png')}
-                    style={styles.page27RupeeIcon}
-                    resizeMode="contain"
-                  />
-                  <Image
-                    source={require('../../assets/images/rupee_symbol_icon.png')}
-                    style={styles.page27RupeeIcon}
-                    resizeMode="contain"
-                  />
-                </View>
-
-                {/* Placeholder Skeleton Bars */}
-                <View style={styles.page27SkeletonBar1} />
-                <View style={styles.page27SkeletonBar2} />
-
-                {/* Accept Order Button */}
-                <TouchableOpacity
-                  onPress={() => setStep(28)}
-                  style={styles.page27AcceptBtnTouch}
-                  activeOpacity={0.8}
-                >
-                  <Text style={styles.page27AcceptBtnText}>Accept order</Text>
-                </TouchableOpacity>
-              </View>
-
-              {/* Headline Tutorial Text */}
-              <Text style={styles.page27HeadlineText}>
-                Got A New Order? Tap Accept
-              </Text>
-            </View>
-
-            {/* Bottom Buttons Row: Back + Next */}
-            <View style={styles.page27BottomCard}>
-              <View style={styles.page27ButtonsRow}>
-                {/* Back Button */}
-                <TouchableOpacity
-                  onPress={() => setStep(26)}
-                  style={styles.page27BackBtn}
-                  activeOpacity={0.8}
-                >
-                  <Ionicons name="chevron-back" size={22} color="#F2CA50" />
-                </TouchableOpacity>
-
-                {/* Golden Next Button - Advances to Step 28 */}
-                <TouchableOpacity
-                  onPress={() => setStep(28)}
-                  style={styles.page27NextBtnTouch}
-                  activeOpacity={0.8}
-                >
-                  <View style={styles.page27NextBtnInner}>
-                    <Text style={styles.page27NextBtnText}>Next</Text>
-                    <Ionicons name="chevron-forward" size={20} color="#000000" />
-                  </View>
-                </TouchableOpacity>
-              </View>
-            </View>
-          </SafeAreaView>
-        ) : step === 26 ? (
-          <SafeAreaView style={styles.page26Container}>
-            {/* Top Control Bar */}
-            <View style={styles.page26TopBar}>
-              <View style={styles.page26TopControlsRight}>
-                {/* Audio/Voice Toggle Button */}
-                <TouchableOpacity style={styles.page26VoiceBtn} activeOpacity={0.8}>
-                  <Ionicons name="volume-high" size={16} color="#000000" />
-                </TouchableOpacity>
-
-                {/* Language Selector Pill */}
-                <TouchableOpacity style={styles.page26LangPill} activeOpacity={0.8}>
-                  <Ionicons name="language-outline" size={14} color="#2A2A2A" style={{ marginRight: 4 }} />
-                  <Text style={styles.page26LangText}>English</Text>
-                  <Ionicons name="chevron-down" size={14} color="#2A2A2A" style={{ marginLeft: 4 }} />
-                </TouchableOpacity>
-              </View>
-            </View>
-
-            {/* Main Showcase Content Area */}
-            <View style={styles.page26ContentArea}>
-              {/* Center Online Toggle Showcase Card */}
-              <View style={styles.page26ShowcaseCard}>
-                <Text style={styles.page26TimeText}>09:30 AM</Text>
-
-                {/* Online Toggle Switch Badge */}
-                <View style={styles.page26ToggleBadge}>
-                  <Text style={styles.page26OnlineLabel}>Online</Text>
-                  <Image
-                    source={require('../../assets/images/online_toggle_switch.png')}
-                    style={styles.page26ToggleIcon}
-                    resizeMode="contain"
-                  />
-                </View>
-              </View>
-
-              {/* Headline Tutorial Text */}
-              <Text style={styles.page26HeadlineText}>
-                Go Online & Stay Near Restaurants!
-              </Text>
-            </View>
-
-            {/* Bottom Buttons Row: Back + Next */}
-            <View style={styles.page26BottomCard}>
-              <View style={styles.page26ButtonsRow}>
-                {/* Back Button */}
-                <TouchableOpacity
-                  onPress={() => setStep(25)}
-                  style={styles.page26BackBtn}
-                  activeOpacity={0.8}
-                >
-                  <Ionicons name="chevron-back" size={22} color="#F2CA50" />
-                </TouchableOpacity>
-
-                {/* Golden Next Button - Advances to Step 27 */}
-                <TouchableOpacity
-                  onPress={() => setStep(27)}
-                  style={styles.page26NextBtnTouch}
-                  activeOpacity={0.8}
-                >
-                  <View style={styles.page26NextBtnInner}>
-                    <Text style={styles.page26NextBtnText}>Next</Text>
-                    <Ionicons name="chevron-forward" size={20} color="#000000" />
-                  </View>
-                </TouchableOpacity>
-              </View>
-            </View>
-          </SafeAreaView>
-        ) : step === 25 ? (
-          <SafeAreaView style={styles.page25Container}>
-            {/* Top Control Bar */}
-            <View style={styles.page25TopBar}>
-              <View style={styles.page25TopControlsRight}>
-                {/* Audio/Voice Toggle Button */}
-                <TouchableOpacity style={styles.page25VoiceBtn} activeOpacity={0.8}>
-                  <Ionicons name="volume-high" size={16} color="#000000" />
-                </TouchableOpacity>
-
-                {/* Language Selector Pill */}
-                <TouchableOpacity style={styles.page25LangPill} activeOpacity={0.8}>
-                  <Ionicons name="language-outline" size={14} color="#2A2A2A" style={{ marginRight: 4 }} />
-                  <Text style={styles.page25LangText}>English</Text>
-                  <Ionicons name="chevron-down" size={14} color="#2A2A2A" style={{ marginLeft: 4 }} />
-                </TouchableOpacity>
-              </View>
-            </View>
-
-            {/* Map Area with Gradient Overlays */}
-            <View style={styles.page25MapWrapper}>
-              <Image
-                source={require('../../assets/images/work_zone_map_bg.png')}
-                style={styles.page25MapImage}
-                resizeMode="cover"
-              />
-              <LinearGradient
-                colors={['#0E0C0A', 'transparent']}
-                style={styles.page25TopGradient}
-              />
-              <LinearGradient
-                colors={['transparent', '#0E0C0A']}
-                style={styles.page25BottomGradient}
-              />
-            </View>
-
-            {/* Bottom Zone Confirmation Details & Navigation Controls */}
-            <View style={styles.page25BottomCard}>
-              <View style={styles.page25ZoneInfoBlock}>
-                <Text style={styles.page25ZoneSubtitle}>Your Work Zone</Text>
-                <Text style={styles.page25ZoneTitle}>
-                  {(zonesList.find(z => z.id === selectedZone)?.name || driverProfile.zone || 'Assigned Zone').toUpperCase()}
-                </Text>
-              </View>
-
-              {/* Bottom Buttons Row: Back + Next */}
-              <View style={styles.page25ButtonsRow}>
-                {/* Back Button */}
-                <TouchableOpacity
-                  onPress={() => setStep(24)}
-                  style={styles.page25BackBtn}
-                  activeOpacity={0.8}
-                >
-                  <Ionicons name="chevron-back" size={22} color="#F2CA50" />
-                </TouchableOpacity>
-
-                {/* Golden Next Button - Advances to Step 26 */}
-                <TouchableOpacity
-                  onPress={() => setStep(26)}
-                  style={styles.page25NextBtnTouch}
-                  activeOpacity={0.8}
-                >
-                  <View style={styles.page25NextBtnInner}>
-                    <Text style={styles.page25NextBtnText}>Next</Text>
-                    <Ionicons name="chevron-forward" size={20} color="#000000" />
-                  </View>
-                </TouchableOpacity>
-              </View>
-            </View>
-          </SafeAreaView>
-        ) : step === 24 ? (
-          <SafeAreaView style={styles.page24Container}>
-            <ScrollView contentContainerStyle={styles.page24ScrollContent} showsVerticalScrollIndicator={false}>
-              {/* Green Hero Header Section */}
-              <View style={styles.page24HeroBanner}>
-                {/* Top Controls: Back Arrow + Help + Options */}
-                <View style={styles.page24TopControlsRow}>
-                  <TouchableOpacity
-                    onPress={() => setStep(23)}
-                    style={styles.page24BackBtn}
-                    activeOpacity={0.7}
-                  >
-                    <Ionicons name="chevron-back" size={24} color="#EAE1D4" />
-                  </TouchableOpacity>
-
-                  <View style={styles.page24RightControls}>
-                    <TouchableOpacity style={styles.page24HelpBtn} activeOpacity={0.7}>
-                      <Ionicons name="call-outline" size={16} color="#E0A900" style={{ marginRight: 5 }} />
-                      <Text style={styles.page24HelpText}>HELP</Text>
-                    </TouchableOpacity>
-
-                    <TouchableOpacity style={styles.page24MoreBtn} activeOpacity={0.7}>
-                      <Ionicons name="ellipsis-vertical" size={22} color="#EAE1D4" />
-                    </TouchableOpacity>
-                  </View>
-                </View>
-
-                {/* Green Hero Text Content */}
-                <View style={styles.page24HeroTextBlock}>
-                  <Text style={styles.page24WelcomeText}>
-                    Great {driverProfile.name || 'Delivery Partner'}!
-                  </Text>
-                  <Text style={styles.page24HeadlineText}>
-                    Application submitted! Your ID will be ready in less than 5 minutes.
-                  </Text>
-                </View>
-              </View>
-
-              {/* Completed Tasks Checklist */}
-              <View style={styles.page24ChecklistSection}>
-                {/* Aadhaar Card Task Row (Completed) */}
-                <TouchableOpacity onPress={() => setStep(23)} style={styles.page24TaskRow} activeOpacity={0.8}>
-                  <Image
-                    source={require('../../assets/images/checked_checkbox_green.png')}
-                    style={styles.page24CheckedIcon}
-                    resizeMode="contain"
-                  />
-                  <View style={styles.page24TaskTextContainer}>
-                    <Text style={styles.page24TaskTitle}>Aadhaar card</Text>
-                  </View>
-                  <Ionicons name="chevron-forward" size={24} color="#EAE1D4" />
-                </TouchableOpacity>
-
-                {/* Dashed Separator */}
-                <View style={styles.page24DashedDivider} />
-
-                {/* Selfie Task Row (Completed) */}
-                <TouchableOpacity onPress={() => setStep(25)} style={styles.page24TaskRow} activeOpacity={0.8}>
-                  <Image
-                    source={require('../../assets/images/checked_checkbox_green.png')}
-                    style={styles.page24CheckedIcon}
-                    resizeMode="contain"
-                  />
-                  <View style={styles.page24TaskTextContainer}>
-                    <Text style={styles.page24TaskTitle}>Selfie</Text>
-                  </View>
-                  <Ionicons name="chevron-forward" size={24} color="#EAE1D4" />
-                </TouchableOpacity>
-              </View>
-
-              {/* Full Width Thick Gray Section Divider */}
-              <View style={styles.page24ThickDivider} />
-
-              {/* Bank Details Later Promo Card - Tapping advances to Page 25 */}
-              <TouchableOpacity onPress={() => setStep(25)} activeOpacity={0.9} style={styles.page24BankCardContainer}>
-                <View style={styles.page24BankCardContent}>
-                  <View style={styles.page24BankTextCol}>
-                    <Text style={styles.page24BankCardTitle}>Add bank details later</Text>
-                    <Text style={styles.page24BankCardSubtitle}>earnings go directly to your bank</Text>
-                  </View>
-                  <Image
-                    source={require('../../assets/images/bank_details_passbook_card.png')}
-                    style={styles.page24BankPassbookImage}
-                    resizeMode="contain"
-                  />
+              {/* Golden Next Button - Advances to Step 26 */}
+              <TouchableOpacity
+                onPress={() => setStep(26)}
+                style={styles.page25NextBtnTouch}
+                activeOpacity={0.8}
+              >
+                <View style={styles.page25NextBtnInner}>
+                  <Text style={styles.page25NextBtnText}>Next</Text>
+                  <Ionicons name="chevron-forward" size={20} color="#000000" />
                 </View>
               </TouchableOpacity>
-            </ScrollView>
-          </SafeAreaView>
-        ) : step === 23 ? (
-          <SafeAreaView style={styles.page23Container}>
-            <KeyboardAvoidingView
-              style={{ flex: 1 }}
-              behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-            >
+            </View>
+          </View>
+        </SafeAreaView>
+      ) : step === 24 ? (
+        <SafeAreaView style={styles.page24Container}>
+          <ScrollView contentContainerStyle={styles.page24ScrollContent} showsVerticalScrollIndicator={false}>
+            {/* Green Hero Header Section */}
+            <View style={styles.page24HeroBanner}>
+              {/* Top Controls: Back Arrow + Help + Options */}
+              <View style={styles.page24TopControlsRow}>
+                <TouchableOpacity
+                  onPress={() => setStep(23)}
+                  style={styles.page24BackBtn}
+                  activeOpacity={0.7}
+                >
+                  <Ionicons name="chevron-back" size={24} color="#EAE1D4" />
+                </TouchableOpacity>
+
+                <View style={styles.page24RightControls}>
+                  <TouchableOpacity style={styles.page24HelpBtn} activeOpacity={0.7}>
+                    <Ionicons name="call-outline" size={16} color="#E0A900" style={{ marginRight: 5 }} />
+                    <Text style={styles.page24HelpText}>HELP</Text>
+                  </TouchableOpacity>
+
+                  <TouchableOpacity style={styles.page24MoreBtn} activeOpacity={0.7}>
+                    <Ionicons name="ellipsis-vertical" size={22} color="#EAE1D4" />
+                  </TouchableOpacity>
+                </View>
+              </View>
+
+              {/* Green Hero Text Content */}
+              <View style={styles.page24HeroTextBlock}>
+                <Text style={styles.page24WelcomeText}>
+                  Great {driverProfile.name || 'Delivery Partner'}!
+                </Text>
+                <Text style={styles.page24HeadlineText}>
+                  Application submitted! Your ID will be ready in less than 5 minutes.
+                </Text>
+              </View>
+            </View>
+
+            {/* Completed Tasks Checklist */}
+            <View style={styles.page24ChecklistSection}>
+              {/* Aadhaar Card Task Row (Completed) */}
+              <TouchableOpacity onPress={() => setStep(23)} style={styles.page24TaskRow} activeOpacity={0.8}>
+                <Image
+                  source={require('../../assets/images/checked_checkbox_green.png')}
+                  style={styles.page24CheckedIcon}
+                  resizeMode="contain"
+                />
+                <View style={styles.page24TaskTextContainer}>
+                  <Text style={styles.page24TaskTitle}>Aadhaar card</Text>
+                </View>
+                <Ionicons name="chevron-forward" size={24} color="#EAE1D4" />
+              </TouchableOpacity>
+
+              {/* Dashed Separator */}
+              <View style={styles.page24DashedDivider} />
+
+              {/* Selfie Task Row (Completed) */}
+              <TouchableOpacity onPress={() => setStep(25)} style={styles.page24TaskRow} activeOpacity={0.8}>
+                <Image
+                  source={require('../../assets/images/checked_checkbox_green.png')}
+                  style={styles.page24CheckedIcon}
+                  resizeMode="contain"
+                />
+                <View style={styles.page24TaskTextContainer}>
+                  <Text style={styles.page24TaskTitle}>Selfie</Text>
+                </View>
+                <Ionicons name="chevron-forward" size={24} color="#EAE1D4" />
+              </TouchableOpacity>
+            </View>
+
+            {/* Full Width Thick Gray Section Divider */}
+            <View style={styles.page24ThickDivider} />
+
+            {/* Bank Details Later Promo Card - Tapping advances to Page 25 */}
+            <TouchableOpacity onPress={() => setStep(25)} activeOpacity={0.9} style={styles.page24BankCardContainer}>
+              <View style={styles.page24BankCardContent}>
+                <View style={styles.page24BankTextCol}>
+                  <Text style={styles.page24BankCardTitle}>Add bank details later</Text>
+                  <Text style={styles.page24BankCardSubtitle}>earnings go directly to your bank</Text>
+                </View>
+                <Image
+                  source={require('../../assets/images/bank_details_passbook_card.png')}
+                  style={styles.page24BankPassbookImage}
+                  resizeMode="contain"
+                />
+              </View>
+            </TouchableOpacity>
+          </ScrollView>
+        </SafeAreaView>
+      ) : step === 23 ? (
+        <SafeAreaView style={styles.page23Container}>
+          <KeyboardAvoidingView
+            style={{ flex: 1 }}
+            behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+          >
             <ScrollView
               contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 40) }}
               showsVerticalScrollIndicator={false}
@@ -1509,128 +1521,889 @@ export default function OnboardingScreen() {
                 </TouchableOpacity>
               </View>
             </ScrollView>
-            </KeyboardAvoidingView>
-          </SafeAreaView>
-        ) : step === 22 ? (
-          <SafeAreaView style={styles.page22Container}>
-            <ScrollView contentContainerStyle={styles.page22ScrollContent} showsVerticalScrollIndicator={false}>
-              {/* Hero Header Section */}
-              <View style={styles.page22HeroBanner}>
-                <Image
-                  source={require('../../assets/images/delivery_onboarding_partner_hero.png')}
-                  style={styles.page22HeroImage}
-                  resizeMode="cover"
-                />
+          </KeyboardAvoidingView>
+        </SafeAreaView>
+      ) : step === 22 ? (
+        <SafeAreaView style={styles.page22Container}>
+          <ScrollView contentContainerStyle={styles.page22ScrollContent} showsVerticalScrollIndicator={false}>
+            {/* Hero Header Section */}
+            <View style={styles.page22HeroBanner}>
+              <Image
+                source={require('../../assets/images/delivery_onboarding_partner_hero.png')}
+                style={styles.page22HeroImage}
+                resizeMode="cover"
+              />
 
-                {/* Top Controls: Back Arrow + Help + Options */}
-                <View style={styles.page22TopControlsRow}>
-                  <TouchableOpacity
-                    onPress={() => setStep(15)}
-                    style={styles.page22BackBtn}
-                    activeOpacity={0.7}
-                  >
-                    <Ionicons name="chevron-back" size={24} color="#EAE1D4" />
+              {/* Top Controls: Back Arrow + Help + Options */}
+              <View style={styles.page22TopControlsRow}>
+                <TouchableOpacity
+                  onPress={() => setStep(15)}
+                  style={styles.page22BackBtn}
+                  activeOpacity={0.7}
+                >
+                  <Ionicons name="chevron-back" size={24} color="#EAE1D4" />
+                </TouchableOpacity>
+
+                <View style={styles.page22RightControls}>
+                  <TouchableOpacity style={styles.page22HelpBtn} activeOpacity={0.7}>
+                    <Ionicons name="call-outline" size={16} color="#E0A900" style={{ marginRight: 5 }} />
+                    <Text style={styles.page22HelpText}>HELP</Text>
                   </TouchableOpacity>
 
-                  <View style={styles.page22RightControls}>
-                    <TouchableOpacity style={styles.page22HelpBtn} activeOpacity={0.7}>
-                      <Ionicons name="call-outline" size={16} color="#E0A900" style={{ marginRight: 5 }} />
-                      <Text style={styles.page22HelpText}>HELP</Text>
-                    </TouchableOpacity>
+                  <TouchableOpacity style={styles.page22MoreBtn} activeOpacity={0.7}>
+                    <Ionicons name="ellipsis-vertical" size={22} color="#EAE1D4" />
+                  </TouchableOpacity>
+                </View>
+              </View>
 
-                    <TouchableOpacity style={styles.page22MoreBtn} activeOpacity={0.7}>
-                      <Ionicons name="ellipsis-vertical" size={22} color="#EAE1D4" />
-                    </TouchableOpacity>
+              {/* Hero Text Content */}
+              <View style={styles.page22HeroTextBlock}>
+                <Text style={styles.page22WelcomeText}>
+                  Welcome {driverProfile.name || 'Delivery Partner'}!
+                </Text>
+                <Text style={styles.page22HeadlineText}>Complete your application now!</Text>
+              </View>
+            </View>
+
+            {/* Application Tasks Checklist */}
+            <View style={styles.page22ChecklistSection}>
+              {/* Aadhaar Card Task Row */}
+              <TouchableOpacity onPress={() => setStep(23)} style={styles.page22TaskRow} activeOpacity={0.8}>
+                <View style={styles.page22RadioIconWrapper}>
+                  <View style={[styles.page22RadioCircle, (aadhaarFrontUri && aadhaarBackUri) && { backgroundColor: '#16A34A', borderColor: '#16A34A' }]}>
+                    {(aadhaarFrontUri && aadhaarBackUri) && <Ionicons name="checkmark" size={12} color="#FFFFFF" />}
                   </View>
                 </View>
-
-                {/* Hero Text Content */}
-                <View style={styles.page22HeroTextBlock}>
-                  <Text style={styles.page22WelcomeText}>
-                    Welcome {driverProfile.name || 'Delivery Partner'}!
+                <View style={styles.page22TaskTextContainer}>
+                  <Text style={styles.page22TaskTitle}>Aadhaar card</Text>
+                  <Text style={(aadhaarFrontUri && aadhaarBackUri) ? styles.page22TaskStatusVerified : styles.page22TaskStatusPending}>
+                    {(aadhaarFrontUri && aadhaarBackUri) ? 'Photos uploaded' : 'Pending'}
                   </Text>
-                  <Text style={styles.page22HeadlineText}>Complete your application now!</Text>
                 </View>
+                <TouchableOpacity onPress={() => setStep(23)} activeOpacity={0.8} style={styles.page22UploadBtnTouch}>
+                  <LinearGradient
+                    colors={['#E0A900', '#FFDB6D']}
+                    start={{ x: 0, y: 0 }}
+                    end={{ x: 0, y: 1 }}
+                    style={styles.page22UploadBtnGradient}
+                  >
+                    <Text style={styles.page22UploadBtnText}>{(aadhaarFrontUri && aadhaarBackUri) ? 'Edit' : 'Upload'}</Text>
+                  </LinearGradient>
+                </TouchableOpacity>
+              </TouchableOpacity>
+
+              {/* Dashed Separator */}
+              <View style={styles.page22DashedDivider} />
+
+              {/* Selfie Task Row */}
+              <TouchableOpacity onPress={() => setStep(10)} style={styles.page22TaskRow} activeOpacity={0.8}>
+                <View style={styles.page22RadioIconWrapper}>
+                  <View style={[styles.page22RadioCircle, selfieUri && { backgroundColor: '#16A34A', borderColor: '#16A34A' }]}>
+                    {selfieUri && <Ionicons name="checkmark" size={12} color="#FFFFFF" />}
+                  </View>
+                </View>
+                <View style={styles.page22TaskTextContainer}>
+                  <Text style={styles.page22TaskTitle}>Selfie</Text>
+                  <Text style={styles.page22TaskStatusVerified}>
+                    {selfieUri ? 'Selfie captured' : 'Sent for verification'}
+                  </Text>
+                </View>
+                <Ionicons name="chevron-forward" size={24} color="#EAE1D4" />
+              </TouchableOpacity>
+            </View>
+
+            {/* Full Width Thick Gray Section Divider */}
+            <View style={styles.page22ThickDivider} />
+
+            {/* Bank Details Later Promo Card */}
+            <View style={styles.page22BankCardContainer}>
+              <View style={styles.page22BankCardContent}>
+                <View style={styles.page22BankTextCol}>
+                  <Text style={styles.page22BankCardTitle}>Add bank details later</Text>
+                  <Text style={styles.page22BankCardSubtitle}>earnings go directly to your bank</Text>
+                </View>
+                <Image
+                  source={require('../../assets/images/bank_details_passbook_card.png')}
+                  style={styles.page22BankPassbookImage}
+                  resizeMode="contain"
+                />
+              </View>
+            </View>
+          </ScrollView>
+        </SafeAreaView>
+      ) : step === 19 ? (
+        <SafeAreaView style={styles.page19Container}>
+          {/* Hero Banner: Starfield + Earnings Guarantee */}
+          <View style={styles.page19HeroBanner}>
+            <Image
+              source={require('../../assets/images/earnings_hero_banner.png')}
+              style={{ width: '100%', height: '100%' }}
+              resizeMode="contain"
+            />
+            {/* Back Button */}
+            <TouchableOpacity
+              onPress={() => setStep(14)}
+              style={styles.page19BackBtn}
+              activeOpacity={0.7}
+            >
+              <Ionicons name="chevron-back" size={26} color="#EAE1D4" />
+            </TouchableOpacity>
+          </View>
+
+          {/* Section Tab Label */}
+          <Text style={styles.page19SectionTab}>Pay Joining Fee</Text>
+
+          <ScrollView
+            style={{ flex: 1 }}
+            contentContainerStyle={styles.page19ScrollContent}
+            showsVerticalScrollIndicator={false}
+          >
+            {/* ── PAY IN INSTALMENT CARD (Selected / Gold bordered) ── */}
+            <TouchableOpacity
+              style={[
+                styles.page19PayCard,
+                selectedPayment === 'instalment'
+                  ? styles.page19PayCardSelected
+                  : styles.page19PayCardUnselected,
+              ]}
+              onPress={() => setSelectedPayment('instalment')}
+              activeOpacity={0.9}
+            >
+              {/* Card Header Row */}
+              <View style={styles.page19CardHeaderRow}>
+                <Text style={styles.page19CardTitle}>Pay in instalment</Text>
+                <Ionicons
+                  name={selectedPayment === 'instalment' ? 'radio-button-on' : 'radio-button-off'}
+                  size={22}
+                  color="#F2CA50"
+                />
               </View>
 
-              {/* Application Tasks Checklist */}
-              <View style={styles.page22ChecklistSection}>
-                {/* Aadhaar Card Task Row */}
-                <TouchableOpacity onPress={() => setStep(23)} style={styles.page22TaskRow} activeOpacity={0.8}>
-                  <View style={styles.page22RadioIconWrapper}>
-                    <View style={[styles.page22RadioCircle, (aadhaarFrontUri && aadhaarBackUri) && { backgroundColor: '#16A34A', borderColor: '#16A34A' }]}>
-                      {(aadhaarFrontUri && aadhaarBackUri) && <Ionicons name="checkmark" size={12} color="#FFFFFF" />}
-                    </View>
-                  </View>
-                  <View style={styles.page22TaskTextContainer}>
-                    <Text style={styles.page22TaskTitle}>Aadhaar card</Text>
-                    <Text style={(aadhaarFrontUri && aadhaarBackUri) ? styles.page22TaskStatusVerified : styles.page22TaskStatusPending}>
-                      {(aadhaarFrontUri && aadhaarBackUri) ? 'Photos uploaded' : 'Pending'}
-                    </Text>
-                  </View>
-                  <TouchableOpacity onPress={() => setStep(23)} activeOpacity={0.8} style={styles.page22UploadBtnTouch}>
-                    <LinearGradient
-                      colors={['#E0A900', '#FFDB6D']}
-                      start={{ x: 0, y: 0 }}
-                      end={{ x: 0, y: 1 }}
-                      style={styles.page22UploadBtnGradient}
-                    >
-                      <Text style={styles.page22UploadBtnText}>{(aadhaarFrontUri && aadhaarBackUri) ? 'Edit' : 'Upload'}</Text>
-                    </LinearGradient>
-                  </TouchableOpacity>
-                </TouchableOpacity>
-
-                {/* Dashed Separator */}
-                <View style={styles.page22DashedDivider} />
-
-                {/* Selfie Task Row */}
-                <TouchableOpacity onPress={() => setStep(10)} style={styles.page22TaskRow} activeOpacity={0.8}>
-                  <View style={styles.page22RadioIconWrapper}>
-                    <View style={[styles.page22RadioCircle, selfieUri && { backgroundColor: '#16A34A', borderColor: '#16A34A' }]}>
-                      {selfieUri && <Ionicons name="checkmark" size={12} color="#FFFFFF" />}
-                    </View>
-                  </View>
-                  <View style={styles.page22TaskTextContainer}>
-                    <Text style={styles.page22TaskTitle}>Selfie</Text>
-                    <Text style={styles.page22TaskStatusVerified}>
-                      {selfieUri ? 'Selfie captured' : 'Sent for verification'}
-                    </Text>
-                  </View>
-                  <Ionicons name="chevron-forward" size={24} color="#EAE1D4" />
-                </TouchableOpacity>
+              {/* Amount + Description Row */}
+              <View style={styles.page19AmountRow}>
+                <View style={styles.page19AmountBadge}>
+                  <Text style={styles.page19AmountText}>₹49</Text>
+                </View>
+                <View style={styles.page19VertDivider} />
+                <Text style={styles.page19InstalmentDesc}>
+                  Pay remaining ₹1,749 later in weekly instalments ₹100–₹600/week
+                </Text>
               </View>
 
-              {/* Full Width Thick Gray Section Divider */}
-              <View style={styles.page22ThickDivider} />
-
-              {/* Bank Details Later Promo Card */}
-              <View style={styles.page22BankCardContainer}>
-                <View style={styles.page22BankCardContent}>
-                  <View style={styles.page22BankTextCol}>
-                    <Text style={styles.page22BankCardTitle}>Add bank details later</Text>
-                    <Text style={styles.page22BankCardSubtitle}>earnings go directly to your bank</Text>
-                  </View>
+              {/* Audio Player Row */}
+              <View style={styles.page19AudioPlayer}>
+                <Image
+                  source={require('../../assets/images/play_button_icon.png')}
+                  style={styles.page19PlayIcon}
+                  resizeMode="contain"
+                />
+                <Text style={styles.page19AudioTime}>00:00</Text>
+                <View style={styles.page19ProgressTrack}>
+                  <View style={styles.page19ProgressFill} />
+                  <View style={styles.page19ProgressThumb} />
+                </View>
+                <View style={styles.page19TranslateBtn}>
                   <Image
-                    source={require('../../assets/images/bank_details_passbook_card.png')}
-                    style={styles.page22BankPassbookImage}
+                    source={require('../../assets/images/translate_icon.png')}
+                    style={styles.page19TranslateIcon}
                     resizeMode="contain"
                   />
                 </View>
               </View>
+
+              {/* Pay Button */}
+              <TouchableOpacity
+                onPress={handlePayInstalment}
+                activeOpacity={0.85}
+                style={styles.page19PayNowBtnTouch}
+              >
+                <LinearGradient
+                  colors={['#F2CA50', '#D4AF37', '#B8860B']}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 0 }}
+                  style={styles.page19PayNowBtnGradient}
+                >
+                  <Text style={styles.page19PayNowBtnText}>Pay only ₹49 now</Text>
+                </LinearGradient>
+              </TouchableOpacity>
+            </TouchableOpacity>
+
+            {/* ── PAY FULL CARD ── */}
+            <TouchableOpacity
+              style={[
+                styles.page19PayCard,
+                selectedPayment === 'full'
+                  ? styles.page19PayCardSelected
+                  : styles.page19PayCardUnselected,
+              ]}
+              onPress={() => setSelectedPayment('full')}
+              activeOpacity={0.9}
+            >
+              {/* Card Header */}
+              <View style={styles.page19CardHeaderRow}>
+                <Text style={styles.page19CardTitle}>Pay Full</Text>
+                <Ionicons
+                  name={selectedPayment === 'full' ? 'radio-button-on' : 'radio-button-off'}
+                  size={22}
+                  color="#F2CA50"
+                />
+              </View>
+
+              {/* Price Row: ₹1,258 + strikethrough ₹1,798 + Save badge */}
+              <View style={styles.page19FullPriceRow}>
+                <Text style={styles.page19FullPrice}>₹1,258</Text>
+                <Text style={styles.page19StrikethroughPrice}>₹1,798</Text>
+                <View style={styles.page19SaveBadge}>
+                  <Text style={styles.page19SaveBadgeText}>Save ₹540</Text>
+                </View>
+              </View>
+
+              {/* Audio Player Row */}
+              <View style={styles.page19AudioPlayer}>
+                <Image
+                  source={require('../../assets/images/play_button_icon.png')}
+                  style={styles.page19PlayIcon}
+                  resizeMode="contain"
+                />
+                <Text style={styles.page19AudioTime}>00:00</Text>
+                <View style={styles.page19ProgressTrack}>
+                  <View style={styles.page19ProgressFill} />
+                  <View style={styles.page19ProgressThumb} />
+                </View>
+                <View style={styles.page19TranslateBtn}>
+                  <Image
+                    source={require('../../assets/images/translate_icon.png')}
+                    style={styles.page19TranslateIcon}
+                    resizeMode="contain"
+                  />
+                </View>
+              </View>
+
+              {/* No Extra Charges row */}
+              <View style={styles.page19NoExtraRow}>
+                <Image
+                  source={require('../../assets/images/smiling_sunglasses_emoji.png')}
+                  style={styles.page19SunglassEmoji}
+                  resizeMode="contain"
+                />
+                <Text style={styles.page19NoExtraText}>No Extra Charges Later</Text>
+              </View>
+
+              {/* Pay Full Button */}
+              <TouchableOpacity
+                onPress={handlePayFull}
+                activeOpacity={0.85}
+                style={styles.page19PayNowBtnTouch}
+              >
+                <LinearGradient
+                  colors={['#F2CA50', '#D4AF37', '#B8860B']}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 0 }}
+                  style={styles.page19PayNowBtnGradient}
+                >
+                  <Text style={styles.page19PayNowBtnText}>Pay ₹1,258 Full Amount</Text>
+                </LinearGradient>
+              </TouchableOpacity>
+            </TouchableOpacity>
+
+            {/* Bottom spacer */}
+            <View style={{ height: 40 }} />
+          </ScrollView>
+
+          {/* ── PAGE 20: TERMS & CONDITIONS BOTTOM SHEET MODAL (Figma Node 963:199) ── */}
+          <Modal
+            visible={showTermsModal}
+            transparent
+            animationType="slide"
+            onRequestClose={() => setShowTermsModal(false)}
+          >
+            {/* Dark scrim */}
+            <TouchableWithoutFeedback onPress={() => setShowTermsModal(false)}>
+              <View style={styles.page20Scrim} />
+            </TouchableWithoutFeedback>
+
+            {/* Bottom Sheet */}
+            <View style={styles.page20BottomSheet}>
+              {/* Drag handle */}
+              <View style={styles.page20DragHandle} />
+
+              {/* Checkbox row */}
+              <TouchableOpacity
+                onPress={() => setTermsAgreed(!termsAgreed)}
+                activeOpacity={0.8}
+                style={styles.page20CheckboxRow}
+              >
+                <Image
+                  source={
+                    termsAgreed
+                      ? require('../../assets/images/tick_box_checked.png')
+                      : require('../../assets/images/tick_box_checked.png')
+                  }
+                  style={styles.page20CheckboxIcon}
+                  resizeMode="contain"
+                />
+                <Text style={styles.page20TermsText}>
+                  I agree to the{' '}
+                  <Text style={styles.page20TermsLink}>terms and conditions</Text>
+                  {' '}mentioned by the vender and the company
+                </Text>
+              </TouchableOpacity>
+
+              {/* Agree & Pay Button */}
+              <TouchableOpacity
+                onPress={handleAgreeAndPay}
+                activeOpacity={0.85}
+                style={styles.page20AgreeBtn}
+              >
+                <LinearGradient
+                  colors={['#F2CA50', '#D4AF37', '#B8860B']}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 0 }}
+                  style={styles.page20AgreeBtnGradient}
+                >
+                  <Text style={styles.page20AgreeBtnText}>Agree & Pay Only 49 Now</Text>
+                </LinearGradient>
+              </TouchableOpacity>
+
+              {/* Home Indicator bar */}
+              <View style={styles.page20HomeIndicator} />
+            </View>
+          </Modal>
+        </SafeAreaView>
+      ) : step === 18 ? (
+        /* STEP 18: ENTER YOUR DELIVERY ADDRESS FORM (Figma Node 919:161) */
+        <SafeAreaView style={styles.page18Container}>
+          {/* Header: Back + 3-dot Menu */}
+          <View style={styles.page18HeaderRow}>
+            <TouchableOpacity
+              onPress={() => setStep(17)}
+              style={styles.page18BackBtn}
+              activeOpacity={0.7}
+            >
+              <Ionicons name="chevron-back" size={26} color="#EAE1D4" />
+            </TouchableOpacity>
+            <TouchableOpacity style={styles.page18MoreBtn} activeOpacity={0.7}>
+              <Ionicons name="ellipsis-vertical" size={22} color="#EAE1D4" />
+            </TouchableOpacity>
+          </View>
+
+          {/* Page Title */}
+          <Text style={styles.page18Title}>Enter your delivery address</Text>
+
+          <KeyboardAvoidingView
+            style={{ flex: 1 }}
+            behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+          >
+            <ScrollView
+              style={{ flex: 1 }}
+              contentContainerStyle={styles.page18ScrollContent}
+              showsVerticalScrollIndicator={false}
+              keyboardShouldPersistTaps="handled"
+            >
+              {/* Warning Banner: Delivery location cannot be changed later */}
+              <View style={styles.page18WarningBanner}>
+                <Image
+                  source={require('../../assets/images/idea_lightbulb_icon.png')}
+                  style={styles.page18BulbIcon}
+                  resizeMode="contain"
+                />
+                <Text style={styles.page18WarningText}>
+                  Delivery location cannot be changed later
+                </Text>
+              </View>
+
+              {/* House/Flat Number Field — gold-bordered with floating label */}
+              <View style={styles.page18FloatLabelWrapper}>
+                <View style={styles.page18HouseNumberField}>
+                  <TextInput
+                    style={styles.page18HouseNumberInput}
+                    value={houseNumber}
+                    onChangeText={setHouseNumber}
+                    placeholderTextColor="rgba(229,226,225,0.5)"
+                    selectionColor="#F2CA50"
+                  />
+                </View>
+                {/* Floating label clipped over the border */}
+                <View style={styles.page18FloatLabelBg}>
+                  <Text style={styles.page18FloatLabelText}>House/flat number*</Text>
+                </View>
+              </View>
+
+              {/* Street Address Row: text + Change button */}
+              <View style={styles.page18StreetRow}>
+                <View style={styles.page18StreetField}>
+                  <Text style={styles.page18FieldText} numberOfLines={3}>
+                    {streetAddress}
+                  </Text>
+                </View>
+
+                {/* Change Button with map thumbnail */}
+                <TouchableOpacity
+                  onPress={() => setStep(16)}
+                  activeOpacity={0.85}
+                  style={styles.page18ChangeBtn}
+                >
+                  <Image
+                    source={require('../../assets/images/dark_map_background.png')}
+                    style={StyleSheet.absoluteFillObject}
+                    resizeMode="cover"
+                  />
+                  <View style={styles.page18ChangeBtnOverlay} />
+                  <Image
+                    source={require('../../assets/images/gold_map_pin.png')}
+                    style={styles.page18ChangePinIcon}
+                    resizeMode="contain"
+                  />
+                  <Text style={styles.page18ChangeBtnLabel}>Change</Text>
+                </TouchableOpacity>
+              </View>
+
+              {/* Landmark (optional) */}
+              <View style={styles.page18StandardField}>
+                <TextInput
+                  style={styles.page18FieldInput}
+                  placeholder="Landmark (optional)"
+                  placeholderTextColor="#EAE1D4"
+                  value={landmark}
+                  onChangeText={setLandmark}
+                  selectionColor="#F2CA50"
+                />
+              </View>
+
+              {/* Pincode */}
+              <View style={styles.page18StandardField}>
+                <TextInput
+                  style={styles.page18FieldInput}
+                  placeholder="Pincode"
+                  placeholderTextColor="#EAE1D4"
+                  value={pincode}
+                  onChangeText={setPincode}
+                  keyboardType="numeric"
+                  selectionColor="#F2CA50"
+                />
+              </View>
+
+              {/* City */}
+              <View style={styles.page18StandardField}>
+                <TextInput
+                  style={styles.page18FieldInput}
+                  placeholder="City"
+                  placeholderTextColor="#EAE1D4"
+                  value={cityField}
+                  onChangeText={setCityField}
+                  selectionColor="#F2CA50"
+                />
+              </View>
+
+              {/* State */}
+              <View style={styles.page18StandardField}>
+                <TextInput
+                  style={styles.page18FieldInput}
+                  placeholder="State"
+                  placeholderTextColor="#EAE1D4"
+                  value={stateField}
+                  onChangeText={setStateField}
+                  selectionColor="#F2CA50"
+                />
+              </View>
+
+              {/* Bottom spacer */}
+              <View style={{ height: 100 }} />
             </ScrollView>
-          </SafeAreaView>
-        ) : step === 19 ? (
-          <SafeAreaView style={styles.page19Container}>
-            {/* Hero Banner: Starfield + Earnings Guarantee */}
-            <View style={styles.page19HeroBanner}>
+          </KeyboardAvoidingView>
+
+          {/* Submit Details Button — fixed at bottom */}
+          <View style={styles.page18BottomBtnContainer}>
+            <TouchableOpacity
+              onPress={handleSubmitDeliveryDetails}
+              activeOpacity={0.85}
+              style={styles.page18SubmitBtnTouch}
+            >
+              <LinearGradient
+                colors={['#F2CA50', '#D4AF37', '#B8860B']}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 0 }}
+                style={styles.page18SubmitBtnGradient}
+              >
+                <Text style={styles.page18SubmitBtnText}>Submit details</Text>
+              </LinearGradient>
+            </TouchableOpacity>
+          </View>
+        </SafeAreaView>
+      ) : step === 17 ? (
+        /* STEP 17: ADDRESS FOR T-SHIRT & BAG DELIVERY - CURRENT LOCATION (Figma Node 860:165) */
+        <View style={styles.fullFlex}>
+          {/* Frozen snapshot of the pinned map region */}
+          <MapView
+            style={StyleSheet.absoluteFillObject}
+            initialRegion={mapRegion}
+            scrollEnabled={false}
+            zoomEnabled={false}
+            rotateEnabled={false}
+            pitchEnabled={false}
+            showsUserLocation={false}
+            pointerEvents="none"
+            provider="google"
+          >
+            {OLA_MAPS_API_KEY ? (
+              <UrlTile
+                urlTemplate={`https://api.olamaps.io/tiles/v1/styles/default-light/{z}/{x}/{y}.png?api_key=${OLA_MAPS_API_KEY}`}
+                maximumZ={19}
+                flipY={false}
+              />
+            ) : null}
+          </MapView>
+
+          {/* Center pin overlay on step 17 snapshot */}
+          <View
+            style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' }}
+            pointerEvents="none"
+          >
+            <View style={[styles.goldPinWrapper, { transform: [{ translateY: -29 }] }]}>
               <Image
-                source={require('../../assets/images/earnings_hero_banner.png')}
-                style={{ width: '100%', height: '100%' }}
+                source={require('../../assets/images/gold_map_pin.png')}
+                style={styles.goldPinImage}
                 resizeMode="contain"
               />
-              {/* Back Button */}
+            </View>
+          </View>
+
+          {/* Top Gradient Overlay */}
+          <LinearGradient
+            colors={['#0E0C0A', 'rgba(14, 12, 10, 0.4)', 'transparent']}
+            style={styles.page16TopGradientOverlay}
+            pointerEvents="none"
+          />
+
+          <SafeAreaView style={styles.page16SafeAreaContainer}>
+            {/* Header Row: Back Button */}
+            <View style={styles.page16HeaderRow}>
               <TouchableOpacity
-                onPress={() => setStep(14)}
+                onPress={() => setStep(16)}
+                style={styles.page16BackBtnTouch}
+                activeOpacity={0.7}
+              >
+                <Ionicons name="chevron-back" size={24} color="#FFFFFF" />
+              </TouchableOpacity>
+              <View style={{ flex: 1 }} />
+            </View>
+
+            {/* Spacer — touches in the middle pass through to map snapshot */}
+            <View style={{ flex: 1 }} pointerEvents="none" />
+
+            {/* Bottom Address Card: Address for T-shirt & bag delivery */}
+            <View style={styles.page17BottomCard}>
+              {/* Section Title */}
+              <Text style={styles.page17AddressHeaderTitle}>Address for T-shirt &amp; bag delivery</Text>
+
+              {/* Dark location card */}
+              <View style={styles.page17LocationCard}>
+                {/* Location Icon Box */}
+                <View style={styles.page17LocationIconBox}>
+                  <Image
+                    source={require('../../assets/images/location_redirect_icon.png')}
+                    style={styles.page17LocationIcon}
+                    resizeMode="contain"
+                  />
+                </View>
+
+                {/* Address Text Block */}
+                <View style={styles.page17AddressTextBlock}>
+                  <Text style={styles.page17CurrentLocationLabel}>At my current location</Text>
+                  <Text style={styles.page17AddressSubtext}>
+                    {deliveryAddress || 'Fetching your location...'}
+                  </Text>
+                </View>
+              </View>
+
+              {/* Use My Current Location Button */}
+              <TouchableOpacity
+                onPress={handleUseCurrentLocation}
+                activeOpacity={0.85}
+                style={styles.page17UseCurrentBtn}
+              >
+                <LinearGradient
+                  colors={['#F2CA50', '#D4AF37', '#B8860B']}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 0 }}
+                  style={styles.page17UseCurrentBtnGradient}
+                >
+                  <Text style={styles.page17UseCurrentBtnText}>Use My Current Location</Text>
+                </LinearGradient>
+              </TouchableOpacity>
+
+              {/* Or Divider Row */}
+              <View style={styles.page17OrDividerRow}>
+                <View style={styles.page17DashedLine} />
+                <Text style={styles.page17OrText}>Or</Text>
+                <View style={styles.page17DashedLine} />
+              </View>
+
+              {/* Add A Different Location Button */}
+              <TouchableOpacity
+                onPress={handleAddDifferentLocation}
+                activeOpacity={0.8}
+                style={styles.page17DifferentLocationBtn}
+              >
+                <Text style={styles.page17DifferentLocationBtnText}>Add A Different Location</Text>
+              </TouchableOpacity>
+            </View>
+          </SafeAreaView>
+        </View>
+      ) : step === 16 ? (
+        /* STEP 16: INTERACTIVE MAP PINNING & DELIVERY ADDRESS SELECTION SCREEN (Figma Node 815:202) */
+        <View style={styles.fullFlex}>
+          {/* Live MapView with Ola Maps light tiles overlay */}
+          <MapView
+            ref={mapRef}
+            style={StyleSheet.absoluteFillObject}
+            initialRegion={mapRegion}
+            showsUserLocation={hasLocationPermission}
+            showsMyLocationButton={false}
+            provider="google"
+            onRegionChangeComplete={async (region) => {
+              try {
+                setIsResolvingAddress(true);
+                const info = await reverseGeocode(region.latitude, region.longitude);
+                if (info) {
+                  setDeliveryAddress(info.address);
+                  setStreetAddress(info.street);
+                  setCityField(info.city);
+                  setStateField(info.state);
+                  setPincode(info.pincode);
+                }
+              } catch (e) {
+                console.warn('[step16] reverseGeocode error:', e);
+              } finally {
+                setIsResolvingAddress(false);
+              }
+            }}
+          >
+            {OLA_MAPS_API_KEY ? (
+              <UrlTile
+                urlTemplate={`https://api.olamaps.io/tiles/v1/styles/default-light/{z}/{x}/{y}.png?api_key=${OLA_MAPS_API_KEY}`}
+                maximumZ={19}
+                flipY={false}
+              />
+            ) : null}
+          </MapView>
+
+          {/* Top Map Gradient Overlay */}
+          <LinearGradient
+            colors={['#0E0C0A', 'rgba(14, 12, 10, 0.4)', 'transparent']}
+            style={styles.page16TopGradientOverlay}
+            pointerEvents="none"
+          />
+
+          <SafeAreaView style={styles.page16SafeAreaContainer} pointerEvents="box-none">
+            {/* Header Row: Back Button & Map Search Input + Autocomplete Overlay */}
+            <View>
+              <View style={styles.page16HeaderRow}>
+                <TouchableOpacity
+                  onPress={() => setStep(14)}
+                  style={styles.page16BackBtnTouch}
+                  activeOpacity={0.7}
+                >
+                  <Ionicons name="chevron-back" size={24} color="#FFFFFF" />
+                </TouchableOpacity>
+
+                <View style={styles.page16SearchInputFrame}>
+                  <TextInput
+                    style={styles.page16SearchTextInput}
+                    placeholder="Search your area or address"
+                    placeholderTextColor="rgba(255, 255, 255, 0.6)"
+                    value={mapSearchQuery}
+                    onChangeText={setMapSearchQuery}
+                  />
+                  <View style={styles.searchDividerLine} />
+                  <Ionicons name="search" size={20} color="#FFFFFF" style={styles.searchIconRight} />
+                </View>
+              </View>
+
+              {/* Autocomplete Suggestions Dropdown */}
+              {predictions.length > 0 && (
+                <View style={{
+                  backgroundColor: '#1C1A17',
+                  marginHorizontal: 16,
+                  borderRadius: 10,
+                  marginTop: 4,
+                  maxHeight: 200,
+                  zIndex: 9999,
+                  borderWidth: 1,
+                  borderColor: '#3A3530',
+                  overflow: 'hidden',
+                  elevation: 12,
+                }}>
+                  <ScrollView nestedScrollEnabled={true} keyboardShouldPersistTaps="handled">
+                    {predictions.map((p) => (
+                      <TouchableOpacity
+                        key={p.placeId}
+                        style={{ padding: 13, borderBottomWidth: 1, borderBottomColor: '#2A2620' }}
+                        onPress={() => handleSelectPrediction(p)}
+                      >
+                        <Ionicons name="location-outline" size={14} color="#F2CA50" style={{ marginRight: 6 }} />
+                        <Text style={{ color: '#EAE1D4', fontSize: 14, fontFamily: 'Urbanist-SemiBold', paddingLeft: 20 }} numberOfLines={2}>{p.description}</Text>
+                      </TouchableOpacity>
+                    ))}
+                  </ScrollView>
+                </View>
+              )}
+            </View>
+
+            {/* Transparent spacer — lets touches fall through to the MapView beneath */}
+            <View style={{ flex: 1 }} pointerEvents="none" />
+
+            {/* Floating Bottom Address Confirmation Card */}
+            <View style={styles.page16BottomAddressCardContainer}>
+              {/* Header Banner Pill */}
+              <LinearGradient
+                colors={['#FFF59D', '#F3D053', '#D4AF37', '#B8860B']}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 0 }}
+                style={styles.page16BannerPillGradient}
+              >
+                <Text style={styles.page16BannerPillText}>Bag &amp; T-shirt will be delivered here</Text>
+              </LinearGradient>
+
+              <View style={styles.page16CardContentInner}>
+                <Text style={styles.page16LocationTitle} numberOfLines={1}>
+                  {streetAddress || cityField || 'Locating...'}
+                </Text>
+                <Text style={styles.page16AddressSubtext} numberOfLines={3}>
+                  {isResolvingAddress ? 'Updating address...' : (deliveryAddress || 'Move the pin to set your location')}
+                </Text>
+
+                <TouchableOpacity
+                  onPress={handleMapContinueDetails}
+                  activeOpacity={0.85}
+                  style={styles.page16ContinueBtnTouch}
+                >
+                  <LinearGradient
+                    colors={['#FFF59D', '#F3D053', '#D4AF37', '#B8860B']}
+                    start={{ x: 0, y: 0 }}
+                    end={{ x: 1, y: 1 }}
+                    style={styles.page16ContinueBtnGradient}
+                  >
+                    <Text style={styles.page16ContinueBtnText}>Continue to add details</Text>
+                  </LinearGradient>
+                </TouchableOpacity>
+              </View>
+            </View>
+          </SafeAreaView>
+
+          {/* ── Fixed center pin overlay (map moves, pin stays) ── */}
+          <View
+            style={{
+              position: 'absolute',
+              top: 0, left: 0, right: 0, bottom: 0,
+              alignItems: 'center',
+              justifyContent: 'center',
+              pointerEvents: 'none',
+            }}
+          >
+            {/* Tooltip bubble above pin */}
+            {showTooltip && (
+              <View style={styles.tooltipBubbleContainer}>
+                <Text style={styles.tooltipText}>Move the pin to change location</Text>
+                <TouchableOpacity
+                  onPress={() => setShowTooltip(false)}
+                  activeOpacity={0.7}
+                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                  // allow tap through to dismiss
+                  style={{ pointerEvents: 'auto' } as any}
+                >
+                  <Ionicons name="close" size={16} color="#0E0C0A" />
+                </TouchableOpacity>
+                <View style={styles.tooltipTailArrow} />
+              </View>
+            )}
+
+            {/* Gold pin fixed at center - tip is accurate center */}
+            <View style={[styles.goldPinWrapper, { transform: [{ translateY: -29 }] }]}>
+              <Image
+                source={require('../../assets/images/gold_map_pin.png')}
+                style={styles.goldPinImage}
+                resizeMode="contain"
+              />
+            </View>
+          </View>
+        </View>
+      ) : step === 15 ? (
+        /* STEP 15: KIT ORDER SUCCESS & FINAL DELIVERY CONFIRMATION */
+        <LinearGradient
+          colors={['#0E0C0A', '#1E1C1A', '#2A261C', '#0E0C0A']}
+          start={{ x: 0.1, y: 0.1 }}
+          end={{ x: 0.9, y: 0.9 }}
+          style={styles.fullFlex}
+        >
+          <SafeAreaView style={styles.fullFlex}>
+            <View style={{ flex: 1, justifyContent: 'space-between' }}>
+              <View>
+                <View style={styles.kitDeliveryHeroContainerAdjusted}>
+                  <Image
+                    source={require('../../assets/images/kit_delivery_banner.png')}
+                    style={{ width: '100%', height: '115%', position: 'absolute', top: 0 }}
+                    resizeMode="cover"
+                  />
+                  <View style={styles.kitDeliveryHeroGradientOverlay} />
+                </View>
+
+                <View style={styles.page15CardContainer}>
+                  <View style={styles.successBadgeRow}>
+                    <Ionicons name="checkmark-circle" size={28} color="#16A34A" />
+                    <Text style={styles.successBadgeTitle}>Kit Order Placed Successfully!</Text>
+                  </View>
+
+                  <Text style={styles.page15DeliveryEstText}>
+                    Estimated Delivery: <Text style={styles.goldHighlightText}>2-3 Business Days</Text>
+                  </Text>
+
+                  <View style={styles.kitDeliveryLineDivider} />
+
+                  <Text style={styles.kitDeliveryHeaderTitle}>Delivering to:</Text>
+                  <Text style={styles.kitDeliveryAddressText}>{deliveryAddress}</Text>
+
+                  <View style={styles.kitSummaryBox}>
+                    <Text style={styles.kitSummaryTitle}>Kit Contents & Payment Details:</Text>
+                    <Text style={styles.kitSummaryItem}>• Official My Quro T-Shirt (Size: {selectedTshirtSize})</Text>
+                    <Text style={styles.kitSummaryItem}>• Insulated Thermal Delivery Bag</Text>
+                    <Text style={styles.kitSummaryItem}>• Payment Option: {selectedPayment === 'instalment' ? 'Instalment (₹49 Paid)' : 'Full Amount (₹1,258 Paid)'}</Text>
+                    <Text style={styles.kitSummaryItem}>• Rider ID Card & Helmet Decals</Text>
+                  </View>
+                </View>
+              </View>
+
+              <View style={styles.page14BottomButtonsContainer}>
+                <TouchableOpacity
+                  onPress={handleProceedToAadhaar}
+                  activeOpacity={0.85}
+                  style={styles.continueBtnWrapper}
+                >
+                  <LinearGradient
+                    colors={['#FFF59D', '#F3D053', '#D4AF37', '#B8860B']}
+                    start={{ x: 0, y: 0 }}
+                    end={{ x: 1, y: 1 }}
+                    style={styles.continueBtnGradient}
+                  >
+                    <Text style={styles.continueBtnTextActive}>Proceed to Aadhaar Verification</Text>
+                  </LinearGradient>
+                </TouchableOpacity>
+              </View>
+            </View>
+          </SafeAreaView>
+        </LinearGradient>
+      ) : step === 14 ? (
+        /* STEP 14: CONFIRM KIT DELIVERY ADDRESS SCREEN (Figma Node 811:155) */
+        <SafeAreaView style={styles.fullFlex}>
+          <ScrollView style={{ flex: 1 }} showsVerticalScrollIndicator={false}>
+            <View style={styles.kitDeliveryHeroContainerAdjusted}>
+              <Image
+                source={require('../../assets/images/kit_delivery_banner.png')}
+                style={styles.kitDeliveryHeroImageAdjusted}
+                resizeMode="cover"
+              />
+              <TouchableOpacity
+                onPress={() => setStep(13)}
                 style={styles.page19BackBtn}
                 activeOpacity={0.7}
               >
@@ -1638,894 +2411,46 @@ export default function OnboardingScreen() {
               </TouchableOpacity>
             </View>
 
-            {/* Section Tab Label */}
-            <Text style={styles.page19SectionTab}>Pay Joining Fee</Text>
+            <View style={styles.kitDeliveryAddressDetailsContainer}>
+              <Text style={styles.kitDeliveryHeaderTitle}>T-shirt & bag will be delivered here</Text>
 
-            <ScrollView
-              style={{ flex: 1 }}
-              contentContainerStyle={styles.page19ScrollContent}
-              showsVerticalScrollIndicator={false}
-            >
-              {/* ── PAY IN INSTALMENT CARD (Selected / Gold bordered) ── */}
-              <TouchableOpacity
-                style={[
-                  styles.page19PayCard,
-                  selectedPayment === 'instalment'
-                    ? styles.page19PayCardSelected
-                    : styles.page19PayCardUnselected,
-                ]}
-                onPress={() => setSelectedPayment('instalment')}
-                activeOpacity={0.9}
-              >
-                {/* Card Header Row */}
-                <View style={styles.page19CardHeaderRow}>
-                  <Text style={styles.page19CardTitle}>Pay in instalment</Text>
-                  <Ionicons
-                    name={selectedPayment === 'instalment' ? 'radio-button-on' : 'radio-button-off'}
-                    size={22}
-                    color="#F2CA50"
-                  />
-                </View>
+              <View style={styles.kitDeliveryLineDivider} />
 
-                {/* Amount + Description Row */}
-                <View style={styles.page19AmountRow}>
-                  <View style={styles.page19AmountBadge}>
-                    <Text style={styles.page19AmountText}>₹49</Text>
-                  </View>
-                  <View style={styles.page19VertDivider} />
-                  <Text style={styles.page19InstalmentDesc}>
-                    Pay remaining ₹1,749 later in weekly instalments ₹100–₹600/week
-                  </Text>
-                </View>
+              <Text style={styles.kitDeliveryAddressText}>
+                {deliveryAddress || 'No delivery address selected. Please add your address to receive your kit.'}
+              </Text>
+            </View>
+          </ScrollView>
 
-                {/* Audio Player Row */}
-                <View style={styles.page19AudioPlayer}>
-                  <Image
-                    source={require('../../assets/images/play_button_icon.png')}
-                    style={styles.page19PlayIcon}
-                    resizeMode="contain"
-                  />
-                  <Text style={styles.page19AudioTime}>00:00</Text>
-                  <View style={styles.page19ProgressTrack}>
-                    <View style={styles.page19ProgressFill} />
-                    <View style={styles.page19ProgressThumb} />
-                  </View>
-                  <View style={styles.page19TranslateBtn}>
-                    <Image
-                      source={require('../../assets/images/translate_icon.png')}
-                      style={styles.page19TranslateIcon}
-                      resizeMode="contain"
-                    />
-                  </View>
-                </View>
-
-                {/* Pay Button */}
+          <View style={styles.page14BottomButtonsContainer}>
+            {deliveryAddress ? (
+              <>
                 <TouchableOpacity
-                  onPress={handlePayInstalment}
+                  onPress={handleAddressConfirm}
                   activeOpacity={0.85}
-                  style={styles.page19PayNowBtnTouch}
+                  style={styles.continueBtnWrapper}
                 >
                   <LinearGradient
-                    colors={['#F2CA50', '#D4AF37', '#B8860B']}
+                    colors={['#FFF59D', '#F3D053', '#D4AF37', '#B8860B']}
                     start={{ x: 0, y: 0 }}
-                    end={{ x: 1, y: 0 }}
-                    style={styles.page19PayNowBtnGradient}
+                    end={{ x: 1, y: 1 }}
+                    style={styles.continueBtnGradient}
                   >
-                    <Text style={styles.page19PayNowBtnText}>Pay only ₹49 now</Text>
-                  </LinearGradient>
-                </TouchableOpacity>
-              </TouchableOpacity>
-
-              {/* ── PAY FULL CARD ── */}
-              <TouchableOpacity
-                style={[
-                  styles.page19PayCard,
-                  selectedPayment === 'full'
-                    ? styles.page19PayCardSelected
-                    : styles.page19PayCardUnselected,
-                ]}
-                onPress={() => setSelectedPayment('full')}
-                activeOpacity={0.9}
-              >
-                {/* Card Header */}
-                <View style={styles.page19CardHeaderRow}>
-                  <Text style={styles.page19CardTitle}>Pay Full</Text>
-                  <Ionicons
-                    name={selectedPayment === 'full' ? 'radio-button-on' : 'radio-button-off'}
-                    size={22}
-                    color="#F2CA50"
-                  />
-                </View>
-
-                {/* Price Row: ₹1,258 + strikethrough ₹1,798 + Save badge */}
-                <View style={styles.page19FullPriceRow}>
-                  <Text style={styles.page19FullPrice}>₹1,258</Text>
-                  <Text style={styles.page19StrikethroughPrice}>₹1,798</Text>
-                  <View style={styles.page19SaveBadge}>
-                    <Text style={styles.page19SaveBadgeText}>Save ₹540</Text>
-                  </View>
-                </View>
-
-                {/* Audio Player Row */}
-                <View style={styles.page19AudioPlayer}>
-                  <Image
-                    source={require('../../assets/images/play_button_icon.png')}
-                    style={styles.page19PlayIcon}
-                    resizeMode="contain"
-                  />
-                  <Text style={styles.page19AudioTime}>00:00</Text>
-                  <View style={styles.page19ProgressTrack}>
-                    <View style={styles.page19ProgressFill} />
-                    <View style={styles.page19ProgressThumb} />
-                  </View>
-                  <View style={styles.page19TranslateBtn}>
-                    <Image
-                      source={require('../../assets/images/translate_icon.png')}
-                      style={styles.page19TranslateIcon}
-                      resizeMode="contain"
-                    />
-                  </View>
-                </View>
-
-                {/* No Extra Charges row */}
-                <View style={styles.page19NoExtraRow}>
-                  <Image
-                    source={require('../../assets/images/smiling_sunglasses_emoji.png')}
-                    style={styles.page19SunglassEmoji}
-                    resizeMode="contain"
-                  />
-                  <Text style={styles.page19NoExtraText}>No Extra Charges Later</Text>
-                </View>
-
-                {/* Pay Full Button */}
-                <TouchableOpacity
-                  onPress={handlePayFull}
-                  activeOpacity={0.85}
-                  style={styles.page19PayNowBtnTouch}
-                >
-                  <LinearGradient
-                    colors={['#F2CA50', '#D4AF37', '#B8860B']}
-                    start={{ x: 0, y: 0 }}
-                    end={{ x: 1, y: 0 }}
-                    style={styles.page19PayNowBtnGradient}
-                  >
-                    <Text style={styles.page19PayNowBtnText}>Pay ₹1,258 Full Amount</Text>
-                  </LinearGradient>
-                </TouchableOpacity>
-              </TouchableOpacity>
-
-              {/* Bottom spacer */}
-              <View style={{ height: 40 }} />
-            </ScrollView>
-
-            {/* ── PAGE 20: TERMS & CONDITIONS BOTTOM SHEET MODAL (Figma Node 963:199) ── */}
-            <Modal
-              visible={showTermsModal}
-              transparent
-              animationType="slide"
-              onRequestClose={() => setShowTermsModal(false)}
-            >
-              {/* Dark scrim */}
-              <TouchableWithoutFeedback onPress={() => setShowTermsModal(false)}>
-                <View style={styles.page20Scrim} />
-              </TouchableWithoutFeedback>
-
-              {/* Bottom Sheet */}
-              <View style={styles.page20BottomSheet}>
-                {/* Drag handle */}
-                <View style={styles.page20DragHandle} />
-
-                {/* Checkbox row */}
-                <TouchableOpacity
-                  onPress={() => setTermsAgreed(!termsAgreed)}
-                  activeOpacity={0.8}
-                  style={styles.page20CheckboxRow}
-                >
-                  <Image
-                    source={
-                      termsAgreed
-                        ? require('../../assets/images/tick_box_checked.png')
-                        : require('../../assets/images/tick_box_checked.png')
-                    }
-                    style={styles.page20CheckboxIcon}
-                    resizeMode="contain"
-                  />
-                  <Text style={styles.page20TermsText}>
-                    I agree to the{' '}
-                    <Text style={styles.page20TermsLink}>terms and conditions</Text>
-                    {' '}mentioned by the vender and the company
-                  </Text>
-                </TouchableOpacity>
-
-                {/* Agree & Pay Button */}
-                <TouchableOpacity
-                  onPress={handleAgreeAndPay}
-                  activeOpacity={0.85}
-                  style={styles.page20AgreeBtn}
-                >
-                  <LinearGradient
-                    colors={['#F2CA50', '#D4AF37', '#B8860B']}
-                    start={{ x: 0, y: 0 }}
-                    end={{ x: 1, y: 0 }}
-                    style={styles.page20AgreeBtnGradient}
-                  >
-                    <Text style={styles.page20AgreeBtnText}>Agree & Pay Only 49 Now</Text>
+                    <Text style={styles.continueBtnTextActive}>Continue</Text>
                   </LinearGradient>
                 </TouchableOpacity>
 
-                {/* Home Indicator bar */}
-                <View style={styles.page20HomeIndicator} />
-              </View>
-            </Modal>
-          </SafeAreaView>
-        ) : step === 18 ? (
-          /* STEP 18: ENTER YOUR DELIVERY ADDRESS FORM (Figma Node 919:161) */
-          <SafeAreaView style={styles.page18Container}>
-            {/* Header: Back + 3-dot Menu */}
-            <View style={styles.page18HeaderRow}>
-              <TouchableOpacity
-                onPress={() => setStep(17)}
-                style={styles.page18BackBtn}
-                activeOpacity={0.7}
-              >
-                <Ionicons name="chevron-back" size={26} color="#EAE1D4" />
-              </TouchableOpacity>
-              <TouchableOpacity style={styles.page18MoreBtn} activeOpacity={0.7}>
-                <Ionicons name="ellipsis-vertical" size={22} color="#EAE1D4" />
-              </TouchableOpacity>
-            </View>
-
-            {/* Page Title */}
-            <Text style={styles.page18Title}>Enter your delivery address</Text>
-
-            <KeyboardAvoidingView
-              style={{ flex: 1 }}
-              behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-            >
-              <ScrollView
-                style={{ flex: 1 }}
-                contentContainerStyle={styles.page18ScrollContent}
-                showsVerticalScrollIndicator={false}
-                keyboardShouldPersistTaps="handled"
-              >
-                {/* Warning Banner: Delivery location cannot be changed later */}
-                <View style={styles.page18WarningBanner}>
-                  <Image
-                    source={require('../../assets/images/idea_lightbulb_icon.png')}
-                    style={styles.page18BulbIcon}
-                    resizeMode="contain"
-                  />
-                  <Text style={styles.page18WarningText}>
-                    Delivery location cannot be changed later
-                  </Text>
-                </View>
-
-                {/* House/Flat Number Field — gold-bordered with floating label */}
-                <View style={styles.page18FloatLabelWrapper}>
-                  <View style={styles.page18HouseNumberField}>
-                    <TextInput
-                      style={styles.page18HouseNumberInput}
-                      value={houseNumber}
-                      onChangeText={setHouseNumber}
-                      placeholderTextColor="rgba(229,226,225,0.5)"
-                      selectionColor="#F2CA50"
-                    />
-                  </View>
-                  {/* Floating label clipped over the border */}
-                  <View style={styles.page18FloatLabelBg}>
-                    <Text style={styles.page18FloatLabelText}>House/flat number*</Text>
-                  </View>
-                </View>
-
-                {/* Street Address Row: text + Change button */}
-                <View style={styles.page18StreetRow}>
-                  <View style={styles.page18StreetField}>
-                    <Text style={styles.page18FieldText} numberOfLines={3}>
-                      {streetAddress}
-                    </Text>
-                  </View>
-
-                  {/* Change Button with map thumbnail */}
-                  <TouchableOpacity
-                    onPress={() => setStep(16)}
-                    activeOpacity={0.85}
-                    style={styles.page18ChangeBtn}
-                  >
-                    <Image
-                      source={require('../../assets/images/dark_map_background.png')}
-                      style={StyleSheet.absoluteFillObject}
-                      resizeMode="cover"
-                    />
-                    <View style={styles.page18ChangeBtnOverlay} />
-                    <Image
-                      source={require('../../assets/images/gold_map_pin.png')}
-                      style={styles.page18ChangePinIcon}
-                      resizeMode="contain"
-                    />
-                    <Text style={styles.page18ChangeBtnLabel}>Change</Text>
-                  </TouchableOpacity>
-                </View>
-
-                {/* Landmark (optional) */}
-                <View style={styles.page18StandardField}>
-                  <TextInput
-                    style={styles.page18FieldInput}
-                    placeholder="Landmark (optional)"
-                    placeholderTextColor="#EAE1D4"
-                    value={landmark}
-                    onChangeText={setLandmark}
-                    selectionColor="#F2CA50"
-                  />
-                </View>
-
-                {/* Pincode */}
-                <View style={styles.page18StandardField}>
-                  <TextInput
-                    style={styles.page18FieldInput}
-                    placeholder="Pincode"
-                    placeholderTextColor="#EAE1D4"
-                    value={pincode}
-                    onChangeText={setPincode}
-                    keyboardType="numeric"
-                    selectionColor="#F2CA50"
-                  />
-                </View>
-
-                {/* City */}
-                <View style={styles.page18StandardField}>
-                  <TextInput
-                    style={styles.page18FieldInput}
-                    placeholder="City"
-                    placeholderTextColor="#EAE1D4"
-                    value={cityField}
-                    onChangeText={setCityField}
-                    selectionColor="#F2CA50"
-                  />
-                </View>
-
-                {/* State */}
-                <View style={styles.page18StandardField}>
-                  <TextInput
-                    style={styles.page18FieldInput}
-                    placeholder="State"
-                    placeholderTextColor="#EAE1D4"
-                    value={stateField}
-                    onChangeText={setStateField}
-                    selectionColor="#F2CA50"
-                  />
-                </View>
-
-                {/* Bottom spacer */}
-                <View style={{ height: 100 }} />
-              </ScrollView>
-            </KeyboardAvoidingView>
-
-            {/* Submit Details Button — fixed at bottom */}
-            <View style={styles.page18BottomBtnContainer}>
-              <TouchableOpacity
-                onPress={handleSubmitDeliveryDetails}
-                activeOpacity={0.85}
-                style={styles.page18SubmitBtnTouch}
-              >
-                <LinearGradient
-                  colors={['#F2CA50', '#D4AF37', '#B8860B']}
-                  start={{ x: 0, y: 0 }}
-                  end={{ x: 1, y: 0 }}
-                  style={styles.page18SubmitBtnGradient}
-                >
-                  <Text style={styles.page18SubmitBtnText}>Submit details</Text>
-                </LinearGradient>
-              </TouchableOpacity>
-            </View>
-          </SafeAreaView>
-        ) : step === 17 ? (
-          /* STEP 17: ADDRESS FOR T-SHIRT & BAG DELIVERY - CURRENT LOCATION (Figma Node 860:165) */
-          <View style={styles.fullFlex}>
-            {/* Frozen snapshot of the pinned map region */}
-            <MapView
-              style={StyleSheet.absoluteFillObject}
-              initialRegion={mapRegion}
-              scrollEnabled={false}
-              zoomEnabled={false}
-              rotateEnabled={false}
-              pitchEnabled={false}
-              showsUserLocation={false}
-              pointerEvents="none"
-              provider="google"
-            >
-              {OLA_MAPS_API_KEY ? (
-                <UrlTile
-                  urlTemplate={`https://api.olamaps.io/tiles/v1/styles/default-light/{z}/{x}/{y}.png?api_key=${OLA_MAPS_API_KEY}`}
-                  maximumZ={19}
-                  flipY={false}
-                />
-              ) : null}
-            </MapView>
-
-            {/* Center pin overlay on step 17 snapshot */}
-            <View
-              style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' }}
-              pointerEvents="none"
-            >
-              <View style={[styles.goldPinWrapper, { transform: [{ translateY: -29 }] }]}>
-                <Image
-                  source={require('../../assets/images/gold_map_pin.png')}
-                  style={styles.goldPinImage}
-                  resizeMode="contain"
-                />
-              </View>
-            </View>
-
-            {/* Top Gradient Overlay */}
-            <LinearGradient
-              colors={['#0E0C0A', 'rgba(14, 12, 10, 0.4)', 'transparent']}
-              style={styles.page16TopGradientOverlay}
-              pointerEvents="none"
-            />
-
-            <SafeAreaView style={styles.page16SafeAreaContainer}>
-              {/* Header Row: Back Button */}
-              <View style={styles.page16HeaderRow}>
-                <TouchableOpacity
-                  onPress={() => setStep(16)}
-                  style={styles.page16BackBtnTouch}
-                  activeOpacity={0.7}
-                >
-                  <Ionicons name="chevron-back" size={24} color="#FFFFFF" />
-                </TouchableOpacity>
-                <View style={{ flex: 1 }} />
-              </View>
-
-              {/* Spacer — touches in the middle pass through to map snapshot */}
-              <View style={{ flex: 1 }} pointerEvents="none" />
-
-              {/* Bottom Address Card: Address for T-shirt & bag delivery */}
-              <View style={styles.page17BottomCard}>
-                {/* Section Title */}
-                <Text style={styles.page17AddressHeaderTitle}>Address for T-shirt &amp; bag delivery</Text>
-
-                {/* Dark location card */}
-                <View style={styles.page17LocationCard}>
-                  {/* Location Icon Box */}
-                  <View style={styles.page17LocationIconBox}>
-                    <Image
-                      source={require('../../assets/images/location_redirect_icon.png')}
-                      style={styles.page17LocationIcon}
-                      resizeMode="contain"
-                    />
-                  </View>
-
-                  {/* Address Text Block */}
-                  <View style={styles.page17AddressTextBlock}>
-                    <Text style={styles.page17CurrentLocationLabel}>At my current location</Text>
-                    <Text style={styles.page17AddressSubtext}>
-                      {deliveryAddress || 'Fetching your location...'}
-                    </Text>
-                  </View>
-                </View>
-
-                {/* Use My Current Location Button */}
-                <TouchableOpacity
-                  onPress={handleUseCurrentLocation}
-                  activeOpacity={0.85}
-                  style={styles.page17UseCurrentBtn}
-                >
-                  <LinearGradient
-                    colors={['#F2CA50', '#D4AF37', '#B8860B']}
-                    start={{ x: 0, y: 0 }}
-                    end={{ x: 1, y: 0 }}
-                    style={styles.page17UseCurrentBtnGradient}
-                  >
-                    <Text style={styles.page17UseCurrentBtnText}>Use My Current Location</Text>
-                  </LinearGradient>
-                </TouchableOpacity>
-
-                {/* Or Divider Row */}
-                <View style={styles.page17OrDividerRow}>
-                  <View style={styles.page17DashedLine} />
-                  <Text style={styles.page17OrText}>Or</Text>
-                  <View style={styles.page17DashedLine} />
-                </View>
-
-                {/* Add A Different Location Button */}
-                <TouchableOpacity
-                  onPress={handleAddDifferentLocation}
-                  activeOpacity={0.8}
-                  style={styles.page17DifferentLocationBtn}
-                >
-                  <Text style={styles.page17DifferentLocationBtnText}>Add A Different Location</Text>
-                </TouchableOpacity>
-              </View>
-            </SafeAreaView>
-          </View>
-        ) : step === 16 ? (
-          /* STEP 16: INTERACTIVE MAP PINNING & DELIVERY ADDRESS SELECTION SCREEN (Figma Node 815:202) */
-          <View style={styles.fullFlex}>
-            {/* Live MapView with Ola Maps light tiles overlay */}
-            <MapView
-              ref={mapRef}
-              style={StyleSheet.absoluteFillObject}
-              initialRegion={mapRegion}
-              showsUserLocation={hasLocationPermission}
-              showsMyLocationButton={false}
-              provider="google"
-              onRegionChangeComplete={async (region) => {
-                try {
-                  setIsResolvingAddress(true);
-                  const info = await reverseGeocode(region.latitude, region.longitude);
-                  if (info) {
-                    setDeliveryAddress(info.address);
-                    setStreetAddress(info.street);
-                    setCityField(info.city);
-                    setStateField(info.state);
-                    setPincode(info.pincode);
-                  }
-                } catch (e) {
-                  console.warn('[step16] reverseGeocode error:', e);
-                } finally {
-                  setIsResolvingAddress(false);
-                }
-              }}
-            >
-              {OLA_MAPS_API_KEY ? (
-                <UrlTile
-                  urlTemplate={`https://api.olamaps.io/tiles/v1/styles/default-light/{z}/{x}/{y}.png?api_key=${OLA_MAPS_API_KEY}`}
-                  maximumZ={19}
-                  flipY={false}
-                />
-              ) : null}
-            </MapView>
-
-            {/* Top Map Gradient Overlay */}
-            <LinearGradient
-              colors={['#0E0C0A', 'rgba(14, 12, 10, 0.4)', 'transparent']}
-              style={styles.page16TopGradientOverlay}
-              pointerEvents="none"
-            />
-
-            <SafeAreaView style={styles.page16SafeAreaContainer} pointerEvents="box-none">
-              {/* Header Row: Back Button & Map Search Input + Autocomplete Overlay */}
-              <View>
-                <View style={styles.page16HeaderRow}>
-                  <TouchableOpacity
-                    onPress={() => setStep(14)}
-                    style={styles.page16BackBtnTouch}
-                    activeOpacity={0.7}
-                  >
-                    <Ionicons name="chevron-back" size={24} color="#FFFFFF" />
-                  </TouchableOpacity>
-
-                  <View style={styles.page16SearchInputFrame}>
-                    <TextInput
-                      style={styles.page16SearchTextInput}
-                      placeholder="Search your area or address"
-                      placeholderTextColor="rgba(255, 255, 255, 0.6)"
-                      value={mapSearchQuery}
-                      onChangeText={setMapSearchQuery}
-                    />
-                    <View style={styles.searchDividerLine} />
-                    <Ionicons name="search" size={20} color="#FFFFFF" style={styles.searchIconRight} />
-                  </View>
-                </View>
-
-                {/* Autocomplete Suggestions Dropdown */}
-                {predictions.length > 0 && (
-                  <View style={{
-                    backgroundColor: '#1C1A17',
-                    marginHorizontal: 16,
-                    borderRadius: 10,
-                    marginTop: 4,
-                    maxHeight: 200,
-                    zIndex: 9999,
-                    borderWidth: 1,
-                    borderColor: '#3A3530',
-                    overflow: 'hidden',
-                    elevation: 12,
-                  }}>
-                    <ScrollView nestedScrollEnabled={true} keyboardShouldPersistTaps="handled">
-                      {predictions.map((p) => (
-                        <TouchableOpacity
-                          key={p.placeId}
-                          style={{ padding: 13, borderBottomWidth: 1, borderBottomColor: '#2A2620' }}
-                          onPress={() => handleSelectPrediction(p)}
-                        >
-                          <Ionicons name="location-outline" size={14} color="#F2CA50" style={{ marginRight: 6 }} />
-                          <Text style={{ color: '#EAE1D4', fontSize: 14, fontFamily: 'Urbanist-SemiBold', paddingLeft: 20 }} numberOfLines={2}>{p.description}</Text>
-                        </TouchableOpacity>
-                      ))}
-                    </ScrollView>
-                  </View>
-                )}
-              </View>
-
-              {/* Transparent spacer — lets touches fall through to the MapView beneath */}
-              <View style={{ flex: 1 }} pointerEvents="none" />
-
-              {/* Floating Bottom Address Confirmation Card */}
-              <View style={styles.page16BottomAddressCardContainer}>
-                {/* Header Banner Pill */}
-                <LinearGradient
-                  colors={['#FFF59D', '#F3D053', '#D4AF37', '#B8860B']}
-                  start={{ x: 0, y: 0 }}
-                  end={{ x: 1, y: 0 }}
-                  style={styles.page16BannerPillGradient}
-                >
-                  <Text style={styles.page16BannerPillText}>Bag &amp; T-shirt will be delivered here</Text>
-                </LinearGradient>
-
-                <View style={styles.page16CardContentInner}>
-                  <Text style={styles.page16LocationTitle} numberOfLines={1}>
-                    {streetAddress || cityField || 'Locating...'}
-                  </Text>
-                  <Text style={styles.page16AddressSubtext} numberOfLines={3}>
-                    {isResolvingAddress ? 'Updating address...' : (deliveryAddress || 'Move the pin to set your location')}
-                  </Text>
-
-                  <TouchableOpacity
-                    onPress={handleMapContinueDetails}
-                    activeOpacity={0.85}
-                    style={styles.page16ContinueBtnTouch}
-                  >
-                    <LinearGradient
-                      colors={['#FFF59D', '#F3D053', '#D4AF37', '#B8860B']}
-                      start={{ x: 0, y: 0 }}
-                      end={{ x: 1, y: 1 }}
-                      style={styles.page16ContinueBtnGradient}
-                    >
-                      <Text style={styles.page16ContinueBtnText}>Continue to add details</Text>
-                    </LinearGradient>
-                  </TouchableOpacity>
-                </View>
-              </View>
-            </SafeAreaView>
-
-            {/* ── Fixed center pin overlay (map moves, pin stays) ── */}
-            <View
-              style={{
-                position: 'absolute',
-                top: 0, left: 0, right: 0, bottom: 0,
-                alignItems: 'center',
-                justifyContent: 'center',
-                pointerEvents: 'none',
-              }}
-            >
-              {/* Tooltip bubble above pin */}
-              {showTooltip && (
-                <View style={styles.tooltipBubbleContainer}>
-                  <Text style={styles.tooltipText}>Move the pin to change location</Text>
-                  <TouchableOpacity
-                    onPress={() => setShowTooltip(false)}
-                    activeOpacity={0.7}
-                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                    // allow tap through to dismiss
-                    style={{ pointerEvents: 'auto' } as any}
-                  >
-                    <Ionicons name="close" size={16} color="#0E0C0A" />
-                  </TouchableOpacity>
-                  <View style={styles.tooltipTailArrow} />
-                </View>
-              )}
-
-              {/* Gold pin fixed at center - tip is accurate center */}
-              <View style={[styles.goldPinWrapper, { transform: [{ translateY: -29 }] }]}>
-                <Image
-                  source={require('../../assets/images/gold_map_pin.png')}
-                  style={styles.goldPinImage}
-                  resizeMode="contain"
-                />
-              </View>
-            </View>
-          </View>
-        ) : step === 15 ? (
-          /* STEP 15: KIT ORDER SUCCESS & FINAL DELIVERY CONFIRMATION */
-          <LinearGradient
-            colors={['#0E0C0A', '#1E1C1A', '#2A261C', '#0E0C0A']}
-            start={{ x: 0.1, y: 0.1 }}
-            end={{ x: 0.9, y: 0.9 }}
-            style={styles.fullFlex}
-          >
-            <SafeAreaView style={styles.fullFlex}>
-              <View style={{ flex: 1, justifyContent: 'space-between' }}>
-                <View>
-                  <View style={styles.kitDeliveryHeroContainerAdjusted}>
-                    <Image
-                      source={require('../../assets/images/kit_delivery_banner.png')}
-                      style={{ width: '100%', height: '115%', position: 'absolute', top: 0 }}
-                      resizeMode="cover"
-                    />
-                    <View style={styles.kitDeliveryHeroGradientOverlay} />
-                  </View>
-
-                  <View style={styles.page15CardContainer}>
-                    <View style={styles.successBadgeRow}>
-                      <Ionicons name="checkmark-circle" size={28} color="#16A34A" />
-                      <Text style={styles.successBadgeTitle}>Kit Order Placed Successfully!</Text>
-                    </View>
-
-                    <Text style={styles.page15DeliveryEstText}>
-                      Estimated Delivery: <Text style={styles.goldHighlightText}>2-3 Business Days</Text>
-                    </Text>
-
-                    <View style={styles.kitDeliveryLineDivider} />
-
-                    <Text style={styles.kitDeliveryHeaderTitle}>Delivering to:</Text>
-                    <Text style={styles.kitDeliveryAddressText}>{deliveryAddress}</Text>
-
-                    <View style={styles.kitSummaryBox}>
-                      <Text style={styles.kitSummaryTitle}>Kit Contents & Payment Details:</Text>
-                      <Text style={styles.kitSummaryItem}>• Official My Quro T-Shirt (Size: {selectedTshirtSize})</Text>
-                      <Text style={styles.kitSummaryItem}>• Insulated Thermal Delivery Bag</Text>
-                      <Text style={styles.kitSummaryItem}>• Payment Option: {selectedPayment === 'instalment' ? 'Instalment (₹49 Paid)' : 'Full Amount (₹1,258 Paid)'}</Text>
-                      <Text style={styles.kitSummaryItem}>• Rider ID Card & Helmet Decals</Text>
-                    </View>
-                  </View>
-                </View>
-
-                <View style={styles.page14BottomButtonsContainer}>
-                  <TouchableOpacity
-                    onPress={handleProceedToAadhaar}
-                    activeOpacity={0.85}
-                    style={styles.continueBtnWrapper}
-                  >
-                    <LinearGradient
-                      colors={['#FFF59D', '#F3D053', '#D4AF37', '#B8860B']}
-                      start={{ x: 0, y: 0 }}
-                      end={{ x: 1, y: 1 }}
-                      style={styles.continueBtnGradient}
-                    >
-                      <Text style={styles.continueBtnTextActive}>Proceed to Aadhaar Verification</Text>
-                    </LinearGradient>
-                  </TouchableOpacity>
-                </View>
-              </View>
-            </SafeAreaView>
-          </LinearGradient>
-        ) : step === 14 ? (
-          /* STEP 14: CONFIRM KIT DELIVERY ADDRESS SCREEN (Figma Node 811:155) */
-          <SafeAreaView style={styles.fullFlex}>
-            <ScrollView style={{ flex: 1 }} showsVerticalScrollIndicator={false}>
-              <View style={styles.kitDeliveryHeroContainerAdjusted}>
-                <Image
-                  source={require('../../assets/images/kit_delivery_banner.png')}
-                  style={styles.kitDeliveryHeroImageAdjusted}
-                  resizeMode="cover"
-                />
-                <TouchableOpacity
-                  onPress={() => setStep(13)}
-                  style={styles.page19BackBtn}
-                  activeOpacity={0.7}
-                >
-                  <Ionicons name="chevron-back" size={26} color="#EAE1D4" />
-                </TouchableOpacity>
-              </View>
-
-              <View style={styles.kitDeliveryAddressDetailsContainer}>
-                <Text style={styles.kitDeliveryHeaderTitle}>T-shirt & bag will be delivered here</Text>
-
-                <View style={styles.kitDeliveryLineDivider} />
-
-                <Text style={styles.kitDeliveryAddressText}>
-                  {deliveryAddress || 'No delivery address selected. Please add your address to receive your kit.'}
-                </Text>
-              </View>
-            </ScrollView>
-
-            <View style={styles.page14BottomButtonsContainer}>
-              {deliveryAddress ? (
-                <>
-                  <TouchableOpacity
-                    onPress={handleAddressConfirm}
-                    activeOpacity={0.85}
-                    style={styles.continueBtnWrapper}
-                  >
-                    <LinearGradient
-                      colors={['#FFF59D', '#F3D053', '#D4AF37', '#B8860B']}
-                      start={{ x: 0, y: 0 }}
-                      end={{ x: 1, y: 1 }}
-                      style={styles.continueBtnGradient}
-                    >
-                      <Text style={styles.continueBtnTextActive}>Continue</Text>
-                    </LinearGradient>
-                  </TouchableOpacity>
-
-                  <TouchableOpacity
-                    onPress={handleOpenMapChangeAddress}
-                    activeOpacity={0.8}
-                    style={styles.changeAddressBtnTouch}
-                  >
-                    <Text style={styles.changeAddressBtnText}>No, change address</Text>
-                  </TouchableOpacity>
-                </>
-              ) : (
                 <TouchableOpacity
                   onPress={handleOpenMapChangeAddress}
-                  activeOpacity={0.85}
-                  style={styles.continueBtnWrapper}
+                  activeOpacity={0.8}
+                  style={styles.changeAddressBtnTouch}
                 >
-                  <LinearGradient
-                    colors={['#FFF59D', '#F3D053', '#D4AF37', '#B8860B']}
-                    start={{ x: 0, y: 0 }}
-                    end={{ x: 1, y: 1 }}
-                    style={styles.continueBtnGradient}
-                  >
-                    <Text style={styles.continueBtnTextActive}>Add Address</Text>
-                  </LinearGradient>
+                  <Text style={styles.changeAddressBtnText}>No, change address</Text>
                 </TouchableOpacity>
-              )}
-
-              <View style={styles.stepIndicatorRow}>
-                <View style={styles.stepDotInactive} />
-                <View style={styles.stepDotInactive} />
-                <View style={styles.stepDotInactive} />
-                <View style={styles.stepDotInactive} />
-                <View style={styles.stepDotInactive} />
-                <View style={styles.stepDotInactive} />
-                <View style={styles.stepDotInactive} />
-                <View style={styles.stepDotInactive} />
-                <View style={styles.stepDotInactive} />
-                <View style={styles.stepDotInactive} />
-                <View style={styles.stepDotInactive} />
-                <View style={styles.stepDotInactive} />
-                <View style={styles.stepDotActive} />
-                <View style={styles.stepDotInactive} />
-                <View style={styles.stepDotInactive} />
-              </View>
-            </View>
-          </SafeAreaView>
-        ) : step === 13 ? (
-          /* STEP 13: SELECT T-SHIRT SIZE SCREEN (Figma Node 800:154) */
-          <SafeAreaView style={styles.fullFlex}>
-            <View style={styles.page6TopBar}>
-              <TouchableOpacity onPress={() => setStep(11)} style={styles.backButton} activeOpacity={0.7}>
-                <Ionicons name="chevron-back" size={24} color="#FFFFFF" />
-              </TouchableOpacity>
-              <Text style={styles.page6HeaderTitle}>Select T-shirt size</Text>
-            </View>
-
-            <ScrollView style={styles.page13ScrollContent} showsVerticalScrollIndicator={false}>
-              <View style={styles.tshirtCardFrame}>
-                <Image
-                  source={require('../../assets/images/rider_tshirt_showcase.png')}
-                  style={styles.tshirtShowcaseImage}
-                  resizeMode="contain"
-                />
-              </View>
-
-              <View style={styles.tshirtSizeHeaderRow}>
-                <Text style={styles.tshirtSizeLabelLeft}>Select size</Text>
-                <Text style={styles.tshirtSizeLabelRight}>{selectedTshirtSize}</Text>
-              </View>
-
-              <View style={styles.sizePillsRow}>
-                {TSHIRT_SIZES.map((size) => {
-                  const isSelected = selectedTshirtSize === size;
-                  return (
-                    <TouchableOpacity
-                      key={size}
-                      activeOpacity={0.8}
-                      onPress={() => setSelectedTshirtSize(size)}
-                      style={[
-                        styles.sizePillTouch,
-                        isSelected ? styles.sizePillSelected : styles.sizePillUnselected,
-                      ]}
-                    >
-                      <Text
-                        style={[
-                          styles.sizePillText,
-                          isSelected ? styles.sizePillTextSelected : styles.sizePillTextUnselected,
-                        ]}
-                      >
-                        {size}
-                      </Text>
-                    </TouchableOpacity>
-                  );
-                })}
-              </View>
-            </ScrollView>
-
-            <View style={styles.page5BottomContainer}>
+              </>
+            ) : (
               <TouchableOpacity
-                onPress={handleTshirtContinue}
+                onPress={handleOpenMapChangeAddress}
                 activeOpacity={0.85}
                 style={styles.continueBtnWrapper}
               >
@@ -2535,358 +2460,101 @@ export default function OnboardingScreen() {
                   end={{ x: 1, y: 1 }}
                   style={styles.continueBtnGradient}
                 >
-                  <Text style={styles.continueBtnTextActive}>Continue</Text>
+                  <Text style={styles.continueBtnTextActive}>Add Address</Text>
                 </LinearGradient>
               </TouchableOpacity>
+            )}
 
-              <View style={styles.stepIndicatorRow}>
-                <View style={styles.stepDotInactive} />
-                <View style={styles.stepDotInactive} />
-                <View style={styles.stepDotInactive} />
-                <View style={styles.stepDotInactive} />
-                <View style={styles.stepDotInactive} />
-                <View style={styles.stepDotInactive} />
-                <View style={styles.stepDotInactive} />
-                <View style={styles.stepDotInactive} />
-                <View style={styles.stepDotInactive} />
-                <View style={styles.stepDotInactive} />
-                <View style={styles.stepDotInactive} />
-                <View style={styles.stepDotActive} />
-                <View style={styles.stepDotInactive} />
-                <View style={styles.stepDotInactive} />
-                <View style={styles.stepDotInactive} />
-              </View>
+            <View style={styles.stepIndicatorRow}>
+              <View style={styles.stepDotInactive} />
+              <View style={styles.stepDotInactive} />
+              <View style={styles.stepDotInactive} />
+              <View style={styles.stepDotInactive} />
+              <View style={styles.stepDotInactive} />
+              <View style={styles.stepDotInactive} />
+              <View style={styles.stepDotInactive} />
+              <View style={styles.stepDotInactive} />
+              <View style={styles.stepDotInactive} />
+              <View style={styles.stepDotInactive} />
+              <View style={styles.stepDotInactive} />
+              <View style={styles.stepDotInactive} />
+              <View style={styles.stepDotActive} />
+              <View style={styles.stepDotInactive} />
+              <View style={styles.stepDotInactive} />
             </View>
-          </SafeAreaView>
-        ) : step === 12 ? (
-          /* STEP 12: DELIVERY ONBOARDING AMBIENT COMPLETION SCREEN (Figma Node 773:340) */
-          <LinearGradient
-            colors={['#0E0C0A', '#1E1C1A', '#3A3835', '#12100E']}
-            start={{ x: 0.2, y: 0.1 }}
-            end={{ x: 0.8, y: 0.9 }}
-            style={styles.fullFlex}
-          >
-            <View style={styles.topRightGoldenGlow} />
-            <View style={styles.bottomLeftGoldenGlow} />
+          </View>
+        </SafeAreaView>
+      ) : step === 13 ? (
+        /* STEP 13: SELECT T-SHIRT SIZE SCREEN (Figma Node 800:154) */
+        <SafeAreaView style={styles.fullFlex}>
+          <View style={styles.page6TopBar}>
+            <TouchableOpacity onPress={() => setStep(11)} style={styles.backButton} activeOpacity={0.7}>
+              <Ionicons name="chevron-back" size={24} color="#FFFFFF" />
+            </TouchableOpacity>
+            <Text style={styles.page6HeaderTitle}>Select T-shirt size</Text>
+          </View>
 
-            <SafeAreaView style={styles.fullFlex}>
-              <View style={styles.page12ContentContainer}>
-                <View style={styles.page12MascotCircle}>
-                  <Image
-                    source={require('../../assets/images/rider_mascot.png')}
-                    style={styles.page12MascotImage}
-                    resizeMode="contain"
-                  />
-                  <View style={styles.page12CheckBadge}>
-                    <Ionicons name="checkmark-circle" size={36} color="#16A34A" />
-                  </View>
-                </View>
-
-                <Text style={styles.page12Title}>Registration Complete!</Text>
-                <Text style={styles.page12Subtitle}>
-                  Welcome to <Text style={styles.goldBrandText}>My Quro</Text> Rider Fleet.{'\n'}
-                  Your profile and work settings are verified.
-                </Text>
-              </View>
-
-              <View style={styles.page5BottomContainer}>
-                <TouchableOpacity
-                  onPress={handleEnterDashboard}
-                  activeOpacity={0.85}
-                  style={styles.continueBtnWrapper}
-                >
-                  <LinearGradient
-                    colors={['#FFF59D', '#F3D053', '#D4AF37', '#B8860B']}
-                    start={{ x: 0, y: 0 }}
-                    end={{ x: 1, y: 1 }}
-                    style={styles.continueBtnGradient}
-                  >
-                    <Text style={styles.continueBtnTextActive}>Go to Dashboard</Text>
-                  </LinearGradient>
-                </TouchableOpacity>
-
-                <View style={styles.stepIndicatorRow}>
-                  <View style={styles.stepDotInactive} />
-                  <View style={styles.stepDotInactive} />
-                  <View style={styles.stepDotInactive} />
-                  <View style={styles.stepDotInactive} />
-                  <View style={styles.stepDotInactive} />
-                  <View style={styles.stepDotInactive} />
-                  <View style={styles.stepDotInactive} />
-                  <View style={styles.stepDotInactive} />
-                  <View style={styles.stepDotInactive} />
-                  <View style={styles.stepDotInactive} />
-                  <View style={styles.stepDotInactive} />
-                  <View style={styles.stepDotInactive} />
-                  <View style={styles.stepDotInactive} />
-                  <View style={styles.stepDotActive} />
-                </View>
-              </View>
-            </SafeAreaView>
-          </LinearGradient>
-        ) : step === 11 ? (
-          /* STEP 11: CREATE PROFILE SELFIE CONFIRMATION SCREEN (Figma Node 771:247) */
-          <SafeAreaView style={styles.fullFlex}>
-            <View style={styles.page6TopBar}>
-              <TouchableOpacity onPress={() => setStep(10)} style={styles.backButton} activeOpacity={0.7}>
-                <Ionicons name="chevron-back" size={24} color="#FFFFFF" />
-              </TouchableOpacity>
-              <Text style={styles.page6HeaderTitle}>Create your profile</Text>
-
-              <View style={styles.topBarRightGroup}>
-                <TouchableOpacity style={styles.helpButton} activeOpacity={0.8}>
-                  <Ionicons name="call" size={14} color="#F2CA50" />
-                  <Text style={styles.helpButtonText}>HELP</Text>
-                </TouchableOpacity>
-                <TouchableOpacity style={styles.moreButton} activeOpacity={0.8}>
-                  <Ionicons name="ellipsis-vertical" size={20} color="#FFFFFF" />
-                </TouchableOpacity>
-              </View>
-            </View>
-
-            <View style={styles.progressLineBg}>
-              <View style={[styles.progressLineFill, { width: '75%' }]} />
-            </View>
-
-            <View style={styles.page11CenterContainer}>
-              <View style={styles.page11AvatarPreviewContainer}>
-                <Image
-                  source={selfieUri ? { uri: selfieUri } : require('../../assets/images/selfie_good_example.png')}
-                  style={styles.page11AvatarImage}
-                  resizeMode="cover"
-                />
-              </View>
-
-              <TouchableOpacity onPress={handleTakeSelfieNow} activeOpacity={0.7} style={styles.retakeLinkTouch}>
-                <Text style={styles.retakeLinkText}>Click selfie again</Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity onPress={() => setStep(10)} activeOpacity={0.7} style={styles.infoLinkTouch}>
-                <Text style={styles.infoLinkText}>See how to click correct selfie</Text>
-                <Ionicons name="information-circle-outline" size={18} color="#787878" />
-              </TouchableOpacity>
-            </View>
-
-            <View style={styles.spacer} />
-
-            <View style={styles.page5BottomContainer}>
-              <TouchableOpacity
-                onPress={handleProfileCompleteFinal}
-                activeOpacity={0.85}
-                style={styles.continueBtnWrapper}
-              >
-                <LinearGradient
-                  colors={['#FFF59D', '#F3D053', '#D4AF37', '#B8860B']}
-                  start={{ x: 0, y: 0 }}
-                  end={{ x: 1, y: 1 }}
-                  style={styles.continueBtnGradient}
-                >
-                  <Text style={styles.continueBtnTextActive}>Continue</Text>
-                </LinearGradient>
-              </TouchableOpacity>
-
-              <View style={styles.stepIndicatorRow}>
-                <View style={styles.stepDotInactive} />
-                <View style={styles.stepDotInactive} />
-                <View style={styles.stepDotInactive} />
-                <View style={styles.stepDotInactive} />
-                <View style={styles.stepDotInactive} />
-                <View style={styles.stepDotInactive} />
-                <View style={styles.stepDotInactive} />
-                <View style={styles.stepDotInactive} />
-                <View style={styles.stepDotInactive} />
-                <View style={styles.stepDotInactive} />
-                <View style={styles.stepDotActive} />
-                <View style={styles.stepDotInactive} />
-                <View style={styles.stepDotInactive} />
-              </View>
-            </View>
-          </SafeAreaView>
-        ) : step === 10 ? (
-          /* STEP 10: SELFIE VERIFICATION GUIDELINES SCREEN (Figma Node 770:205) */
-          <SafeAreaView style={styles.fullFlex}>
-            <View style={styles.page6TopBar}>
-              <TouchableOpacity onPress={() => setStep(9)} style={styles.backButton} activeOpacity={0.7}>
-                <Ionicons name="chevron-back" size={24} color="#FFFFFF" />
-              </TouchableOpacity>
-            </View>
-
-            <ScrollView style={styles.page10ScrollContent} showsVerticalScrollIndicator={false}>
-              <Text style={styles.badSelfieWarningTitle}>Don’t click selfies like this</Text>
-
-              <View style={styles.badSelfieGridContainer}>
-                {BAD_SELFIE_LABELS.map((label, index) => (
-                  <View key={label} style={styles.badSelfieItemWrapper}>
-                    <View style={styles.badSelfieImageFrame}>
-                      <Image
-                        source={require('../../assets/images/selfie_good_example.png')}
-                        style={[
-                          styles.badSelfieImage,
-                          index === 1 && { opacity: 0.3 },
-                          index === 2 && { tintColor: '#333333' },
-                          index === 4 && { tintColor: '#1A1A1A' },
-                          index === 5 && { opacity: 0.2 },
-                        ]}
-                        resizeMode="cover"
-                      />
-                      <View style={styles.redCancelBadge}>
-                        <Ionicons name="close-circle" size={20} color="#FF0808" />
-                      </View>
-                    </View>
-                  </View>
-                ))}
-              </View>
-
-              <View style={styles.goodSelfieSectionContainer}>
-                <View style={styles.goodSelfieAvatarWrapper}>
-                  <Image
-                    source={require('../../assets/images/selfie_good_example.png')}
-                    style={styles.goodSelfieImage}
-                    resizeMode="cover"
-                  />
-                  <View style={styles.greenCheckBadge}>
-                    <Ionicons name="checkmark-circle" size={32} color="#16A34A" />
-                  </View>
-                </View>
-
-                <Text style={styles.goodSelfieInstructionTitle}>Take clean, clear selfie</Text>
-              </View>
-            </ScrollView>
-
-            <View style={styles.page5BottomContainer}>
-              <TouchableOpacity
-                onPress={handleTakeSelfieNow}
-                activeOpacity={0.85}
-                style={styles.continueBtnWrapper}
-              >
-                <LinearGradient
-                  colors={['#FFF59D', '#F3D053', '#D4AF37', '#B8860B']}
-                  start={{ x: 0, y: 0 }}
-                  end={{ x: 1, y: 1 }}
-                  style={styles.continueBtnGradient}
-                >
-                  <Text style={styles.continueBtnTextActive}>Take selfie now</Text>
-                </LinearGradient>
-              </TouchableOpacity>
-
-              <View style={styles.stepIndicatorRow}>
-                <View style={styles.stepDotInactive} />
-                <View style={styles.stepDotInactive} />
-                <View style={styles.stepDotInactive} />
-                <View style={styles.stepDotInactive} />
-                <View style={styles.stepDotInactive} />
-                <View style={styles.stepDotInactive} />
-                <View style={styles.stepDotInactive} />
-                <View style={styles.stepDotInactive} />
-                <View style={styles.stepDotInactive} />
-                <View style={styles.stepDotActive} />
-                <View style={styles.stepDotInactive} />
-                <View style={styles.stepDotInactive} />
-                <View style={styles.stepDotInactive} />
-              </View>
-            </View>
-          </SafeAreaView>
-        ) : step === 9 ? (
-          /* STEP 9: DELIVERY ONBOARDING CHECKLIST - STEP 2 ACTIVE (Figma Node 758:128) */
-          <SafeAreaView style={styles.fullFlex}>
-            <View style={styles.page4TopBar}>
-              <View style={styles.topBarRightGroup}>
-                <TouchableOpacity style={styles.helpButton} activeOpacity={0.8}>
-                  <Ionicons name="call" size={14} color="#F2CA50" />
-                  <Text style={styles.helpButtonText}>HELP</Text>
-                </TouchableOpacity>
-                <TouchableOpacity style={styles.moreButton} activeOpacity={0.8}>
-                  <Ionicons name="ellipsis-vertical" size={20} color="#FFFFFF" />
-                </TouchableOpacity>
-              </View>
-            </View>
-
-            <View style={styles.mascotContainer}>
+          <ScrollView style={styles.page13ScrollContent} showsVerticalScrollIndicator={false}>
+            <View style={styles.tshirtCardFrame}>
               <Image
-                source={require('../../assets/images/rider_mascot.png')}
-                style={styles.mascotImage}
+                source={require('../../assets/images/rider_tshirt_showcase.png')}
+                style={styles.tshirtShowcaseImage}
                 resizeMode="contain"
               />
             </View>
 
-            <Text style={styles.checklistHeadline}>
-              Become a delivery partner in 3 easy steps!
-            </Text>
-
-            <View style={styles.checklistCardsContainer}>
-              <View style={styles.completedStepCard}>
-                <View style={styles.cardHeaderRow}>
-                  <View style={styles.completedCheckCircle}>
-                    <Ionicons name="checkmark-circle" size={22} color="#16A34A" />
-                  </View>
-                  <View style={styles.cardTextCol}>
-                    <Text style={styles.stepNumberLabelLocked}>STEP 1</Text>
-                    <Text style={styles.stepTitleTextActive}>Work Setting</Text>
-                    <Text style={styles.completedStatusText}>Completed</Text>
-                  </View>
-                </View>
-
-                <Image
-                  source={require('../../assets/images/helmet_graphic.png')}
-                  style={styles.helmetGraphic}
-                  resizeMode="contain"
-                />
-              </View>
-
-              <View style={styles.activeStepCard}>
-                <View style={styles.cardHeaderRow}>
-                  <View style={styles.lockBadgeActive}>
-                    <Ionicons name="lock-open" size={13} color="#F2CA50" />
-                  </View>
-                  <View style={styles.cardTextCol}>
-                    <Text style={styles.stepNumberLabelActive}>STEP 2</Text>
-                    <Text style={styles.stepTitleTextActive}>Profile</Text>
-                    <Text style={styles.stepSubtextActive}>Uploads Aadhar and PAN details</Text>
-                  </View>
-                </View>
-
-                <TouchableOpacity
-                  onPress={handleStep2ProfileContinue}
-                  activeOpacity={0.85}
-                  style={styles.startNowButton}
-                >
-                  <LinearGradient
-                    colors={['#FFF59D', '#F3D053', '#D4AF37', '#B8860B']}
-                    start={{ x: 0, y: 0 }}
-                    end={{ x: 1, y: 1 }}
-                    style={styles.gradientBtnContent}
-                  >
-                    <Text style={styles.startNowText}>Continue</Text>
-                    <Ionicons name="chevron-forward" size={18} color="#3A2C00" />
-                  </LinearGradient>
-                </TouchableOpacity>
-
-                <Image
-                  source={require('../../assets/images/profile_icon.png')}
-                  style={styles.profileIconGraphicActive}
-                  resizeMode="contain"
-                />
-              </View>
-
-              <View style={styles.lockedStepCard}>
-                <View style={styles.cardHeaderRow}>
-                  <View style={styles.lockBadgeLocked}>
-                    <Ionicons name="lock-closed" size={13} color="#8D8D8D" />
-                  </View>
-                  <View style={styles.cardTextCol}>
-                    <Text style={styles.stepNumberLabelLocked}>STEP 3</Text>
-                    <Text style={styles.stepTitleTextLocked}>Pay Joining Fees</Text>
-                  </View>
-                </View>
-                <Image
-                  source={require('../../assets/images/helmet_graphic.png')}
-                  style={styles.kitBagGraphic}
-                  resizeMode="contain"
-                />
-              </View>
+            <View style={styles.tshirtSizeHeaderRow}>
+              <Text style={styles.tshirtSizeLabelLeft}>Select size</Text>
+              <Text style={styles.tshirtSizeLabelRight}>{selectedTshirtSize}</Text>
             </View>
 
+            <View style={styles.sizePillsRow}>
+              {TSHIRT_SIZES.map((size) => {
+                const isSelected = selectedTshirtSize === size;
+                return (
+                  <TouchableOpacity
+                    key={size}
+                    activeOpacity={0.8}
+                    onPress={() => setSelectedTshirtSize(size)}
+                    style={[
+                      styles.sizePillTouch,
+                      isSelected ? styles.sizePillSelected : styles.sizePillUnselected,
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.sizePillText,
+                        isSelected ? styles.sizePillTextSelected : styles.sizePillTextUnselected,
+                      ]}
+                    >
+                      {size}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          </ScrollView>
+
+          <View style={styles.page5BottomContainer}>
+            <TouchableOpacity
+              onPress={handleTshirtContinue}
+              activeOpacity={0.85}
+              style={styles.continueBtnWrapper}
+            >
+              <LinearGradient
+                colors={['#FFF59D', '#F3D053', '#D4AF37', '#B8860B']}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 1 }}
+                style={styles.continueBtnGradient}
+              >
+                <Text style={styles.continueBtnTextActive}>Continue</Text>
+              </LinearGradient>
+            </TouchableOpacity>
+
             <View style={styles.stepIndicatorRow}>
+              <View style={styles.stepDotInactive} />
+              <View style={styles.stepDotInactive} />
+              <View style={styles.stepDotInactive} />
               <View style={styles.stepDotInactive} />
               <View style={styles.stepDotInactive} />
               <View style={styles.stepDotInactive} />
@@ -2899,124 +2567,54 @@ export default function OnboardingScreen() {
               <View style={styles.stepDotInactive} />
               <View style={styles.stepDotInactive} />
               <View style={styles.stepDotInactive} />
-              <View style={styles.stepDotInactive} />
             </View>
-          </SafeAreaView>
-        ) : step === 8 ? (
-          /* STEP 8: SELECT DELIVERY CATEGORY SCREEN (Figma Node 732:142) */
+          </View>
+        </SafeAreaView>
+      ) : step === 12 ? (
+        /* STEP 12: DELIVERY ONBOARDING AMBIENT COMPLETION SCREEN (Figma Node 773:340) */
+        <LinearGradient
+          colors={['#0E0C0A', '#1E1C1A', '#3A3835', '#12100E']}
+          start={{ x: 0.2, y: 0.1 }}
+          end={{ x: 0.8, y: 0.9 }}
+          style={styles.fullFlex}
+        >
+          <View style={styles.topRightGoldenGlow} />
+          <View style={styles.bottomLeftGoldenGlow} />
+
           <SafeAreaView style={styles.fullFlex}>
-            <View style={styles.page5TopBar}>
-              <TouchableOpacity onPress={() => setStep(7)} style={styles.backButton} activeOpacity={0.7}>
-                <Ionicons name="chevron-back" size={24} color="#FFFFFF" />
-              </TouchableOpacity>
-
-              <View style={styles.topBarRightGroup}>
-                <TouchableOpacity style={styles.helpButton} activeOpacity={0.8}>
-                  <Ionicons name="call" size={14} color="#F2CA50" />
-                  <Text style={styles.helpButtonText}>HELP</Text>
-                </TouchableOpacity>
-                <TouchableOpacity style={styles.moreButton} activeOpacity={0.8}>
-                  <Ionicons name="ellipsis-vertical" size={20} color="#FFFFFF" />
-                </TouchableOpacity>
+            <View style={styles.page12ContentContainer}>
+              <View style={styles.page12MascotCircle}>
+                <Image
+                  source={require('../../assets/images/rider_mascot.png')}
+                  style={styles.page12MascotImage}
+                  resizeMode="contain"
+                />
+                <View style={styles.page12CheckBadge}>
+                  <Ionicons name="checkmark-circle" size={36} color="#16A34A" />
+                </View>
               </View>
-            </View>
 
-            <View style={styles.progressLineBg}>
-              <View style={[styles.progressLineFill, { width: '65%' }]} />
-            </View>
-
-            <View style={styles.page7TitleSection}>
-              <Text style={styles.page7Title}>Select the area you would like to deliver</Text>
-              <Text style={styles.page7Subtitle}>
-                Please select the category where you want to work under
+              <Text style={styles.page12Title}>Registration Complete!</Text>
+              <Text style={styles.page12Subtitle}>
+                Welcome to <Text style={styles.goldBrandText}>My Quro</Text> Rider Fleet.{'\n'}
+                Your profile and work settings are verified.
               </Text>
             </View>
 
-            <View style={styles.page7ZoneCardsContainer}>
-              <TouchableOpacity
-                activeOpacity={0.85}
-                onPress={() => setSelectedCategory('food_delivery')}
-                style={[
-                  styles.activeZoneCard,
-                  selectedCategory === 'food_delivery' && styles.zoneCardHighlighted,
-                ]}
-              >
-                <View style={styles.bestZoneBadge}>
-                  <LinearGradient
-                    colors={['#E0A900', '#FFDB6D']}
-                    start={{ x: 0, y: 0 }}
-                    end={{ x: 1, y: 1 }}
-                    style={styles.bestZoneBadgeGradient}
-                  >
-                    <Text style={styles.bestZoneBadgeText}>🎉 Limited offer join at ₹ 0</Text>
-                  </LinearGradient>
-                </View>
-
-                <View style={[styles.zoneCardHeaderRow, { marginTop: 8 }]}>
-                  <View style={styles.zoneCardLeftGroup}>
-                    <View
-                      style={[
-                        styles.vehicleRadioOuter,
-                        selectedCategory === 'food_delivery'
-                          ? styles.radioOuterSelected
-                          : styles.radioOuterUnselected,
-                      ]}
-                    >
-                      {selectedCategory === 'food_delivery' && <View style={styles.radioInnerSelected} />}
-                    </View>
-
-                    <View style={styles.zoneTextCol}>
-                      <Text style={styles.zoneNameTextActive}>Food Delivery</Text>
-                      <Text style={styles.weeklyEarningsText}>
-                        All orders in your selection and nearby areas
-                      </Text>
-
-                      <Text style={[styles.minimumGuaranteeText, { marginTop: 6 }]}>
-                        ₹4,000 <Text style={styles.guaranteeSubLabel}>Minimum Guarantee</Text>
-                      </Text>
-
-                      <TouchableOpacity activeOpacity={0.7} style={styles.learnMoreRow}>
-                        <Ionicons name="play-circle" size={16} color="#F2CA50" />
-                        <Text style={styles.learnMoreText}>Learn More</Text>
-                      </TouchableOpacity>
-                    </View>
-                  </View>
-
-                  <Image
-                    source={require('../../assets/images/food_bowl.png')}
-                    style={styles.foodBowlImage}
-                    resizeMode="contain"
-                  />
-                </View>
-              </TouchableOpacity>
-            </View>
-
-            <View style={styles.spacer} />
-
             <View style={styles.page5BottomContainer}>
               <TouchableOpacity
-                onPress={handleCategorySelectConfirm}
+                onPress={handleEnterDashboard}
                 activeOpacity={0.85}
-                disabled={!selectedCategory}
-                style={[
-                  styles.continueBtnWrapper,
-                  !selectedCategory && styles.disabledContinueBtn,
-                ]}
+                style={styles.continueBtnWrapper}
               >
-                {selectedCategory ? (
-                  <LinearGradient
-                    colors={['#FFF59D', '#F3D053', '#D4AF37', '#B8860B']}
-                    start={{ x: 0, y: 0 }}
-                    end={{ x: 1, y: 1 }}
-                    style={styles.continueBtnGradient}
-                  >
-                    <Text style={styles.continueBtnTextActive}>Continue</Text>
-                  </LinearGradient>
-                ) : (
-                  <View style={styles.continueBtnGradient}>
-                    <Text style={styles.continueBtnTextDisabled}>Continue</Text>
-                  </View>
-                )}
+                <LinearGradient
+                  colors={['#FFF59D', '#F3D053', '#D4AF37', '#B8860B']}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 1 }}
+                  style={styles.continueBtnGradient}
+                >
+                  <Text style={styles.continueBtnTextActive}>Go to Dashboard</Text>
+                </LinearGradient>
               </TouchableOpacity>
 
               <View style={styles.stepIndicatorRow}>
@@ -3027,218 +2625,638 @@ export default function OnboardingScreen() {
                 <View style={styles.stepDotInactive} />
                 <View style={styles.stepDotInactive} />
                 <View style={styles.stepDotInactive} />
+                <View style={styles.stepDotInactive} />
+                <View style={styles.stepDotInactive} />
+                <View style={styles.stepDotInactive} />
+                <View style={styles.stepDotInactive} />
+                <View style={styles.stepDotInactive} />
+                <View style={styles.stepDotInactive} />
                 <View style={styles.stepDotActive} />
-                <View style={styles.stepDotInactive} />
-                <View style={styles.stepDotInactive} />
-                <View style={styles.stepDotInactive} />
-                <View style={styles.stepDotInactive} />
-                <View style={styles.stepDotInactive} />
               </View>
             </View>
           </SafeAreaView>
-        ) : step === 7 ? (
-          /* STEP 7: SELECT WORK AREA / ZONE SCREEN (Figma Node 703:192) */
-          <SafeAreaView style={styles.fullFlex}>
-            <View style={styles.page5TopBar}>
-              <TouchableOpacity onPress={() => setStep(6)} style={styles.backButton} activeOpacity={0.7}>
-                <Ionicons name="chevron-back" size={24} color="#FFFFFF" />
+        </LinearGradient>
+      ) : step === 11 ? (
+        /* STEP 11: CREATE PROFILE SELFIE CONFIRMATION SCREEN (Figma Node 771:247) */
+        <SafeAreaView style={styles.fullFlex}>
+          <View style={styles.page6TopBar}>
+            <TouchableOpacity onPress={() => setStep(10)} style={styles.backButton} activeOpacity={0.7}>
+              <Ionicons name="chevron-back" size={24} color="#FFFFFF" />
+            </TouchableOpacity>
+            <Text style={styles.page6HeaderTitle}>Create your profile</Text>
+
+            <View style={styles.topBarRightGroup}>
+              <TouchableOpacity style={styles.helpButton} activeOpacity={0.8}>
+                <Ionicons name="call" size={14} color="#F2CA50" />
+                <Text style={styles.helpButtonText}>HELP</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={styles.moreButton} activeOpacity={0.8}>
+                <Ionicons name="ellipsis-vertical" size={20} color="#FFFFFF" />
+              </TouchableOpacity>
+            </View>
+          </View>
+
+          <View style={styles.progressLineBg}>
+            <View style={[styles.progressLineFill, { width: '75%' }]} />
+          </View>
+
+          <View style={styles.page11CenterContainer}>
+            <View style={styles.page11AvatarPreviewContainer}>
+              {selfieUri ? (
+                <Image
+                  source={{ uri: selfieUri }}
+                  style={styles.page11AvatarImage}
+                  resizeMode="cover"
+                />
+              ) : (
+                <View style={[styles.page11AvatarImage, { backgroundColor: '#191715', alignItems: 'center', justifyContent: 'center' }]}>
+                  <Ionicons name="person" size={64} color="#F2CA50" />
+                </View>
+              )}
+            </View>
+
+            <TouchableOpacity onPress={handleTakeSelfieNow} activeOpacity={0.7} style={styles.retakeLinkTouch}>
+              <Text style={styles.retakeLinkText}>Click selfie again</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity onPress={() => setStep(10)} activeOpacity={0.7} style={styles.infoLinkTouch}>
+              <Text style={styles.infoLinkText}>See how to click correct selfie</Text>
+              <Ionicons name="information-circle-outline" size={18} color="#787878" />
+            </TouchableOpacity>
+          </View>
+
+          <View style={styles.spacer} />
+
+          <View style={styles.page5BottomContainer}>
+            <TouchableOpacity
+              onPress={handleProfileCompleteFinal}
+              activeOpacity={0.85}
+              style={styles.continueBtnWrapper}
+            >
+              <LinearGradient
+                colors={['#FFF59D', '#F3D053', '#D4AF37', '#B8860B']}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 1 }}
+                style={styles.continueBtnGradient}
+              >
+                <Text style={styles.continueBtnTextActive}>Continue</Text>
+              </LinearGradient>
+            </TouchableOpacity>
+
+            <View style={styles.stepIndicatorRow}>
+              <View style={styles.stepDotInactive} />
+              <View style={styles.stepDotInactive} />
+              <View style={styles.stepDotInactive} />
+              <View style={styles.stepDotInactive} />
+              <View style={styles.stepDotInactive} />
+              <View style={styles.stepDotInactive} />
+              <View style={styles.stepDotInactive} />
+              <View style={styles.stepDotInactive} />
+              <View style={styles.stepDotInactive} />
+              <View style={styles.stepDotInactive} />
+              <View style={styles.stepDotActive} />
+              <View style={styles.stepDotInactive} />
+              <View style={styles.stepDotInactive} />
+            </View>
+          </View>
+        </SafeAreaView>
+      ) : step === 10 ? (
+        /* STEP 10: SELFIE VERIFICATION GUIDELINES SCREEN (Figma Node 770:205) */
+        <SafeAreaView style={styles.fullFlex}>
+          <View style={styles.page6TopBar}>
+            <TouchableOpacity onPress={() => setStep(9)} style={styles.backButton} activeOpacity={0.7}>
+              <Ionicons name="chevron-back" size={24} color="#FFFFFF" />
+            </TouchableOpacity>
+          </View>
+
+          <ScrollView style={styles.page10ScrollContent} showsVerticalScrollIndicator={false}>
+            <Text style={styles.badSelfieWarningTitle}>Don’t click selfies like this</Text>
+
+            <View style={styles.badSelfieGridContainer}>
+              {BAD_SELFIE_LABELS.map((label, index) => (
+                <View key={label} style={styles.badSelfieItemWrapper}>
+                  <View style={styles.badSelfieImageFrame}>
+                    <Image
+                      source={require('../../assets/images/selfie_good_example.png')}
+                      style={[
+                        styles.badSelfieImage,
+                        index === 1 && { opacity: 0.3 },
+                        index === 2 && { tintColor: '#333333' },
+                        index === 4 && { tintColor: '#1A1A1A' },
+                        index === 5 && { opacity: 0.2 },
+                      ]}
+                      resizeMode="cover"
+                    />
+                    <View style={styles.redCancelBadge}>
+                      <Ionicons name="close-circle" size={20} color="#FF0808" />
+                    </View>
+                  </View>
+                </View>
+              ))}
+            </View>
+
+            <View style={styles.goodSelfieSectionContainer}>
+              <View style={styles.goodSelfieAvatarWrapper}>
+                <Image
+                  source={require('../../assets/images/selfie_good_example.png')}
+                  style={styles.goodSelfieImage}
+                  resizeMode="cover"
+                />
+                <View style={styles.greenCheckBadge}>
+                  <Ionicons name="checkmark-circle" size={32} color="#16A34A" />
+                </View>
+              </View>
+
+              <Text style={styles.goodSelfieInstructionTitle}>Take clean, clear selfie</Text>
+            </View>
+          </ScrollView>
+
+          <View style={styles.page5BottomContainer}>
+            <TouchableOpacity
+              onPress={handleTakeSelfieNow}
+              activeOpacity={0.85}
+              style={styles.continueBtnWrapper}
+            >
+              <LinearGradient
+                colors={['#FFF59D', '#F3D053', '#D4AF37', '#B8860B']}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 1 }}
+                style={styles.continueBtnGradient}
+              >
+                <Text style={styles.continueBtnTextActive}>Take selfie now</Text>
+              </LinearGradient>
+            </TouchableOpacity>
+
+            <View style={styles.stepIndicatorRow}>
+              <View style={styles.stepDotInactive} />
+              <View style={styles.stepDotInactive} />
+              <View style={styles.stepDotInactive} />
+              <View style={styles.stepDotInactive} />
+              <View style={styles.stepDotInactive} />
+              <View style={styles.stepDotInactive} />
+              <View style={styles.stepDotInactive} />
+              <View style={styles.stepDotInactive} />
+              <View style={styles.stepDotInactive} />
+              <View style={styles.stepDotActive} />
+              <View style={styles.stepDotInactive} />
+              <View style={styles.stepDotInactive} />
+              <View style={styles.stepDotInactive} />
+            </View>
+          </View>
+        </SafeAreaView>
+      ) : step === 9 ? (
+        /* STEP 9: DELIVERY ONBOARDING CHECKLIST - STEP 2 ACTIVE (Figma Node 758:128) */
+        <SafeAreaView style={styles.fullFlex}>
+          <View style={styles.page4TopBar}>
+            <View style={styles.topBarRightGroup}>
+              <TouchableOpacity style={styles.helpButton} activeOpacity={0.8}>
+                <Ionicons name="call" size={14} color="#F2CA50" />
+                <Text style={styles.helpButtonText}>HELP</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={styles.moreButton} activeOpacity={0.8}>
+                <Ionicons name="ellipsis-vertical" size={20} color="#FFFFFF" />
+              </TouchableOpacity>
+            </View>
+          </View>
+
+          <View style={styles.mascotContainer}>
+            <Image
+              source={require('../../assets/images/rider_mascot.png')}
+              style={styles.mascotImage}
+              resizeMode="contain"
+            />
+          </View>
+
+          <Text style={styles.checklistHeadline}>
+            Become a delivery partner in 3 easy steps!
+          </Text>
+
+          <View style={styles.checklistCardsContainer}>
+            <View style={styles.completedStepCard}>
+              <View style={styles.cardHeaderRow}>
+                <View style={styles.completedCheckCircle}>
+                  <Ionicons name="checkmark-circle" size={22} color="#16A34A" />
+                </View>
+                <View style={styles.cardTextCol}>
+                  <Text style={styles.stepNumberLabelLocked}>STEP 1</Text>
+                  <Text style={styles.stepTitleTextActive}>Work Setting</Text>
+                  <Text style={styles.completedStatusText}>Completed</Text>
+                </View>
+              </View>
+
+              <Image
+                source={require('../../assets/images/helmet_graphic.png')}
+                style={styles.helmetGraphic}
+                resizeMode="contain"
+              />
+            </View>
+
+            <View style={styles.activeStepCard}>
+              <View style={styles.cardHeaderRow}>
+                <View style={styles.lockBadgeActive}>
+                  <Ionicons name="lock-open" size={13} color="#F2CA50" />
+                </View>
+                <View style={styles.cardTextCol}>
+                  <Text style={styles.stepNumberLabelActive}>STEP 2</Text>
+                  <Text style={styles.stepTitleTextActive}>Profile</Text>
+                  <Text style={styles.stepSubtextActive}>Uploads Aadhar and PAN details</Text>
+                </View>
+              </View>
+
+              <TouchableOpacity
+                onPress={handleStep2ProfileContinue}
+                activeOpacity={0.85}
+                style={styles.startNowButton}
+              >
+                <LinearGradient
+                  colors={['#FFF59D', '#F3D053', '#D4AF37', '#B8860B']}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 1 }}
+                  style={styles.gradientBtnContent}
+                >
+                  <Text style={styles.startNowText}>Continue</Text>
+                  <Ionicons name="chevron-forward" size={18} color="#3A2C00" />
+                </LinearGradient>
               </TouchableOpacity>
 
-              <View style={styles.topBarRightGroup}>
-                <TouchableOpacity style={styles.helpButton} activeOpacity={0.8}>
-                  <Ionicons name="call" size={14} color="#F2CA50" />
-                  <Text style={styles.helpButtonText}>HELP</Text>
-                </TouchableOpacity>
-                <TouchableOpacity style={styles.moreButton} activeOpacity={0.8}>
-                  <Ionicons name="ellipsis-vertical" size={20} color="#FFFFFF" />
-                </TouchableOpacity>
+              <Image
+                source={require('../../assets/images/profile_icon.png')}
+                style={styles.profileIconGraphicActive}
+                resizeMode="contain"
+              />
+            </View>
+
+            <View style={styles.lockedStepCard}>
+              <View style={styles.cardHeaderRow}>
+                <View style={styles.lockBadgeLocked}>
+                  <Ionicons name="lock-closed" size={13} color="#8D8D8D" />
+                </View>
+                <View style={styles.cardTextCol}>
+                  <Text style={styles.stepNumberLabelLocked}>STEP 3</Text>
+                  <Text style={styles.stepTitleTextLocked}>Pay Joining Fees</Text>
+                </View>
               </View>
+              <Image
+                source={require('../../assets/images/helmet_graphic.png')}
+                style={styles.kitBagGraphic}
+                resizeMode="contain"
+              />
             </View>
+          </View>
 
-            <View style={styles.progressLineBg}>
-              <View style={styles.progressLineFill} />
+          <View style={styles.stepIndicatorRow}>
+            <View style={styles.stepDotInactive} />
+            <View style={styles.stepDotInactive} />
+            <View style={styles.stepDotInactive} />
+            <View style={styles.stepDotInactive} />
+            <View style={styles.stepDotInactive} />
+            <View style={styles.stepDotInactive} />
+            <View style={styles.stepDotInactive} />
+            <View style={styles.stepDotInactive} />
+            <View style={styles.stepDotActive} />
+            <View style={styles.stepDotInactive} />
+            <View style={styles.stepDotInactive} />
+            <View style={styles.stepDotInactive} />
+            <View style={styles.stepDotInactive} />
+          </View>
+        </SafeAreaView>
+      ) : step === 8 ? (
+        /* STEP 8: SELECT DELIVERY CATEGORY SCREEN (Figma Node 732:142) */
+        <SafeAreaView style={styles.fullFlex}>
+          <View style={styles.page5TopBar}>
+            <TouchableOpacity onPress={() => setStep(7)} style={styles.backButton} activeOpacity={0.7}>
+              <Ionicons name="chevron-back" size={24} color="#FFFFFF" />
+            </TouchableOpacity>
+
+            <View style={styles.topBarRightGroup}>
+              <TouchableOpacity style={styles.helpButton} activeOpacity={0.8}>
+                <Ionicons name="call" size={14} color="#F2CA50" />
+                <Text style={styles.helpButtonText}>HELP</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={styles.moreButton} activeOpacity={0.8}>
+                <Ionicons name="ellipsis-vertical" size={20} color="#FFFFFF" />
+              </TouchableOpacity>
             </View>
+          </View>
 
-            <View style={styles.page7TitleSection}>
-              <Text style={styles.page7Title}>Select the area you want to work in</Text>
-              <Text style={styles.page7Subtitle}>
-                Select area on the basis of earnings and distance from your location.
-              </Text>
+          <View style={styles.progressLineBg}>
+            <View style={[styles.progressLineFill, { width: '65%' }]} />
+          </View>
+
+          <View style={styles.page7TitleSection}>
+            <Text style={styles.page7Title}>Select the area you would like to deliver</Text>
+            <Text style={styles.page7Subtitle}>
+              Please select the category where you want to work under
+            </Text>
+          </View>
+
+          <View style={styles.page7ZoneCardsContainer}>
+            <TouchableOpacity
+              activeOpacity={0.85}
+              onPress={() => setSelectedCategory('food_delivery')}
+              style={[
+                styles.activeZoneCard,
+                selectedCategory === 'food_delivery' && styles.zoneCardHighlighted,
+              ]}
+            >
+              <View style={styles.bestZoneBadge}>
+                <LinearGradient
+                  colors={['#E0A900', '#FFDB6D']}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 1 }}
+                  style={styles.bestZoneBadgeGradient}
+                >
+                  <Text style={styles.bestZoneBadgeText}>🎉 Limited offer join at ₹ 0</Text>
+                </LinearGradient>
+              </View>
+
+              <View style={[styles.zoneCardHeaderRow, { marginTop: 8 }]}>
+                <View style={styles.zoneCardLeftGroup}>
+                  <View
+                    style={[
+                      styles.vehicleRadioOuter,
+                      selectedCategory === 'food_delivery'
+                        ? styles.radioOuterSelected
+                        : styles.radioOuterUnselected,
+                    ]}
+                  >
+                    {selectedCategory === 'food_delivery' && <View style={styles.radioInnerSelected} />}
+                  </View>
+
+                  <View style={styles.zoneTextCol}>
+                    <Text style={styles.zoneNameTextActive}>Food Delivery</Text>
+                    <Text style={styles.weeklyEarningsText}>
+                      All orders in your selection and nearby areas
+                    </Text>
+
+                    <Text style={[styles.minimumGuaranteeText, { marginTop: 6 }]}>
+                      ₹4,000 <Text style={styles.guaranteeSubLabel}>Minimum Guarantee</Text>
+                    </Text>
+
+                    <TouchableOpacity activeOpacity={0.7} style={styles.learnMoreRow}>
+                      <Ionicons name="play-circle" size={16} color="#F2CA50" />
+                      <Text style={styles.learnMoreText}>Learn More</Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
+
+                <Image
+                  source={require('../../assets/images/food_bowl.png')}
+                  style={styles.foodBowlImage}
+                  resizeMode="contain"
+                />
+              </View>
+            </TouchableOpacity>
+          </View>
+
+          <View style={styles.spacer} />
+
+          <View style={styles.page5BottomContainer}>
+            <TouchableOpacity
+              onPress={handleCategorySelectConfirm}
+              activeOpacity={0.85}
+              disabled={!selectedCategory}
+              style={[
+                styles.continueBtnWrapper,
+                !selectedCategory && styles.disabledContinueBtn,
+              ]}
+            >
+              {selectedCategory ? (
+                <LinearGradient
+                  colors={['#FFF59D', '#F3D053', '#D4AF37', '#B8860B']}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 1 }}
+                  style={styles.continueBtnGradient}
+                >
+                  <Text style={styles.continueBtnTextActive}>Continue</Text>
+                </LinearGradient>
+              ) : (
+                <View style={styles.continueBtnGradient}>
+                  <Text style={styles.continueBtnTextDisabled}>Continue</Text>
+                </View>
+              )}
+            </TouchableOpacity>
+
+            <View style={styles.stepIndicatorRow}>
+              <View style={styles.stepDotInactive} />
+              <View style={styles.stepDotInactive} />
+              <View style={styles.stepDotInactive} />
+              <View style={styles.stepDotInactive} />
+              <View style={styles.stepDotInactive} />
+              <View style={styles.stepDotInactive} />
+              <View style={styles.stepDotInactive} />
+              <View style={styles.stepDotActive} />
+              <View style={styles.stepDotInactive} />
+              <View style={styles.stepDotInactive} />
+              <View style={styles.stepDotInactive} />
+              <View style={styles.stepDotInactive} />
+              <View style={styles.stepDotInactive} />
             </View>
+          </View>
+        </SafeAreaView>
+      ) : step === 7 ? (
+        /* STEP 7: SELECT WORK AREA / ZONE SCREEN (Figma Node 703:192) */
+        <SafeAreaView style={styles.fullFlex}>
+          <View style={styles.page5TopBar}>
+            <TouchableOpacity onPress={() => setStep(6)} style={styles.backButton} activeOpacity={0.7}>
+              <Ionicons name="chevron-back" size={24} color="#FFFFFF" />
+            </TouchableOpacity>
 
-            <View style={styles.page7ZoneCardsContainer}>
-              {(() => {
-                const activeZones = zonesList;
+            <View style={styles.topBarRightGroup}>
+              <TouchableOpacity style={styles.helpButton} activeOpacity={0.8}>
+                <Ionicons name="call" size={14} color="#F2CA50" />
+                <Text style={styles.helpButtonText}>HELP</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={styles.moreButton} activeOpacity={0.8}>
+                <Ionicons name="ellipsis-vertical" size={20} color="#FFFFFF" />
+              </TouchableOpacity>
+            </View>
+          </View>
 
-                if (activeZones.length === 0) {
+          <View style={styles.progressLineBg}>
+            <View style={styles.progressLineFill} />
+          </View>
+
+          <View style={styles.page7TitleSection}>
+            <Text style={styles.page7Title}>Select the area you want to work in</Text>
+            <Text style={styles.page7Subtitle}>
+              Select area on the basis of earnings and distance from your location.
+            </Text>
+          </View>
+
+          <View style={styles.page7ZoneCardsContainer}>
+            {(() => {
+              const activeZones = zonesList;
+
+              if (activeZones.length === 0) {
+                return (
+                  <View style={{ alignItems: 'center', marginTop: 24, gap: 10 }}>
+                    <Text style={{ color: '#A6A6A6', textAlign: 'center', fontSize: 14 }}>
+                      {isLoadingZones
+                        ? `Loading zones${selectedCity ? ` for ${selectedCity}` : ''}...`
+                        : zonesError || `No active zones found${selectedCity ? ` for ${selectedCity}` : ''}.`}
+                    </Text>
+                    {!isLoadingZones && selectedCity && (
+                      <TouchableOpacity
+                        onPress={() => loadZonesForCity(selectedCity)}
+                        style={{
+                          paddingHorizontal: 16,
+                          paddingVertical: 8,
+                          borderRadius: 10,
+                          borderWidth: 1,
+                          borderColor: '#F2CA50',
+                        }}
+                      >
+                        <Text style={{ color: '#F2CA50', fontWeight: '700', fontSize: 13 }}>
+                          Retry loading zones
+                        </Text>
+                      </TouchableOpacity>
+                    )}
+                  </View>
+                );
+              }
+
+              return activeZones.map((zone) => {
+                const isSelected = selectedZone === zone.id;
+
+                if (zone.isOpen) {
                   return (
-                    <View style={{ alignItems: 'center', marginTop: 24, gap: 10 }}>
-                      <Text style={{ color: '#A6A6A6', textAlign: 'center', fontSize: 14 }}>
-                        {isLoadingZones
-                          ? `Loading zones${selectedCity ? ` for ${selectedCity}` : ''}...`
-                          : zonesError || `No active zones found${selectedCity ? ` for ${selectedCity}` : ''}.`}
-                      </Text>
-                      {!isLoadingZones && selectedCity && (
-                        <TouchableOpacity
-                          onPress={() => loadZonesForCity(selectedCity)}
-                          style={{
-                            paddingHorizontal: 16,
-                            paddingVertical: 8,
-                            borderRadius: 10,
-                            borderWidth: 1,
-                            borderColor: '#F2CA50',
-                          }}
-                        >
-                          <Text style={{ color: '#F2CA50', fontWeight: '700', fontSize: 13 }}>
-                            Retry loading zones
-                          </Text>
-                        </TouchableOpacity>
+                    <TouchableOpacity
+                      key={zone.id}
+                      activeOpacity={0.85}
+                      onPress={() => setSelectedZone(zone.id)}
+                      style={[
+                        styles.activeZoneCard,
+                        isSelected && styles.zoneCardHighlighted,
+                      ]}
+                    >
+                      {zone.isBestZone && (
+                        <View style={styles.bestZoneBadge}>
+                          <LinearGradient
+                            colors={['#E0A900', '#FFDB6D']}
+                            start={{ x: 0, y: 0 }}
+                            end={{ x: 1, y: 1 }}
+                            style={styles.bestZoneBadgeGradient}
+                          >
+                            <Text style={styles.bestZoneBadgeText}>Best zone</Text>
+                          </LinearGradient>
+                        </View>
                       )}
+
+                      <View style={styles.zoneCardHeaderRow}>
+                        <View style={styles.zoneCardLeftGroup}>
+                          <View
+                            style={[
+                              styles.vehicleRadioOuter,
+                              isSelected ? styles.radioOuterSelected : styles.radioOuterUnselected,
+                            ]}
+                          >
+                            {isSelected && <View style={styles.radioInnerSelected} />}
+                          </View>
+                          <View style={styles.zoneTextCol}>
+                            <Text style={styles.zoneNameTextActive}>{zone.name}</Text>
+                            <Text style={styles.minimumGuaranteeText}>
+                              {zone.minGuarantee} <Text style={styles.guaranteeSubLabel}>Minimum Guarantee</Text>
+                            </Text>
+                            <Text style={styles.weeklyEarningsText}>{zone.weeklyEarnings}</Text>
+                          </View>
+                        </View>
+
+                        <View style={styles.distanceBadgeRow}>
+                          <Ionicons name="navigate-outline" size={14} color="#8D8D8D" />
+                          <Text style={styles.distanceText}>{zone.distance}</Text>
+                        </View>
+                      </View>
+                    </TouchableOpacity>
+                  );
+                } else {
+                  return (
+                    <View key={zone.id} style={styles.lockedZoneCard}>
+                      <Text style={styles.noOpeningWarningText}>{zone.noOpeningReason || 'No opening currently'}</Text>
+
+                      <View style={styles.zoneCardHeaderRow}>
+                        <View style={styles.zoneCardLeftGroup}>
+                          <View style={styles.radioOuterUnselected} />
+                          <View style={styles.zoneTextCol}>
+                            <Text style={styles.zoneNameTextLocked}>{zone.name}</Text>
+                            <Text style={styles.minimumGuaranteeText}>
+                              {zone.minGuarantee} <Text style={styles.guaranteeSubLabel}>Minimum Guarantee</Text>
+                            </Text>
+                            <Text style={styles.weeklyEarningsTextDisabled}>{zone.weeklyEarnings}</Text>
+                          </View>
+                        </View>
+
+                        <View style={styles.distanceBadgeRow}>
+                          <Ionicons name="navigate-outline" size={14} color="#8D8D8D" />
+                          <Text style={styles.distanceText}>{zone.distance}</Text>
+                        </View>
+                      </View>
                     </View>
                   );
                 }
+              });
+            })()}
 
-                return activeZones.map((zone) => {
-                  const isSelected = selectedZone === zone.id;
-
-                  if (zone.isOpen) {
-                    return (
-                      <TouchableOpacity
-                        key={zone.id}
-                        activeOpacity={0.85}
-                        onPress={() => setSelectedZone(zone.id)}
-                        style={[
-                          styles.activeZoneCard,
-                          isSelected && styles.zoneCardHighlighted,
-                        ]}
-                      >
-                        {zone.isBestZone && (
-                          <View style={styles.bestZoneBadge}>
-                            <LinearGradient
-                              colors={['#E0A900', '#FFDB6D']}
-                              start={{ x: 0, y: 0 }}
-                              end={{ x: 1, y: 1 }}
-                              style={styles.bestZoneBadgeGradient}
-                            >
-                              <Text style={styles.bestZoneBadgeText}>Best zone</Text>
-                            </LinearGradient>
-                          </View>
-                        )}
-
-                        <View style={styles.zoneCardHeaderRow}>
-                          <View style={styles.zoneCardLeftGroup}>
-                            <View
-                              style={[
-                                styles.vehicleRadioOuter,
-                                isSelected ? styles.radioOuterSelected : styles.radioOuterUnselected,
-                              ]}
-                            >
-                              {isSelected && <View style={styles.radioInnerSelected} />}
-                            </View>
-                            <View style={styles.zoneTextCol}>
-                              <Text style={styles.zoneNameTextActive}>{zone.name}</Text>
-                              <Text style={styles.minimumGuaranteeText}>
-                                {zone.minGuarantee} <Text style={styles.guaranteeSubLabel}>Minimum Guarantee</Text>
-                              </Text>
-                              <Text style={styles.weeklyEarningsText}>{zone.weeklyEarnings}</Text>
-                            </View>
-                          </View>
-
-                          <View style={styles.distanceBadgeRow}>
-                            <Ionicons name="navigate-outline" size={14} color="#8D8D8D" />
-                            <Text style={styles.distanceText}>{zone.distance}</Text>
-                          </View>
-                        </View>
-                      </TouchableOpacity>
-                    );
-                  } else {
-                    return (
-                      <View key={zone.id} style={styles.lockedZoneCard}>
-                        <Text style={styles.noOpeningWarningText}>{zone.noOpeningReason || 'No opening currently'}</Text>
-
-                        <View style={styles.zoneCardHeaderRow}>
-                          <View style={styles.zoneCardLeftGroup}>
-                            <View style={styles.radioOuterUnselected} />
-                            <View style={styles.zoneTextCol}>
-                              <Text style={styles.zoneNameTextLocked}>{zone.name}</Text>
-                              <Text style={styles.minimumGuaranteeText}>
-                                {zone.minGuarantee} <Text style={styles.guaranteeSubLabel}>Minimum Guarantee</Text>
-                              </Text>
-                              <Text style={styles.weeklyEarningsTextDisabled}>{zone.weeklyEarnings}</Text>
-                            </View>
-                          </View>
-
-                          <View style={styles.distanceBadgeRow}>
-                            <Ionicons name="navigate-outline" size={14} color="#8D8D8D" />
-                            <Text style={styles.distanceText}>{zone.distance}</Text>
-                          </View>
-                        </View>
-                      </View>
-                    );
-                  }
-                });
-              })()}
-
-              <View style={styles.cantFindZoneCard}>
-                <Text style={styles.cantFindText}>Can’t find your zone?</Text>
-                <TouchableOpacity onPress={() => setStep(6)} activeOpacity={0.7}>
-                  <Text style={styles.changeCityLinkText}>Change city?</Text>
-                </TouchableOpacity>
-              </View>
-            </View>
-
-            <View style={styles.spacer} />
-
-            <View style={styles.page5BottomContainer}>
-              <TouchableOpacity
-                onPress={handleZoneSelectConfirm}
-                activeOpacity={0.85}
-                disabled={!selectedZone}
-                style={[
-                  styles.continueBtnWrapper,
-                  !selectedZone && styles.disabledContinueBtn,
-                ]}
-              >
-                {selectedZone ? (
-                  <LinearGradient
-                    colors={['#FFF59D', '#F3D053', '#D4AF37', '#B8860B']}
-                    start={{ x: 0, y: 0 }}
-                    end={{ x: 1, y: 1 }}
-                    style={styles.continueBtnGradient}
-                  >
-                    <Text style={styles.continueBtnTextActive}>Continue</Text>
-                  </LinearGradient>
-                ) : (
-                  <View style={styles.continueBtnGradient}>
-                    <Text style={styles.continueBtnTextDisabled}>Continue</Text>
-                  </View>
-                )}
+            <View style={styles.cantFindZoneCard}>
+              <Text style={styles.cantFindText}>Can’t find your zone?</Text>
+              <TouchableOpacity onPress={() => setStep(6)} activeOpacity={0.7}>
+                <Text style={styles.changeCityLinkText}>Change city?</Text>
               </TouchableOpacity>
-
-              <View style={styles.stepIndicatorRow}>
-                <View style={styles.stepDotInactive} />
-                <View style={styles.stepDotInactive} />
-                <View style={styles.stepDotInactive} />
-                <View style={styles.stepDotInactive} />
-                <View style={styles.stepDotInactive} />
-                <View style={styles.stepDotInactive} />
-                <View style={styles.stepDotActive} />
-                <View style={styles.stepDotInactive} />
-                <View style={styles.stepDotInactive} />
-                <View style={styles.stepDotInactive} />
-                <View style={styles.stepDotInactive} />
-                <View style={styles.stepDotInactive} />
-                <View style={styles.stepDotInactive} />
-              </View>
             </View>
-          </SafeAreaView>
-        ) : step === 6 ? (
-          /* STEP 6: SELECT CITY TO WORK SCREEN (Figma Node 642:336) */
-          <SafeAreaView style={styles.fullFlex}>
-            <KeyboardAvoidingView
-              style={styles.fullFlex}
-              behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+          </View>
+
+          <View style={styles.spacer} />
+
+          <View style={styles.page5BottomContainer}>
+            <TouchableOpacity
+              onPress={handleZoneSelectConfirm}
+              activeOpacity={0.85}
+              disabled={!selectedZone}
+              style={[
+                styles.continueBtnWrapper,
+                !selectedZone && styles.disabledContinueBtn,
+              ]}
             >
+              {selectedZone ? (
+                <LinearGradient
+                  colors={['#FFF59D', '#F3D053', '#D4AF37', '#B8860B']}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 1 }}
+                  style={styles.continueBtnGradient}
+                >
+                  <Text style={styles.continueBtnTextActive}>Continue</Text>
+                </LinearGradient>
+              ) : (
+                <View style={styles.continueBtnGradient}>
+                  <Text style={styles.continueBtnTextDisabled}>Continue</Text>
+                </View>
+              )}
+            </TouchableOpacity>
+
+            <View style={styles.stepIndicatorRow}>
+              <View style={styles.stepDotInactive} />
+              <View style={styles.stepDotInactive} />
+              <View style={styles.stepDotInactive} />
+              <View style={styles.stepDotInactive} />
+              <View style={styles.stepDotInactive} />
+              <View style={styles.stepDotInactive} />
+              <View style={styles.stepDotActive} />
+              <View style={styles.stepDotInactive} />
+              <View style={styles.stepDotInactive} />
+              <View style={styles.stepDotInactive} />
+              <View style={styles.stepDotInactive} />
+              <View style={styles.stepDotInactive} />
+              <View style={styles.stepDotInactive} />
+            </View>
+          </View>
+        </SafeAreaView>
+      ) : step === 6 ? (
+        /* STEP 6: SELECT CITY TO WORK SCREEN (Figma Node 642:336) */
+        <SafeAreaView style={styles.fullFlex}>
+          <KeyboardAvoidingView
+            style={styles.fullFlex}
+            behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+          >
             <View style={styles.page6TopBar}>
               <TouchableOpacity onPress={() => setStep(5)} style={styles.backButton} activeOpacity={0.7}>
                 <Ionicons name="chevron-back" size={24} color="#FFFFFF" />
@@ -3374,256 +3392,139 @@ export default function OnboardingScreen() {
                 <View style={styles.stepDotInactive} />
               </View>
             </View>
-            </KeyboardAvoidingView>
-          </SafeAreaView>
-        ) : step === 5 ? (
-          /* STEP 5: SELECT VEHICLE TYPE SCREEN (Figma Node 637:188) */
-          <SafeAreaView style={styles.fullFlex}>
-            <View style={styles.page5TopBar}>
-              <TouchableOpacity onPress={() => setStep(4)} style={styles.backButton} activeOpacity={0.7}>
-                <Ionicons name="chevron-back" size={24} color="#FFFFFF" />
+          </KeyboardAvoidingView>
+        </SafeAreaView>
+      ) : step === 5 ? (
+        /* STEP 5: SELECT VEHICLE TYPE SCREEN (Figma Node 637:188) */
+        <SafeAreaView style={styles.fullFlex}>
+          <View style={styles.page5TopBar}>
+            <TouchableOpacity onPress={() => setStep(4)} style={styles.backButton} activeOpacity={0.7}>
+              <Ionicons name="chevron-back" size={24} color="#FFFFFF" />
+            </TouchableOpacity>
+
+            <View style={styles.topBarRightGroup}>
+              <TouchableOpacity style={styles.helpButton} activeOpacity={0.8}>
+                <Ionicons name="call" size={14} color="#F2CA50" />
+                <Text style={styles.helpButtonText}>HELP</Text>
               </TouchableOpacity>
-
-              <View style={styles.topBarRightGroup}>
-                <TouchableOpacity style={styles.helpButton} activeOpacity={0.8}>
-                  <Ionicons name="call" size={14} color="#F2CA50" />
-                  <Text style={styles.helpButtonText}>HELP</Text>
-                </TouchableOpacity>
-                <TouchableOpacity style={styles.moreButton} activeOpacity={0.8}>
-                  <Ionicons name="ellipsis-vertical" size={20} color="#FFFFFF" />
-                </TouchableOpacity>
-              </View>
+              <TouchableOpacity style={styles.moreButton} activeOpacity={0.8}>
+                <Ionicons name="ellipsis-vertical" size={20} color="#FFFFFF" />
+              </TouchableOpacity>
             </View>
+          </View>
 
-            <View style={styles.topDivider} />
+          <View style={styles.topDivider} />
 
-            <View style={styles.page5TitleSection}>
-              <Text style={styles.page5Title}>Select vehicle type</Text>
-              <Text style={styles.page5Subtitle}>Your selection can only be changed after 30 days</Text>
-            </View>
+          <View style={styles.page5TitleSection}>
+            <Text style={styles.page5Title}>Select vehicle type</Text>
+            <Text style={styles.page5Subtitle}>Your selection can only be changed after 30 days</Text>
+          </View>
 
-            <View style={styles.vehicleCardContainer}>
-              <TouchableOpacity
-                activeOpacity={0.8}
-                onPress={() => setSelectedVehicle('petrol')}
-                style={styles.vehicleOptionRow}
-              >
-                <View style={styles.vehicleLeftGroup}>
-                  <View
-                    style={[
-                      styles.vehicleRadioOuter,
-                      selectedVehicle === 'petrol' ? styles.radioOuterSelected : styles.radioOuterUnselected,
-                    ]}
-                  >
-                    {selectedVehicle === 'petrol' && <View style={styles.radioInnerSelected} />}
-                  </View>
-                  <Text style={styles.vehicleOptionTitle}>Petrol</Text>
+          <View style={styles.vehicleCardContainer}>
+            <TouchableOpacity
+              activeOpacity={0.8}
+              onPress={() => setSelectedVehicle('petrol')}
+              style={styles.vehicleOptionRow}
+            >
+              <View style={styles.vehicleLeftGroup}>
+                <View
+                  style={[
+                    styles.vehicleRadioOuter,
+                    selectedVehicle === 'petrol' ? styles.radioOuterSelected : styles.radioOuterUnselected,
+                  ]}
+                >
+                  {selectedVehicle === 'petrol' && <View style={styles.radioInnerSelected} />}
                 </View>
-                <Image
-                  source={require('../../assets/images/vehicle_petrol_bike.png')}
-                  style={styles.vehicleGraphicImage}
-                  resizeMode="contain"
-                />
-              </TouchableOpacity>
-
-              <View style={styles.optionDottedDivider} />
-
-              <TouchableOpacity
-                activeOpacity={0.8}
-                onPress={() => setSelectedVehicle('electric')}
-                style={styles.vehicleOptionRow}
-              >
-                <View style={styles.vehicleLeftGroup}>
-                  <View
-                    style={[
-                      styles.vehicleRadioOuter,
-                      selectedVehicle === 'electric' ? styles.radioOuterSelected : styles.radioOuterUnselected,
-                    ]}
-                  >
-                    {selectedVehicle === 'electric' && <View style={styles.radioInnerSelected} />}
-                  </View>
-                  <Text style={styles.vehicleOptionTitle}>Electric</Text>
-                </View>
-                <Image
-                  source={require('../../assets/images/vehicle_electric_scooty.png')}
-                  style={styles.vehicleGraphicImage}
-                  resizeMode="contain"
-                />
-              </TouchableOpacity>
-
-              <View style={styles.optionDottedDivider} />
-
-              <TouchableOpacity
-                activeOpacity={0.8}
-                onPress={() => setSelectedVehicle('none')}
-                style={styles.vehicleOptionRow}
-              >
-                <View style={styles.vehicleLeftGroup}>
-                  <View
-                    style={[
-                      styles.vehicleRadioOuter,
-                      selectedVehicle === 'none' ? styles.radioOuterSelected : styles.radioOuterUnselected,
-                    ]}
-                  >
-                    {selectedVehicle === 'none' && <View style={styles.radioInnerSelected} />}
-                  </View>
-                  <View style={styles.noVehicleTextCol}>
-                    <Text style={styles.vehicleOptionTitle}>I don't have a vehicle</Text>
-                    <Text style={styles.noVehicleSubtext}>
-                      My Quro will help you find the best vehicle rental deals
-                    </Text>
-                  </View>
-                </View>
-              </TouchableOpacity>
-            </View>
-
-            <View style={styles.spacer} />
-
-            <View style={styles.page5BottomContainer}>
-              <TouchableOpacity
-                onPress={handleVehicleContinue}
-                activeOpacity={0.85}
-                disabled={!selectedVehicle}
-                style={[
-                  styles.continueBtnWrapper,
-                  !selectedVehicle && styles.disabledContinueBtn,
-                ]}
-              >
-                {selectedVehicle ? (
-                  <LinearGradient
-                    colors={['#FFF59D', '#F3D053', '#D4AF37', '#B8860B']}
-                    start={{ x: 0, y: 0 }}
-                    end={{ x: 1, y: 1 }}
-                    style={styles.continueBtnGradient}
-                  >
-                    <Text style={styles.continueBtnTextActive}>Continue</Text>
-                  </LinearGradient>
-                ) : (
-                  <View style={styles.continueBtnGradient}>
-                    <Text style={styles.continueBtnTextDisabled}>Continue</Text>
-                  </View>
-                )}
-              </TouchableOpacity>
-
-              <View style={styles.stepIndicatorRow}>
-                <View style={styles.stepDotInactive} />
-                <View style={styles.stepDotInactive} />
-                <View style={styles.stepDotInactive} />
-                <View style={styles.stepDotInactive} />
-                <View style={styles.stepDotActive} />
-                <View style={styles.stepDotInactive} />
-                <View style={styles.stepDotInactive} />
-                <View style={styles.stepDotInactive} />
-                <View style={styles.stepDotInactive} />
-                <View style={styles.stepDotInactive} />
-                <View style={styles.stepDotInactive} />
-                <View style={styles.stepDotInactive} />
-                <View style={styles.stepDotInactive} />
+                <Text style={styles.vehicleOptionTitle}>Petrol</Text>
               </View>
-            </View>
-          </SafeAreaView>
-        ) : step === 4 ? (
-          /* STEP 4: DELIVERY ONBOARDING CHECKLIST SCREEN (Figma Node 591:366) */
-          <SafeAreaView style={styles.fullFlex}>
-            <View style={styles.page4TopBar}>
-              <View style={styles.topBarRightGroup}>
-                <TouchableOpacity style={styles.helpButton} activeOpacity={0.8}>
-                  <Ionicons name="call" size={14} color="#F2CA50" />
-                  <Text style={styles.helpButtonText}>HELP</Text>
-                </TouchableOpacity>
-                <TouchableOpacity style={styles.moreButton} activeOpacity={0.8}>
-                  <Ionicons name="ellipsis-vertical" size={20} color="#FFFFFF" />
-                </TouchableOpacity>
-              </View>
-            </View>
-
-            <View style={styles.mascotContainer}>
               <Image
-                source={require('../../assets/images/rider_mascot.png')}
-                style={styles.mascotImage}
+                source={require('../../assets/images/vehicle_petrol_bike.png')}
+                style={styles.vehicleGraphicImage}
                 resizeMode="contain"
               />
-            </View>
+            </TouchableOpacity>
 
-            <Text style={styles.checklistHeadline}>
-              Become a delivery partner in 3 easy steps!
-            </Text>
+            <View style={styles.optionDottedDivider} />
 
-            <View style={styles.checklistCardsContainer}>
-              {/* STEP 1 CARD: Work Settings (ACTIVE) */}
-              <View style={styles.activeStepCard}>
-                <View style={styles.cardHeaderRow}>
-                  <View style={styles.lockBadgeActive}>
-                    <Ionicons name="lock-open" size={13} color="#F2CA50" />
-                  </View>
-                  <View style={styles.cardTextCol}>
-                    <Text style={styles.stepNumberLabelActive}>STEP 1</Text>
-                    <Text style={styles.stepTitleTextActive}>Work Settings</Text>
-                  </View>
-                </View>
-
-                <TouchableOpacity
-                  onPress={handleWorkSettingsStart}
-                  activeOpacity={0.85}
-                  style={styles.startNowButton}
+            <TouchableOpacity
+              activeOpacity={0.8}
+              onPress={() => setSelectedVehicle('electric')}
+              style={styles.vehicleOptionRow}
+            >
+              <View style={styles.vehicleLeftGroup}>
+                <View
+                  style={[
+                    styles.vehicleRadioOuter,
+                    selectedVehicle === 'electric' ? styles.radioOuterSelected : styles.radioOuterUnselected,
+                  ]}
                 >
-                  <LinearGradient
-                    colors={['#FFF59D', '#F3D053', '#D4AF37', '#B8860B']}
-                    start={{ x: 0, y: 0 }}
-                    end={{ x: 1, y: 1 }}
-                    style={styles.gradientBtnContent}
-                  >
-                    <Text style={styles.startNowText}>Start now</Text>
-                    <Ionicons name="arrow-forward" size={18} color="#3A2C00" />
-                  </LinearGradient>
-                </TouchableOpacity>
-
-                <Image
-                  source={require('../../assets/images/helmet_graphic.png')}
-                  style={styles.helmetGraphic}
-                  resizeMode="contain"
-                />
-              </View>
-
-              {/* STEP 2 CARD: Profile (LOCKED) */}
-              <View style={styles.lockedStepCard}>
-                <View style={styles.cardHeaderRow}>
-                  <View style={styles.lockBadgeLocked}>
-                    <Ionicons name="lock-closed" size={13} color="#8D8D8D" />
-                  </View>
-                  <View style={styles.cardTextCol}>
-                    <Text style={styles.stepNumberLabelLocked}>STEP 2</Text>
-                    <Text style={styles.stepTitleTextLocked}>Profile</Text>
-                    <Text style={styles.stepSubtextLocked}>Uploads Aadhar and PAN details</Text>
-                  </View>
+                  {selectedVehicle === 'electric' && <View style={styles.radioInnerSelected} />}
                 </View>
-                <Image
-                  source={require('../../assets/images/profile_icon.png')}
-                  style={styles.profileIconGraphic}
-                  resizeMode="contain"
-                />
+                <Text style={styles.vehicleOptionTitle}>Electric</Text>
               </View>
+              <Image
+                source={require('../../assets/images/vehicle_electric_scooty.png')}
+                style={styles.vehicleGraphicImage}
+                resizeMode="contain"
+              />
+            </TouchableOpacity>
 
-              {/* STEP 3 CARD: Order Kit (LOCKED) */}
-              <View style={styles.lockedStepCard}>
-                <View style={styles.cardHeaderRow}>
-                  <View style={styles.lockBadgeLocked}>
-                    <Ionicons name="lock-closed" size={13} color="#8D8D8D" />
-                  </View>
-                  <View style={styles.cardTextCol}>
-                    <Text style={styles.stepNumberLabelLocked}>STEP 3</Text>
-                    <Text style={styles.stepTitleTextLocked}>Order My Quro deliver Kit</Text>
-                  </View>
+            <View style={styles.optionDottedDivider} />
+
+            <TouchableOpacity
+              activeOpacity={0.8}
+              onPress={() => setSelectedVehicle('none')}
+              style={styles.vehicleOptionRow}
+            >
+              <View style={styles.vehicleLeftGroup}>
+                <View
+                  style={[
+                    styles.vehicleRadioOuter,
+                    selectedVehicle === 'none' ? styles.radioOuterSelected : styles.radioOuterUnselected,
+                  ]}
+                >
+                  {selectedVehicle === 'none' && <View style={styles.radioInnerSelected} />}
                 </View>
-                <Image
-                  source={require('../../assets/images/helmet_graphic.png')}
-                  style={styles.kitBagGraphic}
-                  resizeMode="contain"
-                />
+                <View style={styles.noVehicleTextCol}>
+                  <Text style={styles.vehicleOptionTitle}>I don't have a vehicle</Text>
+                  <Text style={styles.noVehicleSubtext}>
+                    My Quro will help you find the best vehicle rental deals
+                  </Text>
+                </View>
               </View>
-            </View>
+            </TouchableOpacity>
+          </View>
+
+          <View style={styles.spacer} />
+
+          <View style={styles.page5BottomContainer}>
+            <TouchableOpacity
+              onPress={handleVehicleContinue}
+              activeOpacity={0.85}
+              disabled={!selectedVehicle}
+              style={[
+                styles.continueBtnWrapper,
+                !selectedVehicle && styles.disabledContinueBtn,
+              ]}
+            >
+              {selectedVehicle ? (
+                <LinearGradient
+                  colors={['#FFF59D', '#F3D053', '#D4AF37', '#B8860B']}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 1 }}
+                  style={styles.continueBtnGradient}
+                >
+                  <Text style={styles.continueBtnTextActive}>Continue</Text>
+                </LinearGradient>
+              ) : (
+                <View style={styles.continueBtnGradient}>
+                  <Text style={styles.continueBtnTextDisabled}>Continue</Text>
+                </View>
+              )}
+            </TouchableOpacity>
 
             <View style={styles.stepIndicatorRow}>
+              <View style={styles.stepDotInactive} />
               <View style={styles.stepDotInactive} />
               <View style={styles.stepDotInactive} />
               <View style={styles.stepDotInactive} />
@@ -3636,161 +3537,266 @@ export default function OnboardingScreen() {
               <View style={styles.stepDotInactive} />
               <View style={styles.stepDotInactive} />
               <View style={styles.stepDotInactive} />
-              <View style={styles.stepDotInactive} />
             </View>
-          </SafeAreaView>
-        ) : step === 3 ? (
-          /* STEP 3: PHONE NUMBER / GET STARTED SCREEN (Figma Node 424:273) */
-          <KeyboardAvoidingView
-            style={styles.fullFlex}
-            behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-            keyboardVerticalOffset={Platform.OS === 'ios' ? 0 : 12}
-          >
-            <ScrollView
-              ref={page3ScrollRef}
-              contentContainerStyle={{
-                flexGrow: 1,
-                justifyContent: isKeyboardVisible ? 'flex-start' : 'space-between',
-                paddingBottom: Math.max(insets.bottom, 16),
-              }}
-              keyboardShouldPersistTaps="handled"
-              showsVerticalScrollIndicator={false}
-              bounces={false}
-            >
-              <View style={styles.page3Container}>
-                <View
-                  style={[
-                    styles.page3HeroContainer,
-                    {
-                      height: isKeyboardVisible
-                        ? Math.max(80, Math.min(windowHeight * 0.16, 130))
-                        : Math.min(windowHeight * (pinMode === 'create' ? 0.34 : 0.44), 360),
-                    },
-                  ]}
+          </View>
+        </SafeAreaView>
+      ) : step === 4 ? (
+        /* STEP 4: DELIVERY ONBOARDING CHECKLIST SCREEN (Figma Node 591:366) */
+        <SafeAreaView style={styles.fullFlex}>
+          <View style={styles.page4TopBar}>
+            <View style={styles.topBarRightGroup}>
+              <TouchableOpacity style={styles.helpButton} activeOpacity={0.8}>
+                <Ionicons name="call" size={14} color="#F2CA50" />
+                <Text style={styles.helpButtonText}>HELP</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={styles.moreButton} activeOpacity={0.8}>
+                <Ionicons name="ellipsis-vertical" size={20} color="#FFFFFF" />
+              </TouchableOpacity>
+            </View>
+          </View>
+
+          <View style={styles.mascotContainer}>
+            <Image
+              source={require('../../assets/images/rider_mascot.png')}
+              style={styles.mascotImage}
+              resizeMode="contain"
+            />
+          </View>
+
+          <Text style={styles.checklistHeadline}>
+            Become a delivery partner in 3 easy steps!
+          </Text>
+
+          <View style={styles.checklistCardsContainer}>
+            {/* STEP 1 CARD: Work Settings (ACTIVE) */}
+            <View style={styles.activeStepCard}>
+              <View style={styles.cardHeaderRow}>
+                <View style={styles.lockBadgeActive}>
+                  <Ionicons name="lock-open" size={13} color="#F2CA50" />
+                </View>
+                <View style={styles.cardTextCol}>
+                  <Text style={styles.stepNumberLabelActive}>STEP 1</Text>
+                  <Text style={styles.stepTitleTextActive}>Work Settings</Text>
+                </View>
+              </View>
+
+              <TouchableOpacity
+                onPress={handleWorkSettingsStart}
+                activeOpacity={0.85}
+                style={styles.startNowButton}
+              >
+                <LinearGradient
+                  colors={['#FFF59D', '#F3D053', '#D4AF37', '#B8860B']}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 1 }}
+                  style={styles.gradientBtnContent}
                 >
-                  <Image
-                    source={require('../../assets/images/rider_onboarding_get_started.png')}
-                    style={styles.page3HeroImage}
-                    resizeMode="cover"
+                  <Text style={styles.startNowText}>Start now</Text>
+                  <Ionicons name="arrow-forward" size={18} color="#3A2C00" />
+                </LinearGradient>
+              </TouchableOpacity>
+
+              <Image
+                source={require('../../assets/images/helmet_graphic.png')}
+                style={styles.helmetGraphic}
+                resizeMode="contain"
+              />
+            </View>
+
+            {/* STEP 2 CARD: Profile (LOCKED) */}
+            <View style={styles.lockedStepCard}>
+              <View style={styles.cardHeaderRow}>
+                <View style={styles.lockBadgeLocked}>
+                  <Ionicons name="lock-closed" size={13} color="#8D8D8D" />
+                </View>
+                <View style={styles.cardTextCol}>
+                  <Text style={styles.stepNumberLabelLocked}>STEP 2</Text>
+                  <Text style={styles.stepTitleTextLocked}>Profile</Text>
+                  <Text style={styles.stepSubtextLocked}>Uploads Aadhar and PAN details</Text>
+                </View>
+              </View>
+              <Image
+                source={require('../../assets/images/profile_icon.png')}
+                style={styles.profileIconGraphic}
+                resizeMode="contain"
+              />
+            </View>
+
+            {/* STEP 3 CARD: Order Kit (LOCKED) */}
+            <View style={styles.lockedStepCard}>
+              <View style={styles.cardHeaderRow}>
+                <View style={styles.lockBadgeLocked}>
+                  <Ionicons name="lock-closed" size={13} color="#8D8D8D" />
+                </View>
+                <View style={styles.cardTextCol}>
+                  <Text style={styles.stepNumberLabelLocked}>STEP 3</Text>
+                  <Text style={styles.stepTitleTextLocked}>Order My Quro deliver Kit</Text>
+                </View>
+              </View>
+              <Image
+                source={require('../../assets/images/helmet_graphic.png')}
+                style={styles.kitBagGraphic}
+                resizeMode="contain"
+              />
+            </View>
+          </View>
+
+          <View style={styles.stepIndicatorRow}>
+            <View style={styles.stepDotInactive} />
+            <View style={styles.stepDotInactive} />
+            <View style={styles.stepDotInactive} />
+            <View style={styles.stepDotActive} />
+            <View style={styles.stepDotInactive} />
+            <View style={styles.stepDotInactive} />
+            <View style={styles.stepDotInactive} />
+            <View style={styles.stepDotInactive} />
+            <View style={styles.stepDotInactive} />
+            <View style={styles.stepDotInactive} />
+            <View style={styles.stepDotInactive} />
+            <View style={styles.stepDotInactive} />
+            <View style={styles.stepDotInactive} />
+          </View>
+        </SafeAreaView>
+      ) : step === 3 ? (
+        /* STEP 3: PHONE NUMBER / GET STARTED SCREEN (Figma Node 424:273) */
+        <KeyboardAvoidingView
+          style={styles.fullFlex}
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+          keyboardVerticalOffset={Platform.OS === 'ios' ? 0 : 12}
+        >
+          <ScrollView
+            ref={page3ScrollRef}
+            contentContainerStyle={{
+              flexGrow: 1,
+              paddingBottom: isKeyboardVisible ? 8 : Math.max(insets.bottom, 16),
+            }}
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}
+            bounces={false}
+          >
+            <View style={styles.page3Container}>
+              <Page3HeroSection
+                isKeyboardVisible={isKeyboardVisible}
+                topInset={insets.top}
+                isPinCreate={pinMode === 'create'}
+              />
+
+              <View style={styles.page3FormContainer}>
+                <View style={styles.inputWrapper}>
+                  <Text style={styles.countryCodePrefix}>+91</Text>
+                  <TextInput
+                    style={styles.phoneInput}
+                    placeholder="Enter your 10 digit mobile number"
+                    placeholderTextColor="#787878"
+                    keyboardType="number-pad"
+                    maxLength={10}
+                    value={mobileNumber}
+                    onChangeText={setMobileNumber}
+                    editable={pinMode === 'none' && !isAuthLoading}
+                    onFocus={() => setTimeout(() => page3ScrollRef.current?.scrollToEnd({ animated: true }), 100)}
                   />
                 </View>
 
-                <View style={styles.page3FormContainer}>
-                  <View style={styles.inputWrapper}>
-                    <Text style={styles.countryCodePrefix}>+91</Text>
-                    <TextInput
-                      style={styles.phoneInput}
-                      placeholder="Enter your 10 digit mobile number"
-                      placeholderTextColor="#787878"
-                      keyboardType="number-pad"
-                      maxLength={10}
-                      value={mobileNumber}
-                      onChangeText={setMobileNumber}
-                      editable={pinMode === 'none' && !isAuthLoading}
-                      onFocus={() => setTimeout(() => page3ScrollRef.current?.scrollToEnd({ animated: true }), 100)}
-                    />
-                  </View>
+                {pinMode !== 'none' && (
+                  <>
+                    <View style={[styles.inputWrapper, { marginTop: 12 }]}>
+                      <TextInput
+                        style={styles.phoneInput}
+                        placeholder={pinMode === 'create' ? 'Create 6-digit MPIN' : 'Enter 6-digit MPIN'}
+                        placeholderTextColor="#787878"
+                        keyboardType="number-pad"
+                        secureTextEntry
+                        maxLength={6}
+                        value={mpin}
+                        onChangeText={(t) => setMpin(t.replace(/\D/g, ''))}
+                        editable={!isAuthLoading}
+                        onFocus={() => setTimeout(() => page3ScrollRef.current?.scrollToEnd({ animated: true }), 100)}
+                      />
+                    </View>
 
-                  {pinMode !== 'none' && (
-                    <>
-                      <View style={[styles.inputWrapper, { marginTop: 12 }]}>
-                        <TextInput
-                          style={styles.phoneInput}
-                          placeholder={pinMode === 'create' ? 'Create 6-digit MPIN' : 'Enter 6-digit MPIN'}
-                          placeholderTextColor="#787878"
-                          keyboardType="number-pad"
-                          secureTextEntry
-                          maxLength={6}
-                          value={mpin}
-                          onChangeText={(t) => setMpin(t.replace(/\D/g, ''))}
-                          editable={!isAuthLoading}
-                          onFocus={() => setTimeout(() => page3ScrollRef.current?.scrollToEnd({ animated: true }), 100)}
-                        />
-                      </View>
+                    {pinMode === 'create' && (
+                      <>
+                        <View style={[styles.inputWrapper, { marginTop: 12 }]}>
+                          <TextInput
+                            style={styles.phoneInput}
+                            placeholder="Confirm 6-digit MPIN"
+                            placeholderTextColor="#787878"
+                            keyboardType="number-pad"
+                            secureTextEntry
+                            maxLength={6}
+                            value={confirmMpin}
+                            onChangeText={(t) => setConfirmMpin(t.replace(/\D/g, ''))}
+                            editable={!isAuthLoading}
+                            onFocus={() => setTimeout(() => page3ScrollRef.current?.scrollToEnd({ animated: true }), 100)}
+                          />
+                        </View>
+                        <Text style={{ color: '#A6A6A6', fontSize: 11.5, marginTop: 8, textAlign: 'center' }}>
+                          Security rule: Avoid repeated (111111), sequential (123456), or phone digits.
+                        </Text>
+                      </>
+                    )}
 
-                      {pinMode === 'create' && (
-                        <>
-                          <View style={[styles.inputWrapper, { marginTop: 12 }]}>
-                            <TextInput
-                              style={styles.phoneInput}
-                              placeholder="Confirm 6-digit MPIN"
-                              placeholderTextColor="#787878"
-                              keyboardType="number-pad"
-                              secureTextEntry
-                              maxLength={6}
-                              value={confirmMpin}
-                              onChangeText={(t) => setConfirmMpin(t.replace(/\D/g, ''))}
-                              editable={!isAuthLoading}
-                              onFocus={() => setTimeout(() => page3ScrollRef.current?.scrollToEnd({ animated: true }), 100)}
-                            />
-                          </View>
-                          <Text style={{ color: '#A6A6A6', fontSize: 11.5, marginTop: 8, textAlign: 'center' }}>
-                            Security rule: Avoid repeated (111111), sequential (123456), or phone digits.
-                          </Text>
-                        </>
-                      )}
-
-                      <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 10 }}>
+                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 10 }}>
+                      <TouchableOpacity
+                        onPress={() => {
+                          setPinMode('none');
+                          setMpin('');
+                          setConfirmMpin('');
+                          setAuthError(null);
+                        }}
+                      >
+                        <Text style={{ color: '#F2CA50', fontSize: 12.5, fontWeight: '600' }}>
+                          Change number
+                        </Text>
+                      </TouchableOpacity>
+                      {pinMode === 'enter' && (
                         <TouchableOpacity
-                          onPress={() => {
-                            setPinMode('none');
-                            setMpin('');
-                            setConfirmMpin('');
-                            setAuthError(null);
-                          }}
+                          onPress={() =>
+                            showAlertModal({
+                              type: 'info',
+                              title: 'Forgot MPIN?',
+                              subtitle: 'For account security, contact MyQuro Hub Support to reset your rider MPIN.',
+                              primaryButtonText: 'OK',
+                              onPrimaryPress: hideAlertModal,
+                            })
+                          }
                         >
-                          <Text style={{ color: '#F2CA50', fontSize: 12.5, fontWeight: '600' }}>
-                            Change number
-                          </Text>
+                          <Text style={{ color: '#A6A6A6', fontSize: 12.5 }}>Forgot MPIN?</Text>
                         </TouchableOpacity>
-                        {pinMode === 'enter' && (
-                          <TouchableOpacity
-                            onPress={() =>
-                              showAlertModal({
-                                type: 'info',
-                                title: 'Forgot MPIN?',
-                                subtitle: 'For account security, contact MyQuro Hub Support to reset your rider MPIN.',
-                                primaryButtonText: 'OK',
-                                onPrimaryPress: hideAlertModal,
-                              })
-                            }
-                          >
-                            <Text style={{ color: '#A6A6A6', fontSize: 12.5 }}>Forgot MPIN?</Text>
-                          </TouchableOpacity>
-                        )}
-                      </View>
-                    </>
-                  )}
+                      )}
+                    </View>
+                  </>
+                )}
 
-                  {authError && (
-                    <Text style={{ color: '#EF4444', fontSize: 13, fontWeight: '700', marginVertical: 8, textAlign: 'center' }}>
-                      {authError}
-                    </Text>
-                  )}
+                {authError && (
+                  <Text style={{ color: '#EF4444', fontSize: 13, fontWeight: '700', marginVertical: 8, textAlign: 'center' }}>
+                    {authError}
+                  </Text>
+                )}
 
-                  <TouchableOpacity
-                    onPress={pinMode !== 'none' ? handlePinSubmit : handleGetStarted}
-                    activeOpacity={0.85}
-                    style={[styles.primaryButtonWrapper, { marginTop: 12 }]}
-                    disabled={isAuthLoading}
+                <TouchableOpacity
+                  onPress={pinMode !== 'none' ? handlePinSubmit : handleGetStarted}
+                  activeOpacity={0.85}
+                  style={[styles.primaryButtonWrapper, { marginTop: 12 }]}
+                  disabled={isAuthLoading}
+                >
+                  <LinearGradient
+                    colors={['#FFF59D', '#F3D053', '#D4AF37', '#B8860B']}
+                    start={{ x: 0, y: 0 }}
+                    end={{ x: 1, y: 1 }}
+                    style={styles.fullBtnGradient}
                   >
-                    <LinearGradient
-                      colors={['#FFF59D', '#F3D053', '#D4AF37', '#B8860B']}
-                      start={{ x: 0, y: 0 }}
-                      end={{ x: 1, y: 1 }}
-                      style={styles.fullBtnGradient}
-                    >
-                      <Text style={styles.primaryButtonText}>
-                        {isAuthLoading
-                          ? 'Please wait...'
-                          : pinMode === 'enter'
+                    <Text style={styles.primaryButtonText}>
+                      {isAuthLoading
+                        ? 'Please wait...'
+                        : pinMode === 'enter'
                           ? 'Login with MPIN'
                           : pinMode === 'create'
-                          ? 'Set MPIN & Continue'
-                          : 'Continue'}
-                      </Text>
-                    </LinearGradient>
-                  </TouchableOpacity>
+                            ? 'Set MPIN & Continue'
+                            : 'Continue'}
+                    </Text>
+                  </LinearGradient>
+                </TouchableOpacity>
 
                 <View style={styles.stepIndicatorRow}>
                   <View style={styles.stepDotInactive} />
@@ -3811,84 +3817,136 @@ export default function OnboardingScreen() {
             </View>
           </ScrollView>
         </KeyboardAvoidingView>
-        ) : (
-          <View style={styles.fullFlex}>
-            <SafeAreaView style={styles.safeTop}>
-              <View style={styles.headerContainer}>
-                <Text style={styles.greetingText}>Hello Partner!</Text>
-                <Text style={styles.welcomeText}>
-                  Welcome to <Text style={styles.goldBrandText}>My Quro</Text>
-                </Text>
-              </View>
-            </SafeAreaView>
-
-            <View style={styles.heroSection}>
-              <View style={styles.goldenGlow} />
-              <Image
-                source={require('../../assets/images/rider_onboarding.png')}
-                style={styles.heroImage}
-                resizeMode="contain"
-              />
+      ) : (
+        <View style={styles.fullFlex}>
+          <SafeAreaView style={styles.safeTop}>
+            <View style={styles.headerContainer}>
+              <Text style={styles.greetingText}>Hello Partner!</Text>
+              <Text style={styles.welcomeText}>
+                Welcome to <Text style={styles.goldBrandText}>My Quro</Text>
+              </Text>
             </View>
+          </SafeAreaView>
 
-            <LinearGradient
-              colors={['rgba(0, 0, 0, 0.4)', 'rgba(0, 0, 0, 0.85)']}
-              style={styles.gradientOverlay}
-              pointerEvents="none"
+          <View style={styles.heroSection}>
+            <View style={styles.goldenGlow} />
+            <Image
+              source={require('../../assets/images/rider_onboarding.png')}
+              style={styles.heroImage}
+              resizeMode="contain"
             />
+          </View>
 
-            {/* STEP 1: LANGUAGE SELECTION SCREEN (Figma Node 424:198) */}
-            {step === 1 && (
-              <View style={styles.bottomCardStep1}>
-                <Text style={styles.sectionTitle}>Select a language to continue</Text>
+          <LinearGradient
+            colors={['rgba(0, 0, 0, 0.4)', 'rgba(0, 0, 0, 0.85)']}
+            style={styles.gradientOverlay}
+            pointerEvents="none"
+          />
 
-                <View style={styles.gridContainer}>
-                  {LANGUAGES.map((lang) => {
-                    const isSelected = selectedLang === lang.id;
-                    return (
-                      <TouchableOpacity
-                        key={lang.id}
-                        activeOpacity={0.8}
-                        onPress={() => setSelectedLang(lang.id)}
+          {/* STEP 1: LANGUAGE SELECTION SCREEN (Figma Node 424:198) */}
+          {step === 1 && (
+            <View style={styles.bottomCardStep1}>
+              <Text style={styles.sectionTitle}>Select a language to continue</Text>
+
+              <View style={styles.gridContainer}>
+                {LANGUAGES.map((lang) => {
+                  const isSelected = selectedLang === lang.id;
+                  return (
+                    <TouchableOpacity
+                      key={lang.id}
+                      activeOpacity={0.8}
+                      onPress={() => setSelectedLang(lang.id)}
+                      style={[
+                        styles.langCard,
+                        isSelected ? styles.langCardSelected : styles.langCardUnselected,
+                      ]}
+                    >
+                      <View style={styles.langTextCol}>
+                        <Text style={styles.nativeText}>{lang.nativeName}</Text>
+                        <Text style={styles.englishText}>{lang.englishName}</Text>
+                      </View>
+
+                      <View
                         style={[
-                          styles.langCard,
-                          isSelected ? styles.langCardSelected : styles.langCardUnselected,
+                          styles.radioOuter,
+                          isSelected ? styles.radioOuterSelected : styles.radioOuterUnselected,
                         ]}
                       >
-                        <View style={styles.langTextCol}>
-                          <Text style={styles.nativeText}>{lang.nativeName}</Text>
-                          <Text style={styles.englishText}>{lang.englishName}</Text>
-                        </View>
+                        {isSelected && <View style={styles.radioInnerSelected} />}
+                      </View>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
 
-                        <View
-                          style={[
-                            styles.radioOuter,
-                            isSelected ? styles.radioOuterSelected : styles.radioOuterUnselected,
-                          ]}
-                        >
-                          {isSelected && <View style={styles.radioInnerSelected} />}
-                        </View>
-                      </TouchableOpacity>
-                    );
-                  })}
+              <TouchableOpacity
+                onPress={handleLanguageConfirm}
+                activeOpacity={0.85}
+                style={styles.primaryButtonWrapper}
+              >
+                <LinearGradient
+                  colors={['#FFF59D', '#F3D053', '#D4AF37', '#B8860B']}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 1 }}
+                  style={styles.fullBtnGradient}
+                >
+                  <Text style={styles.primaryButtonText}>Confirm</Text>
+                </LinearGradient>
+              </TouchableOpacity>
+
+              <View style={styles.stepIndicatorRow}>
+                <View style={styles.stepDotActive} />
+                <View style={styles.stepDotInactive} />
+                <View style={styles.stepDotInactive} />
+                <View style={styles.stepDotInactive} />
+                <View style={styles.stepDotInactive} />
+                <View style={styles.stepDotInactive} />
+                <View style={styles.stepDotInactive} />
+                <View style={styles.stepDotInactive} />
+                <View style={styles.stepDotInactive} />
+                <View style={styles.stepDotInactive} />
+                <View style={styles.stepDotInactive} />
+                <View style={styles.stepDotInactive} />
+                <View style={styles.stepDotInactive} />
+              </View>
+            </View>
+          )}
+
+          {/* STEP 2: LOCATION PERMISSION SCREEN (Figma Node 424:184) */}
+          {step === 2 && (
+            <View style={styles.bottomCardStep2}>
+              <View style={styles.cardContent}>
+                <Text style={styles.permissionTitle}>
+                  Allow My Quro to access your location even when app is in background
+                </Text>
+
+                <Text style={styles.permissionBody}>
+                  The My Quro Delivery App collects and transmits location data to assign orders even when the app is in the background.{'\n\n'}
+                  To ensure that orders are assigned even when the app is in the background, please select & “ALLOW ALL THE TIME” in location permissions
+                </Text>
+
+                <View style={styles.actionRow}>
+                  <TouchableOpacity onPress={handleLocationNext} activeOpacity={0.7} style={styles.actionBtn}>
+                    <Text style={styles.actionText}>DENY</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity onPress={handleLocationNext} activeOpacity={0.7} style={styles.actionBtn}>
+                    <Text style={styles.actionText}>ALLOW</Text>
+                  </TouchableOpacity>
                 </View>
 
-                <TouchableOpacity
-                  onPress={handleLanguageConfirm}
-                  activeOpacity={0.85}
-                  style={styles.primaryButtonWrapper}
-                >
+                <TouchableOpacity onPress={handleLocationNext} activeOpacity={0.85} style={styles.primaryButtonWrapper}>
                   <LinearGradient
                     colors={['#FFF59D', '#F3D053', '#D4AF37', '#B8860B']}
                     start={{ x: 0, y: 0 }}
                     end={{ x: 1, y: 1 }}
                     style={styles.fullBtnGradient}
                   >
-                    <Text style={styles.primaryButtonText}>Confirm</Text>
+                    <Text style={styles.primaryButtonText}>Okay</Text>
                   </LinearGradient>
                 </TouchableOpacity>
 
                 <View style={styles.stepIndicatorRow}>
+                  <View style={styles.stepDotInactive} />
                   <View style={styles.stepDotActive} />
                   <View style={styles.stepDotInactive} />
                   <View style={styles.stepDotInactive} />
@@ -3901,78 +3959,26 @@ export default function OnboardingScreen() {
                   <View style={styles.stepDotInactive} />
                   <View style={styles.stepDotInactive} />
                   <View style={styles.stepDotInactive} />
-                  <View style={styles.stepDotInactive} />
                 </View>
               </View>
-            )}
+            </View>
+          )}
+        </View>
+      )}
 
-            {/* STEP 2: LOCATION PERMISSION SCREEN (Figma Node 424:184) */}
-            {step === 2 && (
-              <View style={styles.bottomCardStep2}>
-                <View style={styles.cardContent}>
-                  <Text style={styles.permissionTitle}>
-                    Allow My Quro to access your location even when app is in background
-                  </Text>
-
-                  <Text style={styles.permissionBody}>
-                    The My Quro Delivery App collects and transmits location data to assign orders even when the app is in the background.{'\n\n'}
-                    To ensure that orders are assigned even when the app is in the background, please select & “ALLOW ALL THE TIME” in location permissions
-                  </Text>
-
-                  <View style={styles.actionRow}>
-                    <TouchableOpacity onPress={handleLocationNext} activeOpacity={0.7} style={styles.actionBtn}>
-                      <Text style={styles.actionText}>DENY</Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity onPress={handleLocationNext} activeOpacity={0.7} style={styles.actionBtn}>
-                      <Text style={styles.actionText}>ALLOW</Text>
-                    </TouchableOpacity>
-                  </View>
-
-                  <TouchableOpacity onPress={handleLocationNext} activeOpacity={0.85} style={styles.primaryButtonWrapper}>
-                    <LinearGradient
-                      colors={['#FFF59D', '#F3D053', '#D4AF37', '#B8860B']}
-                      start={{ x: 0, y: 0 }}
-                      end={{ x: 1, y: 1 }}
-                      style={styles.fullBtnGradient}
-                    >
-                      <Text style={styles.primaryButtonText}>Okay</Text>
-                    </LinearGradient>
-                  </TouchableOpacity>
-
-                  <View style={styles.stepIndicatorRow}>
-                    <View style={styles.stepDotInactive} />
-                    <View style={styles.stepDotActive} />
-                    <View style={styles.stepDotInactive} />
-                    <View style={styles.stepDotInactive} />
-                    <View style={styles.stepDotInactive} />
-                    <View style={styles.stepDotInactive} />
-                    <View style={styles.stepDotInactive} />
-                    <View style={styles.stepDotInactive} />
-                    <View style={styles.stepDotInactive} />
-                    <View style={styles.stepDotInactive} />
-                    <View style={styles.stepDotInactive} />
-                    <View style={styles.stepDotInactive} />
-                    <View style={styles.stepDotInactive} />
-                  </View>
-                </View>
-              </View>
-            )}
-          </View>
-        )}
-
-        {/* REUSABLE CUSTOM ALERT UI MODAL */}
-        <CustomAlertModal
-          visible={customAlert.visible}
-          type={customAlert.type}
-          title={customAlert.title}
-          subtitle={customAlert.subtitle}
-          primaryButtonText={customAlert.primaryButtonText}
-          onPrimaryPress={customAlert.onPrimaryPress || hideAlertModal}
-          secondaryButtonText={customAlert.secondaryButtonText}
-          onSecondaryPress={customAlert.onSecondaryPress || hideAlertModal}
-          onClose={hideAlertModal}
-        />
-      </View>
+      {/* REUSABLE CUSTOM ALERT UI MODAL */}
+      <CustomAlertModal
+        visible={customAlert.visible}
+        type={customAlert.type}
+        title={customAlert.title}
+        subtitle={customAlert.subtitle}
+        primaryButtonText={customAlert.primaryButtonText}
+        onPrimaryPress={customAlert.onPrimaryPress || hideAlertModal}
+        secondaryButtonText={customAlert.secondaryButtonText}
+        onSecondaryPress={customAlert.onSecondaryPress || hideAlertModal}
+        onClose={hideAlertModal}
+      />
+    </View>
   );
 }
 
@@ -4211,18 +4217,28 @@ const styles = StyleSheet.create({
   },
   page3HeroContainer: {
     width: '100%',
+    backgroundColor: '#0E0C0A',
+    justifyContent: 'center',
+    alignItems: 'center',
     overflow: 'hidden',
   },
   page3HeroImage: {
     width: '100%',
     height: '100%',
   },
+  page3HeroBottomFade: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    height: 14,
+  },
   page3FormContainer: {
     backgroundColor: '#0E0C0A',
     paddingHorizontal: 20,
-    paddingTop: 14,
-    paddingBottom: 20,
-    gap: 12,
+    paddingTop: 8,
+    paddingBottom: 14,
+    gap: 10,
   },
   inputWrapper: {
     flexDirection: 'row',
@@ -7390,3 +7406,75 @@ const styles = StyleSheet.create({
     color: '#000000',
   },
 });
+
+/** Fits the tall Step 3 hero artwork cleanly from below any notch/Dynamic Island down to the input form. */
+function Page3HeroSection({
+  isKeyboardVisible,
+  topInset,
+  isPinCreate,
+}: {
+  isKeyboardVisible: boolean;
+  topInset: number;
+  isPinCreate: boolean;
+}) {
+  const [heroBox, setHeroBox] = useState<{ w: number; h: number }>({ w: 0, h: 0 });
+  const heroAspect = 1000 / 1540;
+  const fallbackTop = Platform.OS === 'android' ? (StatusBar.currentHeight ?? 24) : 20;
+  const safeTop = Math.max(topInset, fallbackTop);
+  const padTop = isKeyboardVisible ? safeTop + 4 : 0;
+
+  const availW = heroBox.w;
+  const availH = heroBox.h > 0 ? Math.max(heroBox.h - padTop, 0) : 0;
+  const hideCompactKeyboardHero = isKeyboardVisible && heroBox.h > 0 && availH < 120;
+
+  let imgW: number | `${number}%` = '100%';
+  let imgH: number | `${number}%` = '100%';
+  if (availW > 0 && availH > 0) {
+    if (isKeyboardVisible) {
+      const fittedH = Math.min(availH, availW / heroAspect);
+      imgH = fittedH;
+      imgW = fittedH * heroAspect;
+    } else {
+      imgW = availW;
+      imgH = availH;
+    }
+  }
+
+  return (
+    <View
+      onLayout={(e) => {
+        const { width: nextW, height: nextH } = e.nativeEvent.layout;
+        setHeroBox((prev) =>
+          Math.abs(prev.w - nextW) < 1 && Math.abs(prev.h - nextH) < 1
+            ? prev
+            : { w: nextW, h: nextH }
+        );
+      }}
+      style={[
+        styles.page3HeroContainer,
+        {
+          flex: 1,
+          minHeight: isKeyboardVisible ? 0 : isPinCreate ? 190 : 280,
+          paddingTop: hideCompactKeyboardHero ? 0 : padTop,
+          paddingHorizontal: 0,
+          justifyContent: 'flex-end',
+        },
+      ]}
+    >
+      {!hideCompactKeyboardHero && (
+        <>
+          <Image
+            source={require('../../assets/images/rider_onboarding_get_started.png')}
+            style={{ width: imgW, height: imgH }}
+            resizeMode={isKeyboardVisible ? 'contain' : 'cover'}
+          />
+          <LinearGradient
+            colors={['transparent', '#0E0C0A']}
+            style={styles.page3HeroBottomFade}
+            pointerEvents="none"
+          />
+        </>
+      )}
+    </View>
+  );
+}

@@ -31,7 +31,13 @@ export default function ProfileScreen() {
       {/* Profile Header Card */}
       <View style={styles.profileCard}>
         <View style={styles.avatarRow}>
-          <Image source={{ uri: driverProfile.avatarUrl }} style={styles.avatar} />
+          {driverProfile.avatarUrl ? (
+            <Image source={{ uri: driverProfile.avatarUrl }} style={styles.avatar} />
+          ) : (
+            <View style={[styles.avatar, { backgroundColor: '#191715', alignItems: 'center', justifyContent: 'center' }]}>
+              <Ionicons name="person" size={28} color="#F2CA50" />
+            </View>
+          )}
           <View style={styles.profileDetails}>
             <View style={styles.nameRow}>
               <Text style={styles.driverName}>{driverProfile.name}</Text>

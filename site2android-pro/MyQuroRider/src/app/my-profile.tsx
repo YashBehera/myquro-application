@@ -57,15 +57,17 @@ export default function MyProfileScreen() {
         <View style={styles.userHeaderRow}>
           {/* Avatar with Golden Double Border Ring */}
           <View style={styles.avatarOuterRing}>
-            <Image
-              source={
-                isRemoteOrFileAvatar
-                  ? { uri: driverProfile.avatarUrl }
-                  : require('../../assets/images/user_profile_avatar.png')
-              }
-              style={styles.avatarImage}
-              resizeMode="cover"
-            />
+            {isRemoteOrFileAvatar ? (
+              <Image
+                source={{ uri: driverProfile.avatarUrl }}
+                style={styles.avatarImage}
+                resizeMode="cover"
+              />
+            ) : (
+              <View style={[styles.avatarImage, { backgroundColor: '#191715', alignItems: 'center', justifyContent: 'center' }]}>
+                <Ionicons name="person" size={38} color="#F2CA50" />
+              </View>
+            )}
           </View>
 
           {/* Right Ratings Block */}

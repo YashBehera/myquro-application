@@ -392,27 +392,27 @@ export default function HelpSupportScreen() {
                                 {replyError}
                               </Text>
                             )}
-                          <View style={styles.ticketReplyRow}>
-                            <TextInput
-                              placeholder="Add follow-up details..."
-                              placeholderTextColor="#666"
-                              value={replyTextMap[t.id] || ''}
-                              onChangeText={(txt) => setReplyTextMap((prev) => ({ ...prev, [t.id]: txt }))}
-                              style={styles.ticketReplyInput}
-                            />
-                            <TouchableOpacity
-                              style={styles.ticketSendBtn}
-                              onPress={() => handleSendTicketReply(t.id)}
-                              disabled={isSendingReply}
-                              activeOpacity={0.85}
-                            >
-                              {isSendingReply ? (
-                                <ActivityIndicator size="small" color="#000000" />
-                              ) : (
-                                <Ionicons name="send" size={16} color="#000000" />
-                              )}
-                            </TouchableOpacity>
-                          </View>
+                            <View style={styles.ticketReplyRow}>
+                              <TextInput
+                                placeholder="Add follow-up details..."
+                                placeholderTextColor="#666"
+                                value={replyTextMap[t.id] || ''}
+                                onChangeText={(txt) => setReplyTextMap((prev) => ({ ...prev, [t.id]: txt }))}
+                                style={styles.ticketReplyInput}
+                              />
+                              <TouchableOpacity
+                                style={styles.ticketSendBtn}
+                                onPress={() => handleSendTicketReply(t.id)}
+                                disabled={isSendingReply}
+                                activeOpacity={0.85}
+                              >
+                                {isSendingReply ? (
+                                  <ActivityIndicator size="small" color="#000000" />
+                                ) : (
+                                  <Ionicons name="send" size={16} color="#000000" />
+                                )}
+                              </TouchableOpacity>
+                            </View>
                           </View>
                         )}
                       </View>

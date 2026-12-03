@@ -10,6 +10,7 @@ import {
   Linking,
   Platform,
   PanResponder,
+  ActivityIndicator,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -220,8 +221,10 @@ export default function ZoneMapScreen() {
   const { sessionToken, driverProfile } = useRider();
 
   const [isLocating, setIsLocating] = useState(false);
+  const [isLoadingZone, setIsLoadingZone] = useState(true);
   const [userLocation, setUserLocation] = useState<{ latitude: number; longitude: number } | null>(null);
   const [pickupStores, setPickupStores] = useState<Store[]>([]);
+  const [zoneCenter, setZoneCenter] = useState<{ lat: number; lng: number } | null>(null);
   const [zoneLabel, setZoneLabel] = useState<string>(driverProfile.zone || 'Active Zone');
   const [selectedStore, setSelectedStore] = useState<Store | null>(null);
   const [isCollapsed, setIsCollapsed] = useState(false);
@@ -236,29 +239,39 @@ export default function ZoneMapScreen() {
   useEffect(() => {
     let isMounted = true;
     (async () => {
+      setIsLoadingZone(true);
       let currentCoords: { latitude: number; longitude: number } | null = null;
       try {
         const { status } = await Location.requestForegroundPermissionsAsync();
         if (status === 'granted') {
-          const loc = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
+          const loc =
+            (await Location.getLastKnownPositionAsync()) ||
+            (await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }));
           if (isMounted && loc?.coords) {
             currentCoords = { latitude: loc.coords.latitude, longitude: loc.coords.longitude };
             setUserLocation(currentCoords);
-            webViewRef.current?.injectJavaScript(
-              `if (window.setUserLocation) { window.setUserLocation(${currentCoords.longitude}, ${currentCoords.latitude}); } true;`
-            );
           }
         }
       } catch (err) {
         console.warn('Location error:', err);
       }
 
-      if (!sessionToken) return;
+      if (!sessionToken) {
+        if (isMounted) setIsLoadingZone(false);
+        return;
+      }
+
       try {
-        const res = await fetch(`${BACKEND_URL}/api/delivery/rider/zone-overview`, {
+        const query = currentCoords
+          ? `?lat=${currentCoords.latitude}&lng=${currentCoords.longitude}`
+          : '';
+        const res = await fetch(`${BACKEND_URL}/api/delivery/rider/zone-overview${query}`, {
           headers: { Authorization: `Bearer ${sessionToken}` },
         });
-        if (!res.ok) return;
+        if (!res.ok) {
+          if (isMounted) setIsLoadingZone(false);
+          return;
+        }
         const data = await res.json();
         if (!isMounted) return;
 
@@ -266,7 +279,7 @@ export default function ZoneMapScreen() {
         const formattedStores: Store[] = rawStores.map((s: any) => {
           const distKm = currentCoords
             ? haversineKm(currentCoords.latitude, currentCoords.longitude, s.lat, s.lng)
-            : null;
+            : (typeof s.distanceKm === 'number' ? s.distanceKm : null);
           return {
             id: s.id,
             name: s.name,
@@ -279,28 +292,42 @@ export default function ZoneMapScreen() {
         });
         setPickupStores(formattedStores);
 
-        const matchedZone = Array.isArray(data.zones)
-          ? data.zones.find((z: any) => z.id === data.riderZoneId || z.name === driverProfile.zone) || data.zones[0]
-          : null;
+        if (data.zoneCenter && typeof data.zoneCenter.lat === 'number' && typeof data.zoneCenter.lng === 'number') {
+          setZoneCenter({ lat: data.zoneCenter.lat, lng: data.zoneCenter.lng });
+        } else if (formattedStores.length > 0) {
+          setZoneCenter({ lat: formattedStores[0].lat, lng: formattedStores[0].lng });
+        } else if (currentCoords) {
+          setZoneCenter({ lat: currentCoords.latitude, lng: currentCoords.longitude });
+        }
+
+        const matchedZone =
+          data.activeZone ||
+          (Array.isArray(data.zones)
+            ? data.zones.find((z: any) => z.id === data.riderZoneId || z.name === driverProfile.zone) || data.zones[0]
+            : null);
         if (matchedZone?.name) {
           setZoneLabel(`${matchedZone.name}${matchedZone.cityName ? ` (${matchedZone.cityName})` : ''}`);
+        } else if (data.currentCity) {
+          setZoneLabel(`${data.currentCity} Active Zone`);
         }
 
         if (currentCoords && formattedStores.length > 0) {
           const minDist = Math.min(
             ...formattedStores.map((s) => haversineKm(currentCoords!.latitude, currentCoords!.longitude, s.lat, s.lng))
           );
-          setIsInsideZone(minDist <= 12);
+          setIsInsideZone(minDist <= 8);
         }
       } catch (err) {
         console.warn('Zone overview fetch error:', err);
+      } finally {
+        if (isMounted) setIsLoadingZone(false);
       }
     })();
     return () => { isMounted = false; };
   }, [sessionToken]);
 
-  const mapCenterLng = pickupStores[0]?.lng ?? userLocation?.longitude ?? 85.7953;
-  const mapCenterLat = pickupStores[0]?.lat ?? userLocation?.latitude ?? 20.2803;
+  const mapCenterLng = zoneCenter?.lng ?? pickupStores[0]?.lng ?? userLocation?.longitude ?? null;
+  const mapCenterLat = zoneCenter?.lat ?? pickupStores[0]?.lat ?? userLocation?.latitude ?? null;
 
   const handleClose = () => {
     if (router.canGoBack()) router.back();
@@ -308,9 +335,10 @@ export default function ZoneMapScreen() {
   };
 
   const handleRecenter = () => {
-    setIsLocating(true);
     const targetLng = userLocation?.longitude ?? mapCenterLng;
     const targetLat = userLocation?.latitude ?? mapCenterLat;
+    if (targetLng === null || targetLat === null) return;
+    setIsLocating(true);
     webViewRef.current?.injectJavaScript(
       `if (window.recenterMap) { window.recenterMap(${targetLng}, ${targetLat}); } true;`
     );
@@ -424,25 +452,33 @@ export default function ZoneMapScreen() {
       <StatusBar barStyle="light-content" backgroundColor="transparent" translucent />
 
       {/* FULL-SCREEN OLA MAPS */}
-      <WebView
-        ref={webViewRef}
-        source={{ html: getOlaMapHtml(OLA_MAPS_API_KEY, mapCenterLng, mapCenterLat, zoneLabel, pickupStores) }}
-        style={StyleSheet.absoluteFill}
-        originWhitelist={['*']}
-        javaScriptEnabled={true}
-        domStorageEnabled={true}
-        scrollEnabled={true}
-        onStartShouldSetResponder={() => true}
-        onResponderTerminationRequest={() => false}
-        onMessage={handleWebViewMessage}
-        onLoadEnd={() => {
-          if (userLocation) {
-            webViewRef.current?.injectJavaScript(
-              `if (window.setUserLocation) { window.setUserLocation(${userLocation.longitude}, ${userLocation.latitude}); } true;`
-            );
-          }
-        }}
-      />
+      {isLoadingZone || mapCenterLng === null || mapCenterLat === null ? (
+        <View style={[StyleSheet.absoluteFill, { backgroundColor: '#0E0C0A', justifyContent: 'center', alignItems: 'center', gap: 10 }]}>
+          <ActivityIndicator size="large" color="#F2CA50" />
+          <Text style={{ color: '#EAE1D4', fontSize: 13 }}>Loading zone for your current location...</Text>
+        </View>
+      ) : (
+        <WebView
+          key={`${mapCenterLng.toFixed(4)}-${mapCenterLat.toFixed(4)}-${pickupStores.length}`}
+          ref={webViewRef}
+          source={{ html: getOlaMapHtml(OLA_MAPS_API_KEY, mapCenterLng, mapCenterLat, zoneLabel, pickupStores) }}
+          style={StyleSheet.absoluteFill}
+          originWhitelist={['*']}
+          javaScriptEnabled={true}
+          domStorageEnabled={true}
+          scrollEnabled={true}
+          onStartShouldSetResponder={() => true}
+          onResponderTerminationRequest={() => false}
+          onMessage={handleWebViewMessage}
+          onLoadEnd={() => {
+            if (userLocation) {
+              webViewRef.current?.injectJavaScript(
+                `if (window.setUserLocation) { window.setUserLocation(${userLocation.longitude}, ${userLocation.latitude}); } true;`
+              );
+            }
+          }}
+        />
+      )}
 
       {/* TOP HEADER */}
       <View

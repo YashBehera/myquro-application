@@ -259,14 +259,15 @@ export const RiderProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         const data = await res.json();
         if (data.success && data.rider) {
           const profile = data.rider;
-          const deId = profile.id ? String(Math.abs(profile.id.split('-').reduce((acc: number, str: string) => acc + str.charCodeAt(0), 10000000))).slice(0, 8) : '10651338';
-          const formattedDate = profile.createdAt ? new Date(profile.createdAt).toLocaleDateString('en-GB') : '22/07/2026';
+          const cleanDeId =
+            profile.onboardingCompleted && profile.id
+              ? `MQ${String(profile.id).replace(/^rider_/, '').slice(-6).toUpperCase()}`
+              : '';
+          const formattedDate = profile.createdAt ? new Date(profile.createdAt).toLocaleDateString('en-GB') : '';
 
           setDriverProfile((prev) => {
             const resolvedAvatar = profile.selfieUrl || prev.avatarUrl || '';
             const resolvedPhone = profile.phone ? profile.phone.replace('+91', '').trim() : (prev.phone || '');
-            const deId = profile.id ? String(Math.abs(profile.id.split('-').reduce((acc: number, str: string) => acc + str.charCodeAt(0), 10000000))).slice(0, 8) : prev.deId;
-            const formattedDate = profile.createdAt ? new Date(profile.createdAt).toLocaleDateString('en-GB') : prev.joiningDate;
 
             const formatOrderCategory = (cat: string) => {
               if (!cat) return '';
@@ -279,20 +280,20 @@ export const RiderProvider: React.FC<{ children: React.ReactNode }> = ({ childre
             const merged = {
               ...prev,
               id: profile.id || prev.id,
-              deId: deId,
-              name: profile.name || prev.name,
+              deId: cleanDeId,
+              name: profile.name && profile.name !== 'Delivery Rider' ? profile.name : (prev.name || ''),
               phone: resolvedPhone,
-              joiningDate: formattedDate,
+              joiningDate: formattedDate || prev.joiningDate,
               city: profile.cityName || profile.cityId || prev.city || '',
               zone: profile.zoneName || profile.zoneId || prev.zone || '',
-              orderCategory: formatOrderCategory(profile.orderType) || prev.orderCategory || 'Food Delivery',
+              orderCategory: formatOrderCategory(profile.orderType) || prev.orderCategory || '',
               appLanguage: prev.appLanguage || 'English',
               preferredLanguage: prev.preferredLanguage || 'English',
-              rating: profile.rating || prev.rating || 5.0,
-              totalTrips: profile.totalDeliveries || prev.totalTrips || 0,
+              rating: Number(profile.rating || prev.rating || 0),
+              totalTrips: Number(profile.totalDeliveries || prev.totalTrips || 0),
               acceptanceRate: profile.acceptanceCount ? `${Math.round((profile.acceptanceCount / (profile.acceptanceCount + (profile.rejectionCount || 0) || 1)) * 100)}%` : (prev.acceptanceRate || '100%'),
               completionRate: prev.completionRate || '100%',
-              vehicleName: profile.vehicleType === 'bike' ? 'Petrol Bike' : (prev.vehicleName || 'Electric Scooter'),
+              vehicleName: profile.vehicleType === 'bike' ? 'Petrol Bike' : profile.vehicleType === 'scooter' ? 'Electric Scooter' : (prev.vehicleName || ''),
               vehiclePlate: profile.vehiclePlate || prev.vehiclePlate || '',
               vehicleType: (profile.vehicleType === 'bike' ? 'bike' : prev.vehicleType || 'scooter') as any,
               avatarUrl: resolvedAvatar,
@@ -791,15 +792,15 @@ export const RiderProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   const applyAuthSessionResponse = async (data: any): Promise<{ success: boolean; onboardingCompleted: boolean }> => {
     const token = data.token;
-    setSessionToken(token);
-    await AsyncStorage.setItem('@rider_auth', JSON.stringify({ token }));
-    await fetchRiderProfile(token);
-    fetchDashboardStats(token);
     const onboardingCompleted = Boolean(
       data.onboardingCompleted === true ||
         data.rider?.onboardingCompleted === true ||
         (data.rider?.name && data.rider.name !== 'Delivery Rider')
     );
+    setSessionToken(token);
+    await AsyncStorage.setItem('@rider_auth', JSON.stringify({ token, onboardingCompleted }));
+    await fetchRiderProfile(token);
+    fetchDashboardStats(token);
     return { success: true, onboardingCompleted };
   };
 
@@ -943,6 +944,9 @@ export const RiderProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           joiningFeePaid: true,
         }),
       });
+      if (res.ok && token) {
+        await AsyncStorage.setItem('@rider_auth', JSON.stringify({ token, onboardingCompleted: true }));
+      }
       if (token) {
         fetchRiderProfile(token);
       }

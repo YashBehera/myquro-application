@@ -167,25 +167,49 @@ function isTimeInShiftWindow(shiftTimeStr: string): boolean {
 export default function DashboardScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { activeTrip, isOnline, toggleOnlineStatus, todayEarnings, tripsToday, sessionToken } = useRider();
+  const { activeTrip, isOnline, toggleOnlineStatus, todayEarnings, tripsToday, onlineHours, sessionToken } = useRider();
   const [zonePickupPoints, setZonePickupPoints] = useState<{ lat: number; lng: number }[]>([]);
+  const [miniMapCenter, setMiniMapCenter] = useState<{ lat: number; lng: number } | null>(null);
 
   useEffect(() => {
     if (!sessionToken) return;
-    fetch(`${BACKEND_URL}/api/delivery/rider/zone-overview`, {
-      headers: { Authorization: `Bearer ${sessionToken}` },
-    })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (data?.pickupLocations && Array.isArray(data.pickupLocations)) {
-          setZonePickupPoints(
-            data.pickupLocations
-              .filter((p: any) => typeof p.lat === 'number' && typeof p.lng === 'number')
-              .map((p: any) => ({ lat: p.lat, lng: p.lng }))
-          );
+    let isMounted = true;
+    (async () => {
+      let query = '';
+      try {
+        const perm = await Location.getForegroundPermissionsAsync();
+        if (perm.status === 'granted') {
+          const loc =
+            (await Location.getLastKnownPositionAsync()) ||
+            (await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }));
+          if (isMounted && loc?.coords) {
+            query = `?lat=${loc.coords.latitude}&lng=${loc.coords.longitude}`;
+            setMiniMapCenter((prev) => prev || { lat: loc.coords.latitude, lng: loc.coords.longitude });
+          }
         }
-      })
-      .catch(() => {});
+      } catch {}
+
+      try {
+        const res = await fetch(`${BACKEND_URL}/api/delivery/rider/zone-overview${query}`, {
+          headers: { Authorization: `Bearer ${sessionToken}` },
+        });
+        if (!res.ok) return;
+        const data = await res.json();
+        if (!isMounted) return;
+        if (data?.pickupLocations && Array.isArray(data.pickupLocations)) {
+          const pts = data.pickupLocations
+            .filter((p: any) => typeof p.lat === 'number' && typeof p.lng === 'number')
+            .map((p: any) => ({ lat: p.lat, lng: p.lng }));
+          setZonePickupPoints(pts);
+          if (data.zoneCenter?.lat && data.zoneCenter?.lng) {
+            setMiniMapCenter({ lat: data.zoneCenter.lat, lng: data.zoneCenter.lng });
+          } else if (pts[0]) {
+            setMiniMapCenter(pts[0]);
+          }
+        }
+      } catch {}
+    })();
+    return () => { isMounted = false; };
   }, [sessionToken]);
   const [showPermissionModal, setShowPermissionModal] = useState(false);
   const [showBookShiftModal, setShowBookShiftModal] = useState(false);
@@ -372,7 +396,7 @@ export default function DashboardScreen() {
             haversineKm(loc.coords.latitude, loc.coords.longitude, p.lat, p.lng)
           )
         );
-        if (minDistKm > 12) {
+        if (minDistKm > 8) {
           setShowOutsideZoneModal(true);
           return;
         }
@@ -528,12 +552,15 @@ export default function DashboardScreen() {
 
             {/* Right side Map & Radar visualization */}
             <View style={styles.searchingRightCol}>
-              <WebView
-                source={{ html: getMiniMapHtml(OLA_MAPS_API_KEY, zonePickupPoints[0]?.lng ?? 85.7953, zonePickupPoints[0]?.lat ?? 20.2803) }}
-                style={StyleSheet.absoluteFillObject}
-                scrollEnabled={false}
-                pointerEvents="none"
-              />
+              {miniMapCenter ? (
+                <WebView
+                  key={`${miniMapCenter.lng.toFixed(4)}-${miniMapCenter.lat.toFixed(4)}`}
+                  source={{ html: getMiniMapHtml(OLA_MAPS_API_KEY, miniMapCenter.lng, miniMapCenter.lat) }}
+                  style={StyleSheet.absoluteFillObject}
+                  scrollEnabled={false}
+                  pointerEvents="none"
+                />
+              ) : null}
 
               {/* Center Radar Ripple Animation and Pin */}
               <View style={styles.radarContainer} pointerEvents="none">
@@ -625,13 +652,13 @@ export default function DashboardScreen() {
               <Text style={styles.cardSubtitleText}>Earn upto ₹5 extra</Text>
             </View>
 
-            <TouchableOpacity style={styles.circleChevronBtn} activeOpacity={0.8}>
+            <TouchableOpacity onPress={() => router.push('/daily-incentive')} style={styles.circleChevronBtn} activeOpacity={0.8}>
               <Ionicons name="chevron-forward" size={16} color="#F2CA50" />
             </TouchableOpacity>
           </View>
 
           {/* How Incentives Work Link */}
-          <TouchableOpacity style={styles.howItWorksLinkRow} activeOpacity={0.8}>
+          <TouchableOpacity onPress={() => router.push('/daily-incentive')} style={styles.howItWorksLinkRow} activeOpacity={0.8}>
             <Text style={styles.howItWorksLinkText}>How incentives work?</Text>
             <Ionicons name="play-circle" size={16} color="#F2CA50" style={{ marginLeft: 5 }} />
           </TouchableOpacity>
@@ -663,7 +690,7 @@ export default function DashboardScreen() {
 
           {/* Footer Text */}
           <Text style={styles.cardFooterText}>
-            Your login time: <Text style={styles.cardFooterBold}>0 min</Text>
+            Your login time: <Text style={styles.cardFooterBold}>{Math.round((onlineHours || 0) * 60)} min</Text>
           </Text>
         </View>
 
@@ -676,13 +703,13 @@ export default function DashboardScreen() {
               <Text style={styles.cardSubtitleText}>Minimum ₹1250 guaranteed</Text>
             </View>
 
-            <TouchableOpacity style={styles.circleChevronBtn} activeOpacity={0.8}>
+            <TouchableOpacity onPress={() => router.push('/daily-mg')} style={styles.circleChevronBtn} activeOpacity={0.8}>
               <Ionicons name="chevron-forward" size={16} color="#F2CA50" />
             </TouchableOpacity>
           </View>
 
           {/* How Guarantee Works Link */}
-          <TouchableOpacity style={styles.howItWorksLinkRow} activeOpacity={0.8}>
+          <TouchableOpacity onPress={() => router.push('/daily-mg')} style={styles.howItWorksLinkRow} activeOpacity={0.8}>
             <Text style={styles.howItWorksLinkText}>How guarantee works?</Text>
             <Ionicons name="play-circle" size={16} color="#F2CA50" style={{ marginLeft: 5 }} />
           </TouchableOpacity>
@@ -706,20 +733,20 @@ export default function DashboardScreen() {
             <View style={styles.tableValuesCol}>
               <Text style={styles.tableValuePrimary}>₹1250</Text>
               <View style={styles.zeroBadgeCircle}>
-                <Text style={styles.zeroBadgeText}>0</Text>
+                <Text style={styles.zeroBadgeText}>{tripsToday || 0}</Text>
               </View>
             </View>
           </View>
 
           {/* Footer Text */}
           <Text style={styles.cardFooterText}>
-            Your delivered orders: <Text style={styles.cardFooterBold}>0</Text>
+            Your delivered orders: <Text style={styles.cardFooterBold}>{tripsToday || 0}</Text>
           </Text>
         </View>
 
         {/* 5. QUICK UTILITY GRID BAR */}
         <View style={styles.utilityGridBar}>
-          <TouchableOpacity style={styles.utilityItem} activeOpacity={0.8}>
+          <TouchableOpacity onPress={() => router.push('/benefits-loans')} style={styles.utilityItem} activeOpacity={0.8}>
             <Ionicons name="gift-outline" size={22} color="#F2CA50" />
             <Text style={styles.utilityText}>Benefits</Text>
           </TouchableOpacity>

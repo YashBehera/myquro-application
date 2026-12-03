@@ -979,7 +979,7 @@ router.get("/rider/profile", requireAuth, async (req: any, res) => {
   }
 });
 
-// GET /api/delivery/rider/zone-overview — Real active zones & partner pickup locations
+// GET /api/delivery/rider/zone-overview?lat=...&lng=... — Current-location city zones & partner pickup locations
 router.get("/rider/zone-overview", requireAuth, async (req: any, res) => {
   try {
     const user = req.user;
@@ -1007,21 +1007,81 @@ router.get("/rider/zone-overview", requireAuth, async (req: any, res) => {
       .from(restaurants)
       .where(eq(restaurants.restaurantStatus, "active"));
 
+    const reqLat = Number(req.query.lat);
+    const reqLng = Number(req.query.lng);
+    const hasReqCoords = isValidCoordinatePair(reqLat, reqLng) && (reqLat !== 0 || reqLng !== 0);
+    const refLat = hasReqCoords ? reqLat : (rider && isValidCoordinatePair(rider.latitude, rider.longitude) ? Number(rider.latitude) : null);
+    const refLng = hasReqCoords ? reqLng : (rider && isValidCoordinatePair(rider.latitude, rider.longitude) ? Number(rider.longitude) : null);
+
     const cityById = new Map(cities.map((c) => [c.id, c]));
-    const riderCity = rider?.cityId
-      ? cities.find((c) => c.id === rider.cityId || c.name.toLowerCase() === String(rider.cityId).toLowerCase())
+
+    // Determine the operating city closest to the rider's current GPS coordinates
+    let detectedCity: (typeof cities)[number] | null = null;
+    if (refLat !== null && refLng !== null) {
+      let bestDist = Infinity;
+      for (const city of cities) {
+        const cityRests = activeRestaurants.filter(
+          (r) =>
+            isValidCoordinatePair(r.lat, r.lng) &&
+            String(r.city || "").toLowerCase().includes(city.name.toLowerCase())
+        );
+        if (cityRests.length === 0) continue;
+        const minDist = Math.min(
+          ...cityRests.map((r) => haversineDistance(refLat, refLng, Number(r.lat), Number(r.lng)))
+        );
+        if (minDist < bestDist && minDist <= 50) {
+          bestDist = minDist;
+          detectedCity = city;
+        }
+      }
+    }
+
+    const riderSavedCity = rider?.cityId
+      ? cities.find((c) => c.id === rider.cityId || c.name.toLowerCase() === String(rider.cityId).toLowerCase()) || null
       : null;
 
+    const activeCity = detectedCity || riderSavedCity;
+
+    const cityZones = activeCity
+      ? zones.filter((z) => z.cityId === activeCity.id)
+      : zones;
+
     const pickupLocations = activeRestaurants
-      .filter((r) => typeof r.lat === "number" && typeof r.lng === "number")
-      .filter((r) => !riderCity || String(r.city || "").toLowerCase().includes(riderCity.name.toLowerCase()));
+      .filter((r) => isValidCoordinatePair(r.lat, r.lng))
+      .filter((r) => !activeCity || String(r.city || "").toLowerCase().includes(activeCity.name.toLowerCase()))
+      .map((r) => ({
+        ...r,
+        distanceKm:
+          refLat !== null && refLng !== null
+            ? Number(haversineDistance(refLat, refLng, Number(r.lat), Number(r.lng)).toFixed(2))
+            : null,
+      }))
+      .sort((a, b) => (a.distanceKm ?? 999) - (b.distanceKm ?? 999));
+
+    const activeZone =
+      (rider?.zoneId ? cityZones.find((z) => z.id === rider.zoneId || z.name === rider.zoneId) : null) ||
+      cityZones.find((z) => z.isOpen) ||
+      cityZones[0] ||
+      null;
+
+    const zoneCenter =
+      pickupLocations.length > 0
+        ? { lat: Number(pickupLocations[0].lat), lng: Number(pickupLocations[0].lng) }
+        : refLat !== null && refLng !== null
+        ? { lat: refLat, lng: refLng }
+        : null;
 
     return res.status(200).json({
       success: true,
-      riderCity: riderCity?.name || null,
-      riderZoneId: rider?.zoneId || null,
+      currentCity: activeCity?.name || null,
+      riderCity: riderSavedCity?.name || null,
+      riderZoneId: activeZone?.id || rider?.zoneId || null,
+      activeZone: activeZone
+        ? { ...activeZone, cityName: activeCity?.name || null }
+        : null,
+      zoneCenter,
       cities,
-      zones: zones.map((z) => ({
+      zones: cityZones.map((z) => ({
         ...z,
         cityName: cityById.get(z.cityId)?.name || null,
       })),
