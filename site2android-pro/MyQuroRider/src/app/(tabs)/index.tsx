@@ -1085,35 +1085,35 @@ export default function DashboardScreen() {
               This will help us provide you a better experience
             </Text>
 
-            {/* Mock System Permission Preview Box */}
-            <View style={styles.mockSystemBox}>
+            {/* Permission Preview Box */}
+            <View style={styles.permissionPreviewBox}>
               {/* App Avatar + Skeleton Lines */}
-              <View style={styles.mockAppRow}>
-                <View style={styles.mockAvatarCircle}>
+              <View style={styles.permissionAppRow}>
+                <View style={styles.permissionAvatarCircle}>
                   <Ionicons name="location-sharp" size={22} color="#000000" />
                 </View>
-                <View style={styles.mockTextSkeletonCol}>
+                <View style={styles.permissionTextSkeletonCol}>
                   <View style={styles.skeletonLine1} />
                   <View style={styles.skeletonLine2} />
                 </View>
               </View>
 
               {/* Action Buttons Row */}
-              <View style={styles.mockActionsRow}>
+              <View style={styles.permissionActionsRow}>
                 <TouchableOpacity
                   onPress={handleDismissPermission}
-                  style={styles.mockDenyBtn}
+                  style={styles.permissionDenyBtn}
                   activeOpacity={0.7}
                 >
-                  <Text style={styles.mockDenyText}>DENY</Text>
+                  <Text style={styles.permissionDenyText}>DENY</Text>
                 </TouchableOpacity>
 
                 <TouchableOpacity
                   onPress={handleGrantPermission}
-                  style={styles.mockAllowBtn}
+                  style={styles.permissionAllowBtn}
                   activeOpacity={0.85}
                 >
-                  <Text style={styles.mockAllowText}>ALLOW</Text>
+                  <Text style={styles.permissionAllowText}>ALLOW</Text>
                   {/* Yellow Hand Pointing Gesture */}
                   <View style={styles.handGestureContainer}>
                     <Text style={styles.handEmoji}>👆</Text>
@@ -2121,7 +2121,7 @@ const styles = StyleSheet.create({
     marginTop: 6,
     marginBottom: 20,
   },
-  mockSystemBox: {
+  permissionPreviewBox: {
     width: '100%',
     backgroundColor: '#191611',
     borderWidth: 1,
@@ -2130,12 +2130,12 @@ const styles = StyleSheet.create({
     padding: 16,
     marginBottom: 24,
   },
-  mockAppRow: {
+  permissionAppRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 14,
   },
-  mockAvatarCircle: {
+  permissionAvatarCircle: {
     width: 44,
     height: 44,
     borderRadius: 22,
@@ -2143,7 +2143,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  mockTextSkeletonCol: {
+  permissionTextSkeletonCol: {
     flex: 1,
     gap: 8,
   },
@@ -2159,24 +2159,24 @@ const styles = StyleSheet.create({
     backgroundColor: '#36322D',
     width: '45%',
   },
-  mockActionsRow: {
+  permissionActionsRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'flex-end',
     marginTop: 22,
     gap: 12,
   },
-  mockDenyBtn: {
+  permissionDenyBtn: {
     paddingHorizontal: 12,
     paddingVertical: 8,
   },
-  mockDenyText: {
+  permissionDenyText: {
     fontSize: 14,
     fontFamily: 'Urbanist-Bold',
     fontWeight: '700',
     color: '#F2CA50',
   },
-  mockAllowBtn: {
+  permissionAllowBtn: {
     borderWidth: 1.5,
     borderColor: '#F2CA50',
     borderRadius: 8,
@@ -2184,7 +2184,7 @@ const styles = StyleSheet.create({
     paddingVertical: 7,
     position: 'relative',
   },
-  mockAllowText: {
+  permissionAllowText: {
     fontSize: 14,
     fontFamily: 'Urbanist-Bold',
     fontWeight: '700',
@@ -2424,7 +2424,8 @@ const styles = StyleSheet.create({
     borderColor: '#26221C',
     borderRadius: 28,
     padding: 24,
-    width: Dimensions.get('window').width * 0.9,
+    width: '90%',
+    maxWidth: 420,
     alignItems: 'center',
     position: 'relative',
   },

@@ -4,30 +4,98 @@ import { operatingCities, operatingZones } from "../db/schema/rider-onboarding.j
 import { deliveryRiders } from "../db/schema/delivery-riders.js";
 import { authUsers } from "../db/schema/auth-users.js";
 import { authSessions } from "../db/schema/auth-sessions.js";
-import { eq, gt } from "drizzle-orm";
+import { restaurants } from "../db/schema/restaurants.js";
+import { haversineDistance } from "../lib/delivery-simulation.js";
+import { eq } from "drizzle-orm";
 
 const router = Router();
 
-// GET /api/rider/onboarding/cities
+// GET /api/rider/onboarding/cities?lat=...&lng=...
 router.get("/cities", async (req, res) => {
   try {
     const cities = await db.select().from(operatingCities).where(eq(operatingCities.isActive, true));
-    res.json(cities);
+    const lat = Number(req.query.lat);
+    const lng = Number(req.query.lng);
+    const hasCoords = Number.isFinite(lat) && Number.isFinite(lng) && (lat !== 0 || lng !== 0);
+
+    if (!hasCoords) {
+      return res.json(cities.map((c) => ({ ...c, isCurrent: false, distanceKm: null })));
+    }
+
+    const activeRestaurants = await db
+      .select({
+        city: restaurants.city,
+        latitude: restaurants.latitude,
+        longitude: restaurants.longitude,
+      })
+      .from(restaurants)
+      .where(eq(restaurants.restaurantStatus, "active"));
+
+    const enriched = cities.map((city) => {
+      const cityLower = city.name.toLowerCase();
+      const cityRests = activeRestaurants.filter(
+        (r) =>
+          typeof r.latitude === "number" &&
+          typeof r.longitude === "number" &&
+          String(r.city || "").toLowerCase().includes(cityLower)
+      );
+      let distanceKm: number | null = null;
+      if (cityRests.length > 0) {
+        distanceKm = Math.min(
+          ...cityRests.map((r) => haversineDistance(lat, lng, Number(r.latitude), Number(r.longitude)))
+        );
+      }
+      return {
+        ...city,
+        distanceKm: distanceKm !== null ? Number(distanceKm.toFixed(1)) : null,
+        isCurrent: false,
+      };
+    });
+
+    // Mark nearest city within 50 km as isCurrent
+    let nearestIdx = -1;
+    let nearestDist = Infinity;
+    enriched.forEach((c, idx) => {
+      if (c.distanceKm !== null && c.distanceKm <= 50 && c.distanceKm < nearestDist) {
+        nearestDist = c.distanceKm;
+        nearestIdx = idx;
+      }
+    });
+    if (nearestIdx >= 0) {
+      enriched[nearestIdx].isCurrent = true;
+    }
+
+    enriched.sort((a, b) => {
+      if (a.isCurrent !== b.isCurrent) return a.isCurrent ? -1 : 1;
+      if (a.distanceKm !== null && b.distanceKm !== null) return a.distanceKm - b.distanceKm;
+      return a.name.localeCompare(b.name);
+    });
+
+    return res.json(enriched);
   } catch (error) {
     console.error("Error fetching cities:", error);
     res.status(500).json({ error: "Failed to fetch cities" });
   }
 });
 
-// GET /api/rider/onboarding/zones?cityId=XYZ
+// GET /api/rider/onboarding/zones?cityId=XYZ (supports city ID or city name)
 router.get("/zones", async (req, res) => {
   try {
-    const { cityId } = req.query;
-    if (!cityId) {
+    const rawCity = String(req.query.cityId || "").trim();
+    if (!rawCity) {
       return res.status(400).json({ error: "cityId is required" });
     }
 
-    const zones = await db.select().from(operatingZones).where(eq(operatingZones.cityId, cityId as string));
+    const cities = await db.select().from(operatingCities).where(eq(operatingCities.isActive, true));
+    const matchedCity = cities.find(
+      (c) =>
+        c.id.toLowerCase() === rawCity.toLowerCase() ||
+        c.name.toLowerCase() === rawCity.toLowerCase() ||
+        rawCity.toLowerCase().includes(c.name.toLowerCase())
+    );
+    const targetCityId = matchedCity ? matchedCity.id : rawCity;
+
+    const zones = await db.select().from(operatingZones).where(eq(operatingZones.cityId, targetCityId));
     res.json(zones);
   } catch (error) {
     console.error("Error fetching zones:", error);

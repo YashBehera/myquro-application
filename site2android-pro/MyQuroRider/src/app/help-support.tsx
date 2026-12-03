@@ -9,6 +9,8 @@ import {
   StatusBar,
   ActivityIndicator,
   TextInput,
+  KeyboardAvoidingView,
+  Platform,
   Alert,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -29,6 +31,7 @@ export default function HelpSupportScreen() {
   const [expandedTicketId, setExpandedTicketId] = useState<string | null>(null);
   const [replyTextMap, setReplyTextMap] = useState<Record<string, string>>({});
   const [isSendingReply, setIsSendingReply] = useState(false);
+  const [replyError, setReplyError] = useState<string | null>(null);
 
   const handleBack = () => {
     if (router.canGoBack()) {
@@ -87,13 +90,14 @@ export default function HelpSupportScreen() {
     const text = replyTextMap[ticketId]?.trim();
     if (!text) return;
 
+    setReplyError(null);
     setIsSendingReply(true);
     try {
       const result = await sendRiderTicketMessage({
         sessionToken,
         ticketId,
         senderId: driverProfile?.id || driverProfile?.deId || 'RIDER',
-        senderName: driverProfile?.name || 'Delivery Partner',
+        senderName: driverProfile?.name || 'Rider',
         message: text,
       });
 
@@ -101,11 +105,11 @@ export default function HelpSupportScreen() {
         setReplyTextMap((prev) => ({ ...prev, [ticketId]: '' }));
         await fetchTickets(true);
       } else {
-        Alert.alert('Error', result.error || 'Failed to send message.');
+        setReplyError(result.error || 'Failed to send message.');
       }
     } catch (err) {
       console.error('Error replying to ticket:', err);
-      Alert.alert('Error', 'Could not send reply. Please check your connection.');
+      setReplyError('Could not send reply. Please check your connection.');
     } finally {
       setIsSendingReply(false);
     }
@@ -147,7 +151,10 @@ export default function HelpSupportScreen() {
   };
 
   return (
-    <View style={[styles.container, { paddingTop: Math.max(insets.top, 12) }]}>
+    <KeyboardAvoidingView
+      style={[styles.container, { paddingTop: Math.max(insets.top, 12) }]}
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+    >
       <StatusBar barStyle="light-content" backgroundColor="#000000" translucent />
 
       {/* TOP HEADER BAR */}
@@ -379,6 +386,12 @@ export default function HelpSupportScreen() {
 
                         {/* REPLY INPUT */}
                         {t.status !== 'RESOLVED' && (
+                          <View>
+                            {replyError && (
+                              <Text style={{ color: '#EF4444', fontSize: 12, marginBottom: 6 }}>
+                                {replyError}
+                              </Text>
+                            )}
                           <View style={styles.ticketReplyRow}>
                             <TextInput
                               placeholder="Add follow-up details..."
@@ -399,6 +412,7 @@ export default function HelpSupportScreen() {
                                 <Ionicons name="send" size={16} color="#000000" />
                               )}
                             </TouchableOpacity>
+                          </View>
                           </View>
                         )}
                       </View>
@@ -442,7 +456,7 @@ export default function HelpSupportScreen() {
 
         <View style={{ height: 40 }} />
       </ScrollView>
-    </View>
+    </KeyboardAvoidingView>
   );
 }
 

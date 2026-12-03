@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Location from 'expo-location';
 import { useRider } from '../context/RiderContext';
@@ -26,8 +26,9 @@ import {
   Alert,
   PermissionsAndroid,
   NativeModules,
+  useWindowDimensions,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
 import { CustomAlertModal, ModalType } from '../components/CustomAlertModal';
 
@@ -63,6 +64,25 @@ const TSHIRT_SIZES = ['S', 'M', 'L', 'XL', '2XL'];
 
 export default function OnboardingScreen() {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const { height: windowHeight } = useWindowDimensions();
+  const page3ScrollRef = useRef<any>(null);
+  const [isKeyboardVisible, setIsKeyboardVisible] = useState(false);
+
+  useEffect(() => {
+    const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+    const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+    const subShow = Keyboard.addListener(showEvent, () => {
+      setIsKeyboardVisible(true);
+      setTimeout(() => page3ScrollRef.current?.scrollToEnd({ animated: true }), 80);
+    });
+    const subHide = Keyboard.addListener(hideEvent, () => setIsKeyboardVisible(false));
+    return () => {
+      subShow.remove();
+      subHide.remove();
+    };
+  }, []);
+
   const { checkRiderPhone, loginWithPin, setRiderPin, completeOnboarding, updateDriverProfile, driverProfile } = useRider();
   const [mpin, setMpin] = useState('');
   const [confirmMpin, setConfirmMpin] = useState('');
@@ -184,6 +204,7 @@ export default function OnboardingScreen() {
   const [zonesList, setZonesList] = useState<any[]>([]);
   const [isLoadingCities, setIsLoadingCities] = useState(false);
   const [isLoadingZones, setIsLoadingZones] = useState(false);
+  const [zonesError, setZonesError] = useState<string | null>(null);
   const [selfieUri, setSelfieUri] = useState<string | null>(null);
   const [selfieBase64, setSelfieBase64] = useState<string | null>(null);
   const [aadhaarFrontUri, setAadhaarFrontUri] = useState<string | null>(null);
@@ -194,51 +215,105 @@ export default function OnboardingScreen() {
   const [aadhaarNumberInput, setAadhaarNumberInput] = useState<string>('');
   const [isUploadingAadhaar, setIsUploadingAadhaar] = useState<boolean>(false);
 
-  useEffect(() => {
-    const loadCities = async () => {
-      try {
-        setIsLoadingCities(true);
-        const res = await fetch(`${BACKEND_URL}/api/rider/onboarding/cities`);
-        if (res.ok) {
-          const data = await res.json();
-          setCitiesList(data);
-        }
-      } catch (e) {
-        console.error('Error fetching cities:', e);
-      } finally {
-        setIsLoadingCities(false);
-      }
-    };
-    loadCities();
-  }, []);
-
-  useEffect(() => {
-    const loadZones = async () => {
-      if (!selectedCity) return;
-      const cityObj = citiesList.find(c => c.name === selectedCity);
-      if (!cityObj) return;
+  const loadCitiesAndDetectCurrent = async () => {
+    try {
+      setIsLoadingCities(true);
+      let lat: number | null = null;
+      let lng: number | null = null;
+      let geocodedCity = '';
 
       try {
-        setIsLoadingZones(true);
-        const res = await fetch(`${BACKEND_URL}/api/rider/onboarding/zones?cityId=${cityObj.id}`);
-        if (res.ok) {
-          const data = await res.json();
-          setZonesList(data);
-          // Auto select first open zone
-          const openZone = data.find((z: any) => z.isOpen);
-          if (openZone) {
-            setSelectedZone(openZone.id);
-          } else if (data.length > 0) {
-            setSelectedZone(data[0].id);
+        const perm = await Location.getForegroundPermissionsAsync();
+        if (perm.status === 'granted') {
+          setHasLocationPermission(true);
+          const pos =
+            (await Location.getLastKnownPositionAsync()) ||
+            (await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }));
+          if (pos?.coords) {
+            lat = pos.coords.latitude;
+            lng = pos.coords.longitude;
+            setMapRegion({
+              latitude: lat,
+              longitude: lng,
+              latitudeDelta: 0.005,
+              longitudeDelta: 0.005,
+            });
+            const rev = await reverseGeocode(lat, lng).catch(() => null);
+            if (rev?.city) geocodedCity = rev.city.toLowerCase();
           }
         }
-      } catch (e) {
-        console.error('Error fetching zones:', e);
-      } finally {
-        setIsLoadingZones(false);
+      } catch {}
+
+      const query = lat !== null && lng !== null ? `?lat=${lat}&lng=${lng}` : '';
+      const res = await fetch(`${BACKEND_URL}/api/rider/onboarding/cities${query}`);
+      if (res.ok) {
+        const rawCities: any[] = await res.json();
+        let hasCurrentFlag = rawCities.some((c) => c.isCurrent);
+        const enriched = rawCities.map((c) => {
+          if (!hasCurrentFlag && geocodedCity && geocodedCity.includes(String(c.name || '').toLowerCase())) {
+            hasCurrentFlag = true;
+            return { ...c, isCurrent: true };
+          }
+          return c;
+        });
+        setCitiesList(enriched);
+        const currentCityObj = enriched.find((c) => c.isCurrent);
+        if (currentCityObj) {
+          setSelectedCity((prev) => prev || currentCityObj.name);
+        }
       }
-    };
-    loadZones();
+    } catch (e) {
+      console.error('Error fetching cities:', e);
+    } finally {
+      setIsLoadingCities(false);
+    }
+  };
+
+  useEffect(() => {
+    loadCitiesAndDetectCurrent();
+  }, []);
+
+  const loadZonesForCity = async (cityNameOrId: string) => {
+    const cityObj = citiesList.find(
+      (c) =>
+        String(c.name || '').trim().toLowerCase() === cityNameOrId.trim().toLowerCase() ||
+        c.id === cityNameOrId
+    );
+    const cityParam = cityObj?.id || cityNameOrId;
+
+    try {
+      setZonesError(null);
+      setIsLoadingZones(true);
+      setZonesList([]);
+      setSelectedZone(null);
+      const res = await fetch(`${BACKEND_URL}/api/rider/onboarding/zones?cityId=${encodeURIComponent(cityParam)}`);
+      if (res.ok) {
+        const data = await res.json();
+        setZonesList(Array.isArray(data) ? data : []);
+        const openZone = Array.isArray(data) ? data.find((z: any) => z.isOpen) : null;
+        if (openZone) {
+          setSelectedZone(openZone.id);
+        } else if (Array.isArray(data) && data.length > 0) {
+          setSelectedZone(data[0].id);
+        }
+      } else {
+        setZonesError('Could not load zones for this city.');
+      }
+    } catch (e) {
+      console.error('Error fetching zones:', e);
+      setZonesError('Network error while loading zones.');
+    } finally {
+      setIsLoadingZones(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!selectedCity) {
+      setZonesList([]);
+      setSelectedZone(null);
+      return;
+    }
+    loadZonesForCity(selectedCity);
   }, [selectedCity, citiesList]);
 
   // Debounced autocomplete fetcher (fires when mapSearchQuery changes)
@@ -335,6 +410,7 @@ export default function OnboardingScreen() {
       const { status: fgStatus } = await Location.requestForegroundPermissionsAsync();
       if (fgStatus === 'granted') {
         await Location.requestBackgroundPermissionsAsync();
+        loadCitiesAndDetectCurrent();
       }
     } catch (e) {
       console.warn('Error requesting permissions:', e);
@@ -413,13 +489,16 @@ export default function OnboardingScreen() {
   const handleCitySelectConfirm = () => {
     if (selectedCity) {
       updateDriverProfile({ city: selectedCity });
+      if (zonesList.length === 0) {
+        loadZonesForCity(selectedCity);
+      }
     }
     setStep(7);
   };
 
   const handleZoneSelectConfirm = () => {
     const matchedZone = zonesList.find(z => z.id === selectedZone);
-    updateDriverProfile({ zone: matchedZone?.name || 'City Centre' });
+    updateDriverProfile({ zone: matchedZone?.name || selectedZone || '' });
     setStep(8);
   };
 
@@ -441,7 +520,7 @@ export default function OnboardingScreen() {
         showAlertModal({
           type: 'warning',
           title: 'Camera Permission Needed',
-          subtitle: 'Camera access is required to take a verification selfie. You can choose from gallery or use demo photo.',
+          subtitle: 'Camera access is required to take a verification selfie, or choose one from your gallery.',
           primaryButtonText: 'Open Gallery',
           onPrimaryPress: async () => {
             hideAlertModal();
@@ -696,9 +775,8 @@ export default function OnboardingScreen() {
   const filteredOtherCities: typeof filteredCities = [];
 
   return (
-    <TouchableWithoutFeedback onPress={Keyboard.dismiss}>
-      <View style={styles.container}>
-        <StatusBar barStyle="light-content" backgroundColor="#0E0C0A" />
+    <View style={styles.container}>
+      <StatusBar barStyle="light-content" backgroundColor="#0E0C0A" />
 
         {/* STEP 30: DELIVERY ONBOARDING 9 - FREE DELIVERY KIT PROMO (Figma Node 3041:78) */}
         {step === 30 ? (
@@ -1080,7 +1158,7 @@ export default function OnboardingScreen() {
               <View style={styles.page25ZoneInfoBlock}>
                 <Text style={styles.page25ZoneSubtitle}>Your Work Zone</Text>
                 <Text style={styles.page25ZoneTitle}>
-                  {selectedZone ? selectedZone.replace('_', ' ').toUpperCase() : 'CITY CENTRE'}
+                  {(zonesList.find(z => z.id === selectedZone)?.name || driverProfile.zone || 'Assigned Zone').toUpperCase()}
                 </Text>
               </View>
 
@@ -1200,7 +1278,15 @@ export default function OnboardingScreen() {
           </SafeAreaView>
         ) : step === 23 ? (
           <SafeAreaView style={styles.page23Container}>
-            <ScrollView contentContainerStyle={{ paddingBottom: 40 }} showsVerticalScrollIndicator={false}>
+            <KeyboardAvoidingView
+              style={{ flex: 1 }}
+              behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+            >
+            <ScrollView
+              contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 40) }}
+              showsVerticalScrollIndicator={false}
+              keyboardShouldPersistTaps="handled"
+            >
               <View style={styles.page23Content}>
                 {/* Back Button */}
                 <TouchableOpacity
@@ -1423,6 +1509,7 @@ export default function OnboardingScreen() {
                 </TouchableOpacity>
               </View>
             </ScrollView>
+            </KeyboardAvoidingView>
           </SafeAreaView>
         ) : step === 22 ? (
           <SafeAreaView style={styles.page22Container}>
@@ -1793,7 +1880,7 @@ export default function OnboardingScreen() {
 
             <KeyboardAvoidingView
               style={{ flex: 1 }}
-              behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+              behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
             >
               <ScrollView
                 style={{ flex: 1 }}
@@ -2367,21 +2454,21 @@ export default function OnboardingScreen() {
               )}
 
               <View style={styles.stepIndicatorRow}>
-                <TouchableOpacity onPress={() => setStep(1)} style={styles.stepDotInactive} />
-                <TouchableOpacity onPress={() => setStep(2)} style={styles.stepDotInactive} />
-                <TouchableOpacity onPress={() => setStep(3)} style={styles.stepDotInactive} />
-                <TouchableOpacity onPress={() => setStep(4)} style={styles.stepDotInactive} />
-                <TouchableOpacity onPress={() => setStep(5)} style={styles.stepDotInactive} />
-                <TouchableOpacity onPress={() => setStep(6)} style={styles.stepDotInactive} />
-                <TouchableOpacity onPress={() => setStep(7)} style={styles.stepDotInactive} />
-                <TouchableOpacity onPress={() => setStep(8)} style={styles.stepDotInactive} />
-                <TouchableOpacity onPress={() => setStep(9)} style={styles.stepDotInactive} />
-                <TouchableOpacity onPress={() => setStep(10)} style={styles.stepDotInactive} />
-                <TouchableOpacity onPress={() => setStep(11)} style={styles.stepDotInactive} />
-                <TouchableOpacity onPress={() => setStep(13)} style={styles.stepDotInactive} />
+                <View style={styles.stepDotInactive} />
+                <View style={styles.stepDotInactive} />
+                <View style={styles.stepDotInactive} />
+                <View style={styles.stepDotInactive} />
+                <View style={styles.stepDotInactive} />
+                <View style={styles.stepDotInactive} />
+                <View style={styles.stepDotInactive} />
+                <View style={styles.stepDotInactive} />
+                <View style={styles.stepDotInactive} />
+                <View style={styles.stepDotInactive} />
+                <View style={styles.stepDotInactive} />
+                <View style={styles.stepDotInactive} />
                 <View style={styles.stepDotActive} />
-                <TouchableOpacity onPress={() => setStep(16)} style={styles.stepDotInactive} />
-                <TouchableOpacity onPress={() => setStep(15)} style={styles.stepDotInactive} />
+                <View style={styles.stepDotInactive} />
+                <View style={styles.stepDotInactive} />
               </View>
             </View>
           </SafeAreaView>
@@ -2453,21 +2540,21 @@ export default function OnboardingScreen() {
               </TouchableOpacity>
 
               <View style={styles.stepIndicatorRow}>
-                <TouchableOpacity onPress={() => setStep(1)} style={styles.stepDotInactive} />
-                <TouchableOpacity onPress={() => setStep(2)} style={styles.stepDotInactive} />
-                <TouchableOpacity onPress={() => setStep(3)} style={styles.stepDotInactive} />
-                <TouchableOpacity onPress={() => setStep(4)} style={styles.stepDotInactive} />
-                <TouchableOpacity onPress={() => setStep(5)} style={styles.stepDotInactive} />
-                <TouchableOpacity onPress={() => setStep(6)} style={styles.stepDotInactive} />
-                <TouchableOpacity onPress={() => setStep(7)} style={styles.stepDotInactive} />
-                <TouchableOpacity onPress={() => setStep(8)} style={styles.stepDotInactive} />
-                <TouchableOpacity onPress={() => setStep(9)} style={styles.stepDotInactive} />
-                <TouchableOpacity onPress={() => setStep(10)} style={styles.stepDotInactive} />
-                <TouchableOpacity onPress={() => setStep(11)} style={styles.stepDotInactive} />
+                <View style={styles.stepDotInactive} />
+                <View style={styles.stepDotInactive} />
+                <View style={styles.stepDotInactive} />
+                <View style={styles.stepDotInactive} />
+                <View style={styles.stepDotInactive} />
+                <View style={styles.stepDotInactive} />
+                <View style={styles.stepDotInactive} />
+                <View style={styles.stepDotInactive} />
+                <View style={styles.stepDotInactive} />
+                <View style={styles.stepDotInactive} />
+                <View style={styles.stepDotInactive} />
                 <View style={styles.stepDotActive} />
-                <TouchableOpacity onPress={() => setStep(14)} style={styles.stepDotInactive} />
-                <TouchableOpacity onPress={() => setStep(16)} style={styles.stepDotInactive} />
-                <TouchableOpacity onPress={() => setStep(15)} style={styles.stepDotInactive} />
+                <View style={styles.stepDotInactive} />
+                <View style={styles.stepDotInactive} />
+                <View style={styles.stepDotInactive} />
               </View>
             </View>
           </SafeAreaView>
@@ -2519,19 +2606,19 @@ export default function OnboardingScreen() {
                 </TouchableOpacity>
 
                 <View style={styles.stepIndicatorRow}>
-                  <TouchableOpacity onPress={() => setStep(1)} style={styles.stepDotInactive} />
-                  <TouchableOpacity onPress={() => setStep(2)} style={styles.stepDotInactive} />
-                  <TouchableOpacity onPress={() => setStep(3)} style={styles.stepDotInactive} />
-                  <TouchableOpacity onPress={() => setStep(4)} style={styles.stepDotInactive} />
-                  <TouchableOpacity onPress={() => setStep(5)} style={styles.stepDotInactive} />
-                  <TouchableOpacity onPress={() => setStep(6)} style={styles.stepDotInactive} />
-                  <TouchableOpacity onPress={() => setStep(7)} style={styles.stepDotInactive} />
-                  <TouchableOpacity onPress={() => setStep(8)} style={styles.stepDotInactive} />
-                  <TouchableOpacity onPress={() => setStep(9)} style={styles.stepDotInactive} />
-                  <TouchableOpacity onPress={() => setStep(10)} style={styles.stepDotInactive} />
-                  <TouchableOpacity onPress={() => setStep(11)} style={styles.stepDotInactive} />
-                  <TouchableOpacity onPress={() => setStep(13)} style={styles.stepDotInactive} />
-                  <TouchableOpacity onPress={() => setStep(14)} style={styles.stepDotInactive} />
+                  <View style={styles.stepDotInactive} />
+                  <View style={styles.stepDotInactive} />
+                  <View style={styles.stepDotInactive} />
+                  <View style={styles.stepDotInactive} />
+                  <View style={styles.stepDotInactive} />
+                  <View style={styles.stepDotInactive} />
+                  <View style={styles.stepDotInactive} />
+                  <View style={styles.stepDotInactive} />
+                  <View style={styles.stepDotInactive} />
+                  <View style={styles.stepDotInactive} />
+                  <View style={styles.stepDotInactive} />
+                  <View style={styles.stepDotInactive} />
+                  <View style={styles.stepDotInactive} />
                   <View style={styles.stepDotActive} />
                 </View>
               </View>
@@ -2599,19 +2686,19 @@ export default function OnboardingScreen() {
               </TouchableOpacity>
 
               <View style={styles.stepIndicatorRow}>
-                <TouchableOpacity onPress={() => setStep(1)} style={styles.stepDotInactive} />
-                <TouchableOpacity onPress={() => setStep(2)} style={styles.stepDotInactive} />
-                <TouchableOpacity onPress={() => setStep(3)} style={styles.stepDotInactive} />
-                <TouchableOpacity onPress={() => setStep(4)} style={styles.stepDotInactive} />
-                <TouchableOpacity onPress={() => setStep(5)} style={styles.stepDotInactive} />
-                <TouchableOpacity onPress={() => setStep(6)} style={styles.stepDotInactive} />
-                <TouchableOpacity onPress={() => setStep(7)} style={styles.stepDotInactive} />
-                <TouchableOpacity onPress={() => setStep(8)} style={styles.stepDotInactive} />
-                <TouchableOpacity onPress={() => setStep(9)} style={styles.stepDotInactive} />
-                <TouchableOpacity onPress={() => setStep(10)} style={styles.stepDotInactive} />
+                <View style={styles.stepDotInactive} />
+                <View style={styles.stepDotInactive} />
+                <View style={styles.stepDotInactive} />
+                <View style={styles.stepDotInactive} />
+                <View style={styles.stepDotInactive} />
+                <View style={styles.stepDotInactive} />
+                <View style={styles.stepDotInactive} />
+                <View style={styles.stepDotInactive} />
+                <View style={styles.stepDotInactive} />
+                <View style={styles.stepDotInactive} />
                 <View style={styles.stepDotActive} />
-                <TouchableOpacity onPress={() => setStep(13)} style={styles.stepDotInactive} />
-                <TouchableOpacity onPress={() => setStep(14)} style={styles.stepDotInactive} />
+                <View style={styles.stepDotInactive} />
+                <View style={styles.stepDotInactive} />
               </View>
             </View>
           </SafeAreaView>
@@ -2683,19 +2770,19 @@ export default function OnboardingScreen() {
               </TouchableOpacity>
 
               <View style={styles.stepIndicatorRow}>
-                <TouchableOpacity onPress={() => setStep(1)} style={styles.stepDotInactive} />
-                <TouchableOpacity onPress={() => setStep(2)} style={styles.stepDotInactive} />
-                <TouchableOpacity onPress={() => setStep(3)} style={styles.stepDotInactive} />
-                <TouchableOpacity onPress={() => setStep(4)} style={styles.stepDotInactive} />
-                <TouchableOpacity onPress={() => setStep(5)} style={styles.stepDotInactive} />
-                <TouchableOpacity onPress={() => setStep(6)} style={styles.stepDotInactive} />
-                <TouchableOpacity onPress={() => setStep(7)} style={styles.stepDotInactive} />
-                <TouchableOpacity onPress={() => setStep(8)} style={styles.stepDotInactive} />
-                <TouchableOpacity onPress={() => setStep(9)} style={styles.stepDotInactive} />
+                <View style={styles.stepDotInactive} />
+                <View style={styles.stepDotInactive} />
+                <View style={styles.stepDotInactive} />
+                <View style={styles.stepDotInactive} />
+                <View style={styles.stepDotInactive} />
+                <View style={styles.stepDotInactive} />
+                <View style={styles.stepDotInactive} />
+                <View style={styles.stepDotInactive} />
+                <View style={styles.stepDotInactive} />
                 <View style={styles.stepDotActive} />
-                <TouchableOpacity onPress={() => setStep(11)} style={styles.stepDotInactive} />
-                <TouchableOpacity onPress={() => setStep(13)} style={styles.stepDotInactive} />
-                <TouchableOpacity onPress={() => setStep(14)} style={styles.stepDotInactive} />
+                <View style={styles.stepDotInactive} />
+                <View style={styles.stepDotInactive} />
+                <View style={styles.stepDotInactive} />
               </View>
             </View>
           </SafeAreaView>
@@ -2800,19 +2887,19 @@ export default function OnboardingScreen() {
             </View>
 
             <View style={styles.stepIndicatorRow}>
-              <TouchableOpacity onPress={() => setStep(1)} style={styles.stepDotInactive} />
-              <TouchableOpacity onPress={() => setStep(2)} style={styles.stepDotInactive} />
-              <TouchableOpacity onPress={() => setStep(3)} style={styles.stepDotInactive} />
-              <TouchableOpacity onPress={() => setStep(4)} style={styles.stepDotInactive} />
-              <TouchableOpacity onPress={() => setStep(5)} style={styles.stepDotInactive} />
-              <TouchableOpacity onPress={() => setStep(6)} style={styles.stepDotInactive} />
-              <TouchableOpacity onPress={() => setStep(7)} style={styles.stepDotInactive} />
-              <TouchableOpacity onPress={() => setStep(8)} style={styles.stepDotInactive} />
+              <View style={styles.stepDotInactive} />
+              <View style={styles.stepDotInactive} />
+              <View style={styles.stepDotInactive} />
+              <View style={styles.stepDotInactive} />
+              <View style={styles.stepDotInactive} />
+              <View style={styles.stepDotInactive} />
+              <View style={styles.stepDotInactive} />
+              <View style={styles.stepDotInactive} />
               <View style={styles.stepDotActive} />
-              <TouchableOpacity onPress={() => setStep(10)} style={styles.stepDotInactive} />
-              <TouchableOpacity onPress={() => setStep(11)} style={styles.stepDotInactive} />
-              <TouchableOpacity onPress={() => setStep(13)} style={styles.stepDotInactive} />
-              <TouchableOpacity onPress={() => setStep(14)} style={styles.stepDotInactive} />
+              <View style={styles.stepDotInactive} />
+              <View style={styles.stepDotInactive} />
+              <View style={styles.stepDotInactive} />
+              <View style={styles.stepDotInactive} />
             </View>
           </SafeAreaView>
         ) : step === 8 ? (
@@ -2933,19 +3020,19 @@ export default function OnboardingScreen() {
               </TouchableOpacity>
 
               <View style={styles.stepIndicatorRow}>
-                <TouchableOpacity onPress={() => setStep(1)} style={styles.stepDotInactive} />
-                <TouchableOpacity onPress={() => setStep(2)} style={styles.stepDotInactive} />
-                <TouchableOpacity onPress={() => setStep(3)} style={styles.stepDotInactive} />
-                <TouchableOpacity onPress={() => setStep(4)} style={styles.stepDotInactive} />
-                <TouchableOpacity onPress={() => setStep(5)} style={styles.stepDotInactive} />
-                <TouchableOpacity onPress={() => setStep(6)} style={styles.stepDotInactive} />
-                <TouchableOpacity onPress={() => setStep(7)} style={styles.stepDotInactive} />
+                <View style={styles.stepDotInactive} />
+                <View style={styles.stepDotInactive} />
+                <View style={styles.stepDotInactive} />
+                <View style={styles.stepDotInactive} />
+                <View style={styles.stepDotInactive} />
+                <View style={styles.stepDotInactive} />
+                <View style={styles.stepDotInactive} />
                 <View style={styles.stepDotActive} />
-                <TouchableOpacity onPress={() => setStep(9)} style={styles.stepDotInactive} />
-                <TouchableOpacity onPress={() => setStep(10)} style={styles.stepDotInactive} />
-                <TouchableOpacity onPress={() => setStep(11)} style={styles.stepDotInactive} />
-                <TouchableOpacity onPress={() => setStep(13)} style={styles.stepDotInactive} />
-                <TouchableOpacity onPress={() => setStep(14)} style={styles.stepDotInactive} />
+                <View style={styles.stepDotInactive} />
+                <View style={styles.stepDotInactive} />
+                <View style={styles.stepDotInactive} />
+                <View style={styles.stepDotInactive} />
+                <View style={styles.stepDotInactive} />
               </View>
             </View>
           </SafeAreaView>
@@ -2985,9 +3072,29 @@ export default function OnboardingScreen() {
 
                 if (activeZones.length === 0) {
                   return (
-                    <Text style={{ color: '#A6A6A6', textAlign: 'center', marginTop: 24, fontSize: 14 }}>
-                      {isLoadingZones ? 'Loading available zones...' : 'No active zones found for this city.'}
-                    </Text>
+                    <View style={{ alignItems: 'center', marginTop: 24, gap: 10 }}>
+                      <Text style={{ color: '#A6A6A6', textAlign: 'center', fontSize: 14 }}>
+                        {isLoadingZones
+                          ? `Loading zones${selectedCity ? ` for ${selectedCity}` : ''}...`
+                          : zonesError || `No active zones found${selectedCity ? ` for ${selectedCity}` : ''}.`}
+                      </Text>
+                      {!isLoadingZones && selectedCity && (
+                        <TouchableOpacity
+                          onPress={() => loadZonesForCity(selectedCity)}
+                          style={{
+                            paddingHorizontal: 16,
+                            paddingVertical: 8,
+                            borderRadius: 10,
+                            borderWidth: 1,
+                            borderColor: '#F2CA50',
+                          }}
+                        >
+                          <Text style={{ color: '#F2CA50', fontWeight: '700', fontSize: 13 }}>
+                            Retry loading zones
+                          </Text>
+                        </TouchableOpacity>
+                      )}
+                    </View>
                   );
                 }
 
@@ -3109,25 +3216,29 @@ export default function OnboardingScreen() {
               </TouchableOpacity>
 
               <View style={styles.stepIndicatorRow}>
-                <TouchableOpacity onPress={() => setStep(1)} style={styles.stepDotInactive} />
-                <TouchableOpacity onPress={() => setStep(2)} style={styles.stepDotInactive} />
-                <TouchableOpacity onPress={() => setStep(3)} style={styles.stepDotInactive} />
-                <TouchableOpacity onPress={() => setStep(4)} style={styles.stepDotInactive} />
-                <TouchableOpacity onPress={() => setStep(5)} style={styles.stepDotInactive} />
-                <TouchableOpacity onPress={() => setStep(6)} style={styles.stepDotInactive} />
+                <View style={styles.stepDotInactive} />
+                <View style={styles.stepDotInactive} />
+                <View style={styles.stepDotInactive} />
+                <View style={styles.stepDotInactive} />
+                <View style={styles.stepDotInactive} />
+                <View style={styles.stepDotInactive} />
                 <View style={styles.stepDotActive} />
-                <TouchableOpacity onPress={() => setStep(8)} style={styles.stepDotInactive} />
-                <TouchableOpacity onPress={() => setStep(9)} style={styles.stepDotInactive} />
-                <TouchableOpacity onPress={() => setStep(10)} style={styles.stepDotInactive} />
-                <TouchableOpacity onPress={() => setStep(11)} style={styles.stepDotInactive} />
-                <TouchableOpacity onPress={() => setStep(13)} style={styles.stepDotInactive} />
-                <TouchableOpacity onPress={() => setStep(14)} style={styles.stepDotInactive} />
+                <View style={styles.stepDotInactive} />
+                <View style={styles.stepDotInactive} />
+                <View style={styles.stepDotInactive} />
+                <View style={styles.stepDotInactive} />
+                <View style={styles.stepDotInactive} />
+                <View style={styles.stepDotInactive} />
               </View>
             </View>
           </SafeAreaView>
         ) : step === 6 ? (
           /* STEP 6: SELECT CITY TO WORK SCREEN (Figma Node 642:336) */
           <SafeAreaView style={styles.fullFlex}>
+            <KeyboardAvoidingView
+              style={styles.fullFlex}
+              behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+            >
             <View style={styles.page6TopBar}>
               <TouchableOpacity onPress={() => setStep(5)} style={styles.backButton} activeOpacity={0.7}>
                 <Ionicons name="chevron-back" size={24} color="#FFFFFF" />
@@ -3146,10 +3257,24 @@ export default function OnboardingScreen() {
               />
             </View>
 
-            <ScrollView style={styles.page6ScrollContent} showsVerticalScrollIndicator={false}>
+            <ScrollView style={styles.page6ScrollContent} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
               <Text style={styles.citySectionHeader}>Cities near you</Text>
               <View style={styles.nearbyCitiesRow}>
-                {filteredNearbyCities.map((city) => {
+                {filteredNearbyCities.length === 0 ? (
+                  <View style={{ width: '100%', alignItems: 'center', paddingVertical: 20, gap: 10 }}>
+                    <Text style={{ color: '#A6A6A6', fontSize: 14 }}>
+                      {isLoadingCities ? 'Detecting operating cities near you...' : 'No active operating cities found.'}
+                    </Text>
+                    {!isLoadingCities && (
+                      <TouchableOpacity
+                        onPress={loadCitiesAndDetectCurrent}
+                        style={{ paddingHorizontal: 14, paddingVertical: 7, borderRadius: 8, borderWidth: 1, borderColor: '#F2CA50' }}
+                      >
+                        <Text style={{ color: '#F2CA50', fontWeight: '700', fontSize: 13 }}>Retry</Text>
+                      </TouchableOpacity>
+                    )}
+                  </View>
+                ) : filteredNearbyCities.map((city) => {
                   const isSelected = selectedCity === city.name;
                   return (
                     <View key={city.name} style={styles.cityChipWrapper}>
@@ -3234,21 +3359,22 @@ export default function OnboardingScreen() {
               </TouchableOpacity>
 
               <View style={styles.stepIndicatorRow}>
-                <TouchableOpacity onPress={() => setStep(1)} style={styles.stepDotInactive} />
-                <TouchableOpacity onPress={() => setStep(2)} style={styles.stepDotInactive} />
-                <TouchableOpacity onPress={() => setStep(3)} style={styles.stepDotInactive} />
-                <TouchableOpacity onPress={() => setStep(4)} style={styles.stepDotInactive} />
-                <TouchableOpacity onPress={() => setStep(5)} style={styles.stepDotInactive} />
+                <View style={styles.stepDotInactive} />
+                <View style={styles.stepDotInactive} />
+                <View style={styles.stepDotInactive} />
+                <View style={styles.stepDotInactive} />
+                <View style={styles.stepDotInactive} />
                 <View style={styles.stepDotActive} />
-                <TouchableOpacity onPress={() => setStep(7)} style={styles.stepDotInactive} />
-                <TouchableOpacity onPress={() => setStep(8)} style={styles.stepDotInactive} />
-                <TouchableOpacity onPress={() => setStep(9)} style={styles.stepDotInactive} />
-                <TouchableOpacity onPress={() => setStep(10)} style={styles.stepDotInactive} />
-                <TouchableOpacity onPress={() => setStep(11)} style={styles.stepDotInactive} />
-                <TouchableOpacity onPress={() => setStep(13)} style={styles.stepDotInactive} />
-                <TouchableOpacity onPress={() => setStep(14)} style={styles.stepDotInactive} />
+                <View style={styles.stepDotInactive} />
+                <View style={styles.stepDotInactive} />
+                <View style={styles.stepDotInactive} />
+                <View style={styles.stepDotInactive} />
+                <View style={styles.stepDotInactive} />
+                <View style={styles.stepDotInactive} />
+                <View style={styles.stepDotInactive} />
               </View>
             </View>
+            </KeyboardAvoidingView>
           </SafeAreaView>
         ) : step === 5 ? (
           /* STEP 5: SELECT VEHICLE TYPE SCREEN (Figma Node 637:188) */
@@ -3380,19 +3506,19 @@ export default function OnboardingScreen() {
               </TouchableOpacity>
 
               <View style={styles.stepIndicatorRow}>
-                <TouchableOpacity onPress={() => setStep(1)} style={styles.stepDotInactive} />
-                <TouchableOpacity onPress={() => setStep(2)} style={styles.stepDotInactive} />
-                <TouchableOpacity onPress={() => setStep(3)} style={styles.stepDotInactive} />
-                <TouchableOpacity onPress={() => setStep(4)} style={styles.stepDotInactive} />
+                <View style={styles.stepDotInactive} />
+                <View style={styles.stepDotInactive} />
+                <View style={styles.stepDotInactive} />
+                <View style={styles.stepDotInactive} />
                 <View style={styles.stepDotActive} />
-                <TouchableOpacity onPress={() => setStep(6)} style={styles.stepDotInactive} />
-                <TouchableOpacity onPress={() => setStep(7)} style={styles.stepDotInactive} />
-                <TouchableOpacity onPress={() => setStep(8)} style={styles.stepDotInactive} />
-                <TouchableOpacity onPress={() => setStep(9)} style={styles.stepDotInactive} />
-                <TouchableOpacity onPress={() => setStep(10)} style={styles.stepDotInactive} />
-                <TouchableOpacity onPress={() => setStep(11)} style={styles.stepDotInactive} />
-                <TouchableOpacity onPress={() => setStep(13)} style={styles.stepDotInactive} />
-                <TouchableOpacity onPress={() => setStep(14)} style={styles.stepDotInactive} />
+                <View style={styles.stepDotInactive} />
+                <View style={styles.stepDotInactive} />
+                <View style={styles.stepDotInactive} />
+                <View style={styles.stepDotInactive} />
+                <View style={styles.stepDotInactive} />
+                <View style={styles.stepDotInactive} />
+                <View style={styles.stepDotInactive} />
+                <View style={styles.stepDotInactive} />
               </View>
             </View>
           </SafeAreaView>
@@ -3498,19 +3624,19 @@ export default function OnboardingScreen() {
             </View>
 
             <View style={styles.stepIndicatorRow}>
-              <TouchableOpacity onPress={() => setStep(1)} style={styles.stepDotInactive} />
-              <TouchableOpacity onPress={() => setStep(2)} style={styles.stepDotInactive} />
-              <TouchableOpacity onPress={() => setStep(3)} style={styles.stepDotInactive} />
+              <View style={styles.stepDotInactive} />
+              <View style={styles.stepDotInactive} />
+              <View style={styles.stepDotInactive} />
               <View style={styles.stepDotActive} />
-              <TouchableOpacity onPress={() => setStep(5)} style={styles.stepDotInactive} />
-              <TouchableOpacity onPress={() => setStep(6)} style={styles.stepDotInactive} />
-              <TouchableOpacity onPress={() => setStep(7)} style={styles.stepDotInactive} />
-              <TouchableOpacity onPress={() => setStep(8)} style={styles.stepDotInactive} />
-              <TouchableOpacity onPress={() => setStep(9)} style={styles.stepDotInactive} />
-              <TouchableOpacity onPress={() => setStep(10)} style={styles.stepDotInactive} />
-              <TouchableOpacity onPress={() => setStep(11)} style={styles.stepDotInactive} />
-              <TouchableOpacity onPress={() => setStep(13)} style={styles.stepDotInactive} />
-              <TouchableOpacity onPress={() => setStep(14)} style={styles.stepDotInactive} />
+              <View style={styles.stepDotInactive} />
+              <View style={styles.stepDotInactive} />
+              <View style={styles.stepDotInactive} />
+              <View style={styles.stepDotInactive} />
+              <View style={styles.stepDotInactive} />
+              <View style={styles.stepDotInactive} />
+              <View style={styles.stepDotInactive} />
+              <View style={styles.stepDotInactive} />
+              <View style={styles.stepDotInactive} />
             </View>
           </SafeAreaView>
         ) : step === 3 ? (
@@ -3518,13 +3644,30 @@ export default function OnboardingScreen() {
           <KeyboardAvoidingView
             style={styles.fullFlex}
             behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+            keyboardVerticalOffset={Platform.OS === 'ios' ? 0 : 12}
           >
             <ScrollView
-              contentContainerStyle={{ flexGrow: 1, justifyContent: 'space-between' }}
+              ref={page3ScrollRef}
+              contentContainerStyle={{
+                flexGrow: 1,
+                justifyContent: isKeyboardVisible ? 'flex-start' : 'space-between',
+                paddingBottom: Math.max(insets.bottom, 16),
+              }}
               keyboardShouldPersistTaps="handled"
+              showsVerticalScrollIndicator={false}
+              bounces={false}
             >
               <View style={styles.page3Container}>
-                <View style={styles.page3HeroContainer}>
+                <View
+                  style={[
+                    styles.page3HeroContainer,
+                    {
+                      height: isKeyboardVisible
+                        ? Math.max(80, Math.min(windowHeight * 0.16, 130))
+                        : Math.min(windowHeight * (pinMode === 'create' ? 0.34 : 0.44), 360),
+                    },
+                  ]}
+                >
                   <Image
                     source={require('../../assets/images/rider_onboarding_get_started.png')}
                     style={styles.page3HeroImage}
@@ -3544,6 +3687,7 @@ export default function OnboardingScreen() {
                       value={mobileNumber}
                       onChangeText={setMobileNumber}
                       editable={pinMode === 'none' && !isAuthLoading}
+                      onFocus={() => setTimeout(() => page3ScrollRef.current?.scrollToEnd({ animated: true }), 100)}
                     />
                   </View>
 
@@ -3560,6 +3704,7 @@ export default function OnboardingScreen() {
                           value={mpin}
                           onChangeText={(t) => setMpin(t.replace(/\D/g, ''))}
                           editable={!isAuthLoading}
+                          onFocus={() => setTimeout(() => page3ScrollRef.current?.scrollToEnd({ animated: true }), 100)}
                         />
                       </View>
 
@@ -3576,6 +3721,7 @@ export default function OnboardingScreen() {
                               value={confirmMpin}
                               onChangeText={(t) => setConfirmMpin(t.replace(/\D/g, ''))}
                               editable={!isAuthLoading}
+                              onFocus={() => setTimeout(() => page3ScrollRef.current?.scrollToEnd({ animated: true }), 100)}
                             />
                           </View>
                           <Text style={{ color: '#A6A6A6', fontSize: 11.5, marginTop: 8, textAlign: 'center' }}>
@@ -3647,19 +3793,19 @@ export default function OnboardingScreen() {
                   </TouchableOpacity>
 
                 <View style={styles.stepIndicatorRow}>
-                  <TouchableOpacity onPress={() => setStep(1)} style={styles.stepDotInactive} />
-                  <TouchableOpacity onPress={() => setStep(2)} style={styles.stepDotInactive} />
+                  <View style={styles.stepDotInactive} />
+                  <View style={styles.stepDotInactive} />
                   <View style={styles.stepDotActive} />
-                  <TouchableOpacity onPress={() => setStep(4)} style={styles.stepDotInactive} />
-                  <TouchableOpacity onPress={() => setStep(5)} style={styles.stepDotInactive} />
-                  <TouchableOpacity onPress={() => setStep(6)} style={styles.stepDotInactive} />
-                  <TouchableOpacity onPress={() => setStep(7)} style={styles.stepDotInactive} />
-                  <TouchableOpacity onPress={() => setStep(8)} style={styles.stepDotInactive} />
-                  <TouchableOpacity onPress={() => setStep(9)} style={styles.stepDotInactive} />
-                  <TouchableOpacity onPress={() => setStep(10)} style={styles.stepDotInactive} />
-                  <TouchableOpacity onPress={() => setStep(11)} style={styles.stepDotInactive} />
-                  <TouchableOpacity onPress={() => setStep(13)} style={styles.stepDotInactive} />
-                  <TouchableOpacity onPress={() => setStep(14)} style={styles.stepDotInactive} />
+                  <View style={styles.stepDotInactive} />
+                  <View style={styles.stepDotInactive} />
+                  <View style={styles.stepDotInactive} />
+                  <View style={styles.stepDotInactive} />
+                  <View style={styles.stepDotInactive} />
+                  <View style={styles.stepDotInactive} />
+                  <View style={styles.stepDotInactive} />
+                  <View style={styles.stepDotInactive} />
+                  <View style={styles.stepDotInactive} />
+                  <View style={styles.stepDotInactive} />
                 </View>
               </View>
             </View>
@@ -3744,18 +3890,18 @@ export default function OnboardingScreen() {
 
                 <View style={styles.stepIndicatorRow}>
                   <View style={styles.stepDotActive} />
-                  <TouchableOpacity onPress={() => setStep(2)} style={styles.stepDotInactive} />
-                  <TouchableOpacity onPress={() => setStep(3)} style={styles.stepDotInactive} />
-                  <TouchableOpacity onPress={() => setStep(4)} style={styles.stepDotInactive} />
-                  <TouchableOpacity onPress={() => setStep(5)} style={styles.stepDotInactive} />
-                  <TouchableOpacity onPress={() => setStep(6)} style={styles.stepDotInactive} />
-                  <TouchableOpacity onPress={() => setStep(7)} style={styles.stepDotInactive} />
-                  <TouchableOpacity onPress={() => setStep(8)} style={styles.stepDotInactive} />
-                  <TouchableOpacity onPress={() => setStep(9)} style={styles.stepDotInactive} />
-                  <TouchableOpacity onPress={() => setStep(10)} style={styles.stepDotInactive} />
-                  <TouchableOpacity onPress={() => setStep(11)} style={styles.stepDotInactive} />
-                  <TouchableOpacity onPress={() => setStep(13)} style={styles.stepDotInactive} />
-                  <TouchableOpacity onPress={() => setStep(14)} style={styles.stepDotInactive} />
+                  <View style={styles.stepDotInactive} />
+                  <View style={styles.stepDotInactive} />
+                  <View style={styles.stepDotInactive} />
+                  <View style={styles.stepDotInactive} />
+                  <View style={styles.stepDotInactive} />
+                  <View style={styles.stepDotInactive} />
+                  <View style={styles.stepDotInactive} />
+                  <View style={styles.stepDotInactive} />
+                  <View style={styles.stepDotInactive} />
+                  <View style={styles.stepDotInactive} />
+                  <View style={styles.stepDotInactive} />
+                  <View style={styles.stepDotInactive} />
                 </View>
               </View>
             )}
@@ -3794,19 +3940,19 @@ export default function OnboardingScreen() {
                   </TouchableOpacity>
 
                   <View style={styles.stepIndicatorRow}>
-                    <TouchableOpacity onPress={() => setStep(1)} style={styles.stepDotInactive} />
+                    <View style={styles.stepDotInactive} />
                     <View style={styles.stepDotActive} />
-                    <TouchableOpacity onPress={() => setStep(3)} style={styles.stepDotInactive} />
-                    <TouchableOpacity onPress={() => setStep(4)} style={styles.stepDotInactive} />
-                    <TouchableOpacity onPress={() => setStep(5)} style={styles.stepDotInactive} />
-                    <TouchableOpacity onPress={() => setStep(6)} style={styles.stepDotInactive} />
-                    <TouchableOpacity onPress={() => setStep(7)} style={styles.stepDotInactive} />
-                    <TouchableOpacity onPress={() => setStep(8)} style={styles.stepDotInactive} />
-                    <TouchableOpacity onPress={() => setStep(9)} style={styles.stepDotInactive} />
-                    <TouchableOpacity onPress={() => setStep(10)} style={styles.stepDotInactive} />
-                    <TouchableOpacity onPress={() => setStep(11)} style={styles.stepDotInactive} />
-                    <TouchableOpacity onPress={() => setStep(13)} style={styles.stepDotInactive} />
-                    <TouchableOpacity onPress={() => setStep(14)} style={styles.stepDotInactive} />
+                    <View style={styles.stepDotInactive} />
+                    <View style={styles.stepDotInactive} />
+                    <View style={styles.stepDotInactive} />
+                    <View style={styles.stepDotInactive} />
+                    <View style={styles.stepDotInactive} />
+                    <View style={styles.stepDotInactive} />
+                    <View style={styles.stepDotInactive} />
+                    <View style={styles.stepDotInactive} />
+                    <View style={styles.stepDotInactive} />
+                    <View style={styles.stepDotInactive} />
+                    <View style={styles.stepDotInactive} />
                   </View>
                 </View>
               </View>
@@ -3827,7 +3973,6 @@ export default function OnboardingScreen() {
           onClose={hideAlertModal}
         />
       </View>
-    </TouchableWithoutFeedback>
   );
 }
 
@@ -4066,7 +4211,6 @@ const styles = StyleSheet.create({
   },
   page3HeroContainer: {
     width: '100%',
-    height: height * 0.6,
     overflow: 'hidden',
   },
   page3HeroImage: {
@@ -4076,18 +4220,18 @@ const styles = StyleSheet.create({
   page3FormContainer: {
     backgroundColor: '#0E0C0A',
     paddingHorizontal: 20,
-    paddingTop: 16,
-    paddingBottom: 28,
-    gap: 16,
+    paddingTop: 14,
+    paddingBottom: 20,
+    gap: 12,
   },
   inputWrapper: {
     flexDirection: 'row',
     alignItems: 'center',
-    height: 64,
+    minHeight: 56,
     borderWidth: 1,
     borderColor: '#2A2A2A',
-    borderRadius: 20,
-    paddingHorizontal: 20,
+    borderRadius: 18,
+    paddingHorizontal: 18,
     backgroundColor: '#111111',
   },
   countryCodePrefix: {

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import {
   View,
   Text,
@@ -14,72 +14,95 @@ import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useRider } from '../../context/RiderContext';
 
+function formatWeekRange(weekOffset: number): string {
+  const now = new Date();
+  const day = now.getDay();
+  const diffToMonday = (day + 6) % 7;
+  const mon = new Date(now);
+  mon.setDate(now.getDate() - diffToMonday + weekOffset * 7);
+  const sun = new Date(mon);
+  sun.setDate(mon.getDate() + 6);
+  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  return `${String(mon.getDate()).padStart(2, '0')} ${months[mon.getMonth()]} – ${String(sun.getDate()).padStart(2, '0')} ${months[sun.getMonth()]}`;
+}
+
 export default function EarningsScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const [selectedWeek, setSelectedWeek] = useState('20 Jul – 26 Jul');
-  const { weeklyEarnings } = useRider();
+  const [weekOffset, setWeekOffset] = useState(0);
+  const selectedWeek = useMemo(() => formatWeekRange(weekOffset), [weekOffset]);
+  const { weeklyEarnings, driverProfile, tripHistory } = useRider();
+  const hasBankDetails = Boolean(driverProfile?.bankAccount);
+  const displayWeeklyEarnings = weekOffset === 0 ? Number(weeklyEarnings || 0) : 0;
 
   return (
     <View style={[styles.container, { paddingTop: Math.max(insets.top, 12) }]}>
       <StatusBar barStyle="light-content" backgroundColor="#0E0C0A" translucent />
 
-      {/* TOP PENDING NOTICE BAR */}
-      <View style={styles.topNoticeBar}>
-        <Text style={styles.topNoticeText}>1 upload pending ⏰</Text>
-      </View>
-
       {/* SCROLLABLE EARNINGS CONTENT */}
       <ScrollView style={styles.scrollContent} showsVerticalScrollIndicator={false}>
-        {/* 1. ADD BANK DETAILS CARD */}
-        <View style={styles.addBankCard}>
-          <View style={styles.addBankTopRow}>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.addBankTitle}>Add Bank details</Text>
-              <Text style={styles.addBankSubtext}>to unlock earnings</Text>
+        {/* 1. ADD BANK DETAILS CARD (Only shown if bank account is not yet configured) */}
+        {!hasBankDetails && (
+          <View style={styles.addBankCard}>
+            <View style={styles.addBankTopRow}>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.addBankTitle}>Add Bank details</Text>
+                <Text style={styles.addBankSubtext}>to unlock earnings</Text>
+              </View>
+
+              <Image
+                source={require('../../../assets/images/image copy 3.png')}
+                style={styles.addBankGraphic}
+                resizeMode="contain"
+              />
             </View>
 
-            <Image
-              source={require('../../../assets/images/image copy 3.png')}
-              style={styles.addBankGraphic}
-              resizeMode="contain"
-            />
+            <TouchableOpacity
+              onPress={() => router.push('/bank-details')}
+              style={styles.addNowBtn}
+              activeOpacity={0.85}
+            >
+              <Text style={styles.addNowBtnText}>Add now</Text>
+            </TouchableOpacity>
           </View>
-
-          <TouchableOpacity
-            onPress={() => router.push('/bank-details')}
-            style={styles.addNowBtn}
-            activeOpacity={0.85}
-          >
-            <Text style={styles.addNowBtnText}>Add now</Text>
-          </TouchableOpacity>
-        </View>
+        )}
 
         {/* 2. WEEKLY DATE RANGE SELECTOR & EARNINGS HEADER */}
         <View style={styles.weeklyHeaderSection}>
           {/* Date Selector Row */}
           <View style={styles.dateSelectorRow}>
-            <TouchableOpacity style={styles.dateChevronBtn} activeOpacity={0.8}>
+            <TouchableOpacity
+              onPress={() => setWeekOffset((w) => w - 1)}
+              style={styles.dateChevronBtn}
+              activeOpacity={0.8}
+            >
               <Ionicons name="chevron-back" size={16} color="#F2CA50" />
             </TouchableOpacity>
 
             <Text style={styles.dateRangeText}>{selectedWeek}</Text>
 
-            <TouchableOpacity style={styles.dateChevronBtn} activeOpacity={0.8}>
+            <TouchableOpacity
+              onPress={() => setWeekOffset((w) => Math.min(0, w + 1))}
+              disabled={weekOffset === 0}
+              style={[styles.dateChevronBtn, weekOffset === 0 && { opacity: 0.4 }]}
+              activeOpacity={0.8}
+            >
               <Ionicons name="chevron-forward" size={16} color="#F2CA50" />
             </TouchableOpacity>
           </View>
 
-          {/* Amount & 3D Gold Lock */}
+          {/* Amount & Lock Badge */}
           <View style={styles.earningsAmountRow}>
             <Text style={styles.earningsAmountText}>
-              ₹{Number(weeklyEarnings || 0).toFixed(2)}
+              ₹{displayWeeklyEarnings.toFixed(2)}
             </Text>
-            <Image
-              source={require('../../../assets/images/3d_gold_lock_icon.png')}
-              style={styles.goldLockImage}
-              resizeMode="contain"
-            />
+            {!hasBankDetails && (
+              <Image
+                source={require('../../../assets/images/3d_gold_lock_icon.png')}
+                style={styles.goldLockImage}
+                resizeMode="contain"
+              />
+            )}
           </View>
 
           {/* Subtitle Label */}
@@ -88,8 +111,12 @@ export default function EarningsScreen() {
 
         {/* 3. OFFER ZONE & PAYOUTS CARDS ROW */}
         <View style={styles.twoCardsRow}>
-          {/* Left Card: Offer Zone */}
-          <TouchableOpacity style={styles.quickCard} activeOpacity={0.85}>
+          {/* Left Card: Ways to Earn */}
+          <TouchableOpacity
+            onPress={() => router.push('/ways-to-earn')}
+            style={styles.quickCard}
+            activeOpacity={0.85}
+          >
             <View style={styles.quickCardLeft}>
               <Image
                 source={require('../../../assets/images/image copy.png')}
@@ -126,21 +153,58 @@ export default function EarningsScreen() {
           </Text>
 
           {/* All Details Button */}
-          <TouchableOpacity style={styles.allDetailsBtn} activeOpacity={0.8}>
+          <TouchableOpacity
+            onPress={() => router.push('/payouts')}
+            style={styles.allDetailsBtn}
+            activeOpacity={0.8}
+          >
             <Text style={styles.allDetailsBtnText}>All Details</Text>
           </TouchableOpacity>
 
-          {/* 1st Order 3D Graphic & Empty State */}
-          <View style={styles.emptyStateSection}>
-            <Image
-              source={require('../../../assets/images/image copy 4.png')}
-              style={styles.firstOrderGraphic}
-              resizeMode="contain"
-            />
+          {weekOffset === 0 && tripHistory.length > 0 ? (
+            <View style={{ marginTop: 12, gap: 10 }}>
+              {tripHistory.slice(0, 10).map((trip) => (
+                <View
+                  key={trip.id}
+                  style={{
+                    flexDirection: 'row',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    paddingVertical: 10,
+                    borderBottomWidth: 1,
+                    borderBottomColor: '#26221C',
+                  }}
+                >
+                  <View style={{ flex: 1, paddingRight: 10 }}>
+                    <Text style={{ color: '#FFFFFF', fontSize: 14, fontWeight: '600' }} numberOfLines={1}>
+                      {trip.pickupAddress?.split(',')[0] || 'Delivery Trip'}
+                    </Text>
+                    <Text style={{ color: '#A6A6A6', fontSize: 12, marginTop: 2 }} numberOfLines={1}>
+                      {trip.distanceKm ? `${Number(trip.distanceKm).toFixed(1)} km` : 'Completed'}
+                    </Text>
+                  </View>
+                  <Text style={{ color: '#10B981', fontSize: 15, fontWeight: '700' }}>
+                    ₹{Number(trip.riderEarning || 0).toFixed(0)}
+                  </Text>
+                </View>
+              ))}
+            </View>
+          ) : (
+            <View style={styles.emptyStateSection}>
+              <Image
+                source={require('../../../assets/images/image copy 4.png')}
+                style={styles.firstOrderGraphic}
+                resizeMode="contain"
+              />
 
-            <Text style={styles.letsDeliverTitle}>Let’s deliver</Text>
-            <Text style={styles.letsDeliverSubtext}>our first order of the week!</Text>
-          </View>
+              <Text style={styles.letsDeliverTitle}>
+                {weekOffset === 0 ? 'Let’s deliver' : 'No completed trips'}
+              </Text>
+              <Text style={styles.letsDeliverSubtext}>
+                {weekOffset === 0 ? 'your next order of the week!' : `in ${selectedWeek}`}
+              </Text>
+            </View>
+          )}
         </View>
 
         <View style={{ height: 40 }} />

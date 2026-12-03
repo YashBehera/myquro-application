@@ -9,6 +9,8 @@ import {
   StatusBar,
   TouchableWithoutFeedback,
   Keyboard,
+  KeyboardAvoidingView,
+  Platform,
   Alert,
   ActivityIndicator,
 } from 'react-native';
@@ -153,6 +155,10 @@ export default function AddBankAccountScreen() {
   };
 
   return (
+    <KeyboardAvoidingView
+      style={{ flex: 1, backgroundColor: '#0E0C0A' }}
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+    >
     <TouchableWithoutFeedback onPress={Keyboard.dismiss}>
       <View style={[styles.container, { paddingTop: Math.max(insets.top, 12) }]}>
         <StatusBar barStyle="light-content" backgroundColor="#0E0C0A" translucent />
@@ -170,7 +176,7 @@ export default function AddBankAccountScreen() {
         </View>
 
         {/* SCROLLABLE FORM CONTENT */}
-        <ScrollView style={styles.scrollContent} showsVerticalScrollIndicator={false}>
+        <ScrollView style={styles.scrollContent} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
           {/* HEADER TITLE & SUBTITLE */}
           <View style={styles.headerBlock}>
             <Text style={styles.headerTitle}>Add your Bank Account</Text>
@@ -294,6 +300,7 @@ export default function AddBankAccountScreen() {
         />
       </View>
     </TouchableWithoutFeedback>
+    </KeyboardAvoidingView>
   );
 }
 

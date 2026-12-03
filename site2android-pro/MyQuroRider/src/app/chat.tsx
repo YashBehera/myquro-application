@@ -10,6 +10,7 @@ import {
   KeyboardAvoidingView,
   Platform,
   StatusBar,
+  Linking,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -43,7 +44,7 @@ export default function ChatScreen() {
   return (
     <KeyboardAvoidingView
       style={styles.container}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       keyboardVerticalOffset={Platform.OS === 'ios' ? 0 : 0}
     >
       <StatusBar barStyle="light-content" backgroundColor="#000000" translucent />
@@ -58,7 +59,7 @@ export default function ChatScreen() {
           <Text style={styles.headerSub}>Order #{activeTrip?.id || '...'}</Text>
         </View>
         <TouchableOpacity
-          onPress={() => activeTrip?.customerPhone && router.push(`tel:${activeTrip.customerPhone}`)}
+          onPress={() => activeTrip?.customerPhone && Linking.openURL(`tel:${activeTrip.customerPhone.replace(/\s+/g, '')}`)}
           style={styles.callBtn}
           activeOpacity={0.8}
         >

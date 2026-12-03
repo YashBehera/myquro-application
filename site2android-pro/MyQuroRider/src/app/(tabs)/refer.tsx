@@ -8,6 +8,8 @@ import {
   TouchableOpacity,
   ScrollView,
   StatusBar,
+  KeyboardAvoidingView,
+  Platform,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -37,7 +39,10 @@ export default function ReferScreen() {
   ];
 
   return (
-    <View style={[styles.container, { paddingTop: Math.max(insets.top, 12) }]}>
+    <KeyboardAvoidingView
+      style={[styles.container, { paddingTop: Math.max(insets.top, 12) }]}
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+    >
       <StatusBar barStyle="light-content" backgroundColor="#000000" translucent />
 
       {/* TOP HEADER BAR */}
@@ -48,7 +53,7 @@ export default function ReferScreen() {
       </View>
 
       {/* MAIN SCROLLABLE CONTENT */}
-      <ScrollView style={styles.scrollContent} showsVerticalScrollIndicator={false}>
+      <ScrollView style={styles.scrollContent} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
         {/* FEATURED REFERRAL BANNER CARD */}
         <View style={styles.heroBannerCard}>
           <Image
@@ -174,7 +179,7 @@ export default function ReferScreen() {
 
         <View style={{ height: 40 }} />
       </ScrollView>
-    </View>
+    </KeyboardAvoidingView>
   );
 }
 

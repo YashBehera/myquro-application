@@ -69,7 +69,7 @@ export default function MyProfileScreen() {
           </View>
 
           {/* Right Ratings Block */}
-          <TouchableOpacity style={styles.ratingsBlock} activeOpacity={0.8}>
+          <TouchableOpacity onPress={() => router.push('/(tabs)/profile')} style={styles.ratingsBlock} activeOpacity={0.8}>
             <View style={styles.ratingsTitleRow}>
               <Text style={styles.yourRatingsText}>Your ratings</Text>
               <Ionicons name="chevron-forward" size={16} color="#F2CA50" />
@@ -77,14 +77,14 @@ export default function MyProfileScreen() {
 
             <View style={styles.starRow}>
               <Ionicons name="star" size={20} color="#F2CA50" />
-              <Text style={styles.starDashText}>{driverProfile.rating ? driverProfile.rating.toFixed(2) : '4.96'}</Text>
+              <Text style={styles.starDashText}>{driverProfile.rating > 0 ? driverProfile.rating.toFixed(2) : 'New'}</Text>
             </View>
           </TouchableOpacity>
         </View>
 
         {/* NAME & DE ID */}
         <View style={styles.nameBlock}>
-          <Text style={styles.userNameText}>{driverProfile.name || 'Delivery Partner'}</Text>
+          <Text style={styles.userNameText}>{driverProfile.name || 'Rider'}</Text>
           {driverProfile.deId ? (
             <Text style={styles.deIdLabel}>
               DE ID : <Text style={styles.deIdValue}>{driverProfile.deId}</Text>
@@ -102,9 +102,6 @@ export default function MyProfileScreen() {
             <View style={styles.metaCol}>
               <View style={styles.metaLabelRow}>
                 <Text style={styles.metaLabel}>Mobile number</Text>
-                <TouchableOpacity activeOpacity={0.7}>
-                  <Ionicons name="create-outline" size={16} color="#F2CA50" />
-                </TouchableOpacity>
               </View>
               <Text style={styles.metaValueText}>{driverProfile.phone ? driverProfile.phone.replace('+91', '').trim() : '-'}</Text>
             </View>
@@ -122,8 +119,8 @@ export default function MyProfileScreen() {
             <View style={styles.metaCol}>
               <View style={styles.metaLabelRow}>
                 <Text style={styles.metaLabel}>City</Text>
-                <TouchableOpacity activeOpacity={0.7}>
-                  <Ionicons name="create-outline" size={16} color="#F2CA50" />
+                <TouchableOpacity onPress={() => router.push('/zone-map')} activeOpacity={0.7}>
+                  <Ionicons name="map-outline" size={16} color="#F2CA50" />
                 </TouchableOpacity>
               </View>
               <Text style={styles.metaValueText}>{driverProfile.city || '-'}</Text>
@@ -133,8 +130,8 @@ export default function MyProfileScreen() {
             <View style={styles.metaCol}>
               <View style={styles.metaLabelRow}>
                 <Text style={styles.metaLabel}>Zone</Text>
-                <TouchableOpacity activeOpacity={0.7}>
-                  <Ionicons name="create-outline" size={16} color="#F2CA50" />
+                <TouchableOpacity onPress={() => router.push('/zone-map')} activeOpacity={0.7}>
+                  <Ionicons name="map-outline" size={16} color="#F2CA50" />
                 </TouchableOpacity>
               </View>
               <Text style={styles.metaValueText}>{driverProfile.zone || '-'}</Text>
@@ -204,7 +201,7 @@ export default function MyProfileScreen() {
           <View style={styles.optionDivider} />
 
           {/* Option 4: App language */}
-          <TouchableOpacity style={styles.optionRow} activeOpacity={0.8}>
+          <TouchableOpacity onPress={() => router.push('/app-settings')} style={styles.optionRow} activeOpacity={0.8}>
             <View style={styles.optionLeft}>
               <View style={styles.optionIconCircle}>
                 <Ionicons name="language-outline" size={20} color="#F2CA50" />
@@ -220,14 +217,14 @@ export default function MyProfileScreen() {
           <View style={styles.optionDivider} />
 
           {/* Option 5: Preferred Language */}
-          <TouchableOpacity style={styles.optionRow} activeOpacity={0.8}>
+          <TouchableOpacity onPress={() => router.push('/app-settings')} style={styles.optionRow} activeOpacity={0.8}>
             <View style={styles.optionLeft}>
               <View style={styles.optionIconCircle}>
                 <Ionicons name="headset-outline" size={20} color="#F2CA50" />
               </View>
               <View>
                 <Text style={styles.optionTitleText}>Preferred Language</Text>
-                <Text style={styles.optionSubtext}>{driverProfile.preferredLanguage || 'हिंदी'}</Text>
+                <Text style={styles.optionSubtext}>{driverProfile.preferredLanguage || 'English'}</Text>
               </View>
             </View>
             <Ionicons name="chevron-forward" size={18} color="#F2CA50" />

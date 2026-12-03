@@ -313,7 +313,7 @@ export default function BankPayoutIssueScreen() {
           />
 
           <KeyboardAvoidingView
-            behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+            behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
             style={styles.keyboardAvoidContainer}
           >
             <TouchableWithoutFeedback onPress={Keyboard.dismiss} accessible={false}>

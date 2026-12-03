@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   View,
   Text,
@@ -7,17 +7,49 @@ import {
   TouchableOpacity,
   ScrollView,
   StatusBar,
-  SafeAreaView,
   Platform,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
+import { useRider } from '../context/RiderContext';
+import { BACKEND_URL } from '../config';
+
+function formatWeekLabel(weekOffset: number): string {
+  const now = new Date();
+  const day = now.getDay();
+  const diffToMonday = (day + 6) % 7;
+  const mon = new Date(now);
+  mon.setDate(now.getDate() - diffToMonday + weekOffset * 7);
+  const sun = new Date(mon);
+  sun.setDate(mon.getDate() + 6);
+  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  return `${String(mon.getDate()).padStart(2, '0')} ${months[mon.getMonth()]} – ${String(sun.getDate()).padStart(2, '0')} ${months[sun.getMonth()]}`;
+}
 
 export default function PayoutsScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const [selectedWeek, setSelectedWeek] = useState('20 Jul – 26 Jul');
+  const { sessionToken, weeklyEarnings } = useRider();
+  const [weekOffset, setWeekOffset] = useState(0);
+  const selectedWeek = useMemo(() => formatWeekLabel(weekOffset), [weekOffset]);
+  const [cashInHand, setCashInHand] = useState<number>(0);
+  const [cashLimit, setCashLimit] = useState<number>(0);
+
+  useEffect(() => {
+    if (!sessionToken) return;
+    fetch(`${BACKEND_URL}/api/delivery/rider/floating-cash`, {
+      headers: { Authorization: `Bearer ${sessionToken}` },
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data) {
+          setCashInHand(Number(data.currentBalance ?? data.pendingSettlement ?? 0));
+          setCashLimit(Number(data.cashLimit ?? 0));
+        }
+      })
+      .catch(() => {});
+  }, [sessionToken]);
 
   const handleBack = () => {
     if (router.canGoBack()) {
@@ -43,13 +75,18 @@ export default function PayoutsScreen() {
       <ScrollView style={styles.scrollContent} showsVerticalScrollIndicator={false}>
         {/* WEEKLY DATE RANGE SELECTOR */}
         <View style={styles.dateSelectorRow}>
-          <TouchableOpacity style={styles.dateChevronBtn} activeOpacity={0.8}>
+          <TouchableOpacity onPress={() => setWeekOffset((w) => w - 1)} style={styles.dateChevronBtn} activeOpacity={0.8}>
             <Ionicons name="chevron-back" size={16} color="#F2CA50" />
           </TouchableOpacity>
 
           <Text style={styles.dateRangeText}>{selectedWeek}</Text>
 
-          <TouchableOpacity style={styles.dateChevronBtn} activeOpacity={0.8}>
+          <TouchableOpacity
+            onPress={() => setWeekOffset((w) => Math.min(0, w + 1))}
+            disabled={weekOffset === 0}
+            style={[styles.dateChevronBtn, weekOffset === 0 && { opacity: 0.4 }]}
+            activeOpacity={0.8}
+          >
             <Ionicons name="chevron-forward" size={16} color="#F2CA50" />
           </TouchableOpacity>
         </View>
@@ -58,7 +95,7 @@ export default function PayoutsScreen() {
         <View style={styles.limitPillContainer}>
           <View style={styles.limitPillBox}>
             <Text style={styles.limitPillLabel}>
-              Available cash limit : <Text style={styles.limitPillValue}>₹0</Text>
+              Available cash limit : <Text style={styles.limitPillValue}>₹{Math.max(0, cashLimit - cashInHand).toLocaleString('en-IN')}</Text>
             </Text>
           </View>
         </View>
@@ -76,39 +113,26 @@ export default function PayoutsScreen() {
 
           {/* Cash Left Label & Amount */}
           <Text style={styles.cashLeftLabel}>CASH LEFT WITH YOU</Text>
-          <Text style={styles.cashLeftAmountText}>₹0</Text>
+          <Text style={styles.cashLeftAmountText}>₹{cashInHand.toLocaleString('en-IN')}</Text>
 
           {/* Divider Line */}
           <View style={styles.cardDividerLine} />
 
-          {/* Audio / Slider Controls Row */}
-          <View style={styles.audioControlsRow}>
-            <TouchableOpacity style={styles.audioPlayBtn} activeOpacity={0.8}>
-              <Ionicons name="play-outline" size={20} color="#F2CA50" />
-            </TouchableOpacity>
-
-            {/* Slider Track Line */}
-            <View style={styles.sliderTrackLine}>
-              <View style={styles.sliderHandleDot} />
-            </View>
-
-            {/* Language A/अ Button */}
-            <TouchableOpacity style={styles.translatePill} activeOpacity={0.8}>
-              <Text style={styles.translatePillText}>A/अ</Text>
-            </TouchableOpacity>
-          </View>
-
           {/* Golden Deposit Now Button */}
-          <TouchableOpacity style={styles.depositBtn} activeOpacity={0.85}>
+          <TouchableOpacity onPress={() => router.push('/floating-cash')} style={styles.depositBtn} activeOpacity={0.85}>
             <Text style={styles.depositBtnText}>Deposit now</Text>
           </TouchableOpacity>
         </View>
 
-        {/* 2. NO BANK TRANSFERS THIS WEEK CARD */}
+        {/* 2. BANK TRANSFERS SUMMARY CARD */}
         <View style={styles.noTransfersCard}>
           <View style={styles.noTransfersTextGroup}>
             <Text style={styles.noTransfersDateLabel}>{selectedWeek}</Text>
-            <Text style={styles.noTransfersNoticeText}>No bank transfers this week</Text>
+            <Text style={styles.noTransfersNoticeText}>
+              {weekOffset === 0 && weeklyEarnings > 0
+                ? `Current week earnings: ₹${Number(weeklyEarnings).toFixed(2)}`
+                : 'No bank transfers this week'}
+            </Text>
           </View>
 
           <Image

@@ -934,7 +934,7 @@ export default function FloatingCashScreen() {
           />
 
           <KeyboardAvoidingView
-            behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+            behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
             style={styles.keyboardAvoidContainer}
           >
             <TouchableWithoutFeedback onPress={Keyboard.dismiss} accessible={false}>
@@ -1155,7 +1155,7 @@ export default function FloatingCashScreen() {
           />
 
           <KeyboardAvoidingView
-            behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+            behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
             style={styles.keyboardAvoidContainer}
           >
             <TouchableWithoutFeedback onPress={Keyboard.dismiss} accessible={false}>

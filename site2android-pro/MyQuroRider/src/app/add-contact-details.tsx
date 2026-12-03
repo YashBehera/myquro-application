@@ -7,6 +7,8 @@ import {
   TouchableOpacity,
   ScrollView,
   StatusBar,
+  KeyboardAvoidingView,
+  Platform,
   Alert,
   ActivityIndicator,
 } from 'react-native';
@@ -146,7 +148,10 @@ export default function AddContactDetailsScreen() {
   };
 
   return (
-    <View style={[styles.container, { paddingTop: Math.max(insets.top, 12) }]}>
+    <KeyboardAvoidingView
+      style={[styles.container, { paddingTop: Math.max(insets.top, 12) }]}
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+    >
       <StatusBar barStyle="light-content" backgroundColor="#000000" translucent />
 
       {/* TOP HEADER BAR */}
@@ -158,7 +163,7 @@ export default function AddContactDetailsScreen() {
       </View>
 
       {/* MAIN SCROLLABLE FORM CONTENT */}
-      <ScrollView style={styles.scrollContent} showsVerticalScrollIndicator={false}>
+      <ScrollView style={styles.scrollContent} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
         <View style={styles.formGroup}>
           {/* Input 1: Contact Name */}
           <View style={styles.inputBox}>
@@ -250,7 +255,7 @@ export default function AddContactDetailsScreen() {
         onPrimaryPress={customAlert.onPrimaryPress || hideAlertModal}
         onClose={hideAlertModal}
       />
-    </View>
+    </KeyboardAvoidingView>
   );
 }
 
