@@ -40,6 +40,9 @@ export const deliveryRiders = pgTable("delivery_riders", {
   emergencyContactRelationship: text("emergency_contact_relationship"),
   joiningFeePaid: boolean("joining_fee_paid").default(false),
   onboardingCompleted: boolean("onboarding_completed").default(false),
+  mpinHash: text("mpin_hash"),
+  mpinFailedAttempts: integer("mpin_failed_attempts").default(0).notNull(),
+  mpinLockedUntil: timestamp("mpin_locked_until"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
 });

@@ -63,9 +63,10 @@ const TSHIRT_SIZES = ['S', 'M', 'L', 'XL', '2XL'];
 
 export default function OnboardingScreen() {
   const router = useRouter();
-  const { sendOtp, verifyOtp, completeOnboarding, updateDriverProfile, driverProfile } = useRider();
-  const [otpCode, setOtpCode] = useState('');
-  const [isOtpSent, setIsOtpSent] = useState(false);
+  const { checkRiderPhone, loginWithPin, setRiderPin, completeOnboarding, updateDriverProfile, driverProfile } = useRider();
+  const [mpin, setMpin] = useState('');
+  const [confirmMpin, setConfirmMpin] = useState('');
+  const [pinMode, setPinMode] = useState<'none' | 'enter' | 'create'>('none');
   const [authError, setAuthError] = useState<string | null>(null);
   const [isAuthLoading, setIsAuthLoading] = useState(false);
   // Step 1: Language Selection (Node 424:198)
@@ -350,35 +351,50 @@ export default function OnboardingScreen() {
     }
     setAuthError(null);
     setIsAuthLoading(true);
-    const success = await sendOtp('+91' + rawDigits);
-    setIsAuthLoading(false);
-    if (success) {
-      setIsOtpSent(true);
-    } else {
-      setAuthError('Failed to send OTP. Please try again.');
+    try {
+      const info = await checkRiderPhone('+91' + rawDigits);
+      setMpin('');
+      setConfirmMpin('');
+      setPinMode(info.hasMpin ? 'enter' : 'create');
+    } catch (e: any) {
+      setAuthError(e?.message || 'Unable to connect. Please try again.');
+    } finally {
+      setIsAuthLoading(false);
     }
   };
 
-  const handleVerify = async () => {
+  const handlePinSubmit = async () => {
     const rawDigits = mobileNumber.replace(/\D/g, '').slice(-10);
-    if (!otpCode || otpCode.trim().length < 6) {
-      setAuthError('Please enter the 6-digit OTP code');
+    const cleanPin = mpin.replace(/\D/g, '');
+    if (cleanPin.length !== 6) {
+      setAuthError('Please enter your 6-digit MPIN');
       return;
     }
+
+    if (pinMode === 'create') {
+      if (cleanPin !== confirmMpin.replace(/\D/g, '')) {
+        setAuthError('MPIN and Confirm MPIN do not match');
+        return;
+      }
+    }
+
     setAuthError(null);
     setIsAuthLoading(true);
-    const result = await verifyOtp('+91' + rawDigits, otpCode.trim());
+    const result =
+      pinMode === 'enter'
+        ? await loginWithPin('+91' + rawDigits, cleanPin)
+        : await setRiderPin('+91' + rawDigits, cleanPin);
     setIsAuthLoading(false);
+
     if (result.success) {
       if (result.onboardingCompleted) {
-        // Rider already onboarded — go straight to the home screen
         router.replace('/(tabs)');
       } else {
         updateDriverProfile({ phone: rawDigits });
         setStep(4);
       }
     } else {
-      setAuthError('Invalid OTP code. Please check and try again.');
+      setAuthError(result.error || 'Authentication failed. Please try again.');
     }
   };
 
@@ -3527,23 +3543,77 @@ export default function OnboardingScreen() {
                       maxLength={10}
                       value={mobileNumber}
                       onChangeText={setMobileNumber}
-                      editable={!isOtpSent && !isAuthLoading}
+                      editable={pinMode === 'none' && !isAuthLoading}
                     />
                   </View>
 
-                  {isOtpSent && (
-                    <View style={[styles.inputWrapper, { marginTop: 12 }]}>
-                      <TextInput
-                        style={styles.phoneInput}
-                        placeholder="Enter 6-digit OTP code"
-                        placeholderTextColor="#787878"
-                        keyboardType="number-pad"
-                        maxLength={6}
-                        value={otpCode}
-                        onChangeText={setOtpCode}
-                        editable={!isAuthLoading}
-                      />
-                    </View>
+                  {pinMode !== 'none' && (
+                    <>
+                      <View style={[styles.inputWrapper, { marginTop: 12 }]}>
+                        <TextInput
+                          style={styles.phoneInput}
+                          placeholder={pinMode === 'create' ? 'Create 6-digit MPIN' : 'Enter 6-digit MPIN'}
+                          placeholderTextColor="#787878"
+                          keyboardType="number-pad"
+                          secureTextEntry
+                          maxLength={6}
+                          value={mpin}
+                          onChangeText={(t) => setMpin(t.replace(/\D/g, ''))}
+                          editable={!isAuthLoading}
+                        />
+                      </View>
+
+                      {pinMode === 'create' && (
+                        <>
+                          <View style={[styles.inputWrapper, { marginTop: 12 }]}>
+                            <TextInput
+                              style={styles.phoneInput}
+                              placeholder="Confirm 6-digit MPIN"
+                              placeholderTextColor="#787878"
+                              keyboardType="number-pad"
+                              secureTextEntry
+                              maxLength={6}
+                              value={confirmMpin}
+                              onChangeText={(t) => setConfirmMpin(t.replace(/\D/g, ''))}
+                              editable={!isAuthLoading}
+                            />
+                          </View>
+                          <Text style={{ color: '#A6A6A6', fontSize: 11.5, marginTop: 8, textAlign: 'center' }}>
+                            Security rule: Avoid repeated (111111), sequential (123456), or phone digits.
+                          </Text>
+                        </>
+                      )}
+
+                      <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 10 }}>
+                        <TouchableOpacity
+                          onPress={() => {
+                            setPinMode('none');
+                            setMpin('');
+                            setConfirmMpin('');
+                            setAuthError(null);
+                          }}
+                        >
+                          <Text style={{ color: '#F2CA50', fontSize: 12.5, fontWeight: '600' }}>
+                            Change number
+                          </Text>
+                        </TouchableOpacity>
+                        {pinMode === 'enter' && (
+                          <TouchableOpacity
+                            onPress={() =>
+                              showAlertModal({
+                                type: 'info',
+                                title: 'Forgot MPIN?',
+                                subtitle: 'For account security, contact MyQuro Hub Support to reset your rider MPIN.',
+                                primaryButtonText: 'OK',
+                                onPrimaryPress: hideAlertModal,
+                              })
+                            }
+                          >
+                            <Text style={{ color: '#A6A6A6', fontSize: 12.5 }}>Forgot MPIN?</Text>
+                          </TouchableOpacity>
+                        )}
+                      </View>
+                    </>
                   )}
 
                   {authError && (
@@ -3553,7 +3623,7 @@ export default function OnboardingScreen() {
                   )}
 
                   <TouchableOpacity
-                    onPress={isOtpSent ? handleVerify : handleGetStarted}
+                    onPress={pinMode !== 'none' ? handlePinSubmit : handleGetStarted}
                     activeOpacity={0.85}
                     style={[styles.primaryButtonWrapper, { marginTop: 12 }]}
                     disabled={isAuthLoading}
@@ -3565,7 +3635,13 @@ export default function OnboardingScreen() {
                       style={styles.fullBtnGradient}
                     >
                       <Text style={styles.primaryButtonText}>
-                        {isAuthLoading ? 'Please wait...' : isOtpSent ? 'Verify OTP' : 'Get Started'}
+                        {isAuthLoading
+                          ? 'Please wait...'
+                          : pinMode === 'enter'
+                          ? 'Login with MPIN'
+                          : pinMode === 'create'
+                          ? 'Set MPIN & Continue'
+                          : 'Continue'}
                       </Text>
                     </LinearGradient>
                   </TouchableOpacity>

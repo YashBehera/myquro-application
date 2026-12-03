@@ -93,6 +93,9 @@ export interface RiderContextType {
   sessionToken: string | null;
   sendOtp: (phone: string) => Promise<boolean>;
   verifyOtp: (phone: string, otp: string) => Promise<{ success: boolean; onboardingCompleted: boolean }>;
+  checkRiderPhone: (phone: string) => Promise<{ exists: boolean; hasMpin: boolean }>;
+  loginWithPin: (phone: string, pin: string) => Promise<{ success: boolean; onboardingCompleted: boolean; error?: string }>;
+  setRiderPin: (phone: string, pin: string) => Promise<{ success: boolean; onboardingCompleted: boolean; error?: string }>;
   logout: () => Promise<void>;
   deleteAccount: () => Promise<void>;
   completeOnboarding: (data: any) => Promise<boolean>;
@@ -786,6 +789,73 @@ export const RiderProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }
   };
 
+  const applyAuthSessionResponse = async (data: any): Promise<{ success: boolean; onboardingCompleted: boolean }> => {
+    const token = data.token;
+    setSessionToken(token);
+    await AsyncStorage.setItem('@rider_auth', JSON.stringify({ token }));
+    await fetchRiderProfile(token);
+    fetchDashboardStats(token);
+    const onboardingCompleted = Boolean(
+      data.onboardingCompleted === true ||
+        data.rider?.onboardingCompleted === true ||
+        (data.rider?.name && data.rider.name !== 'Delivery Rider')
+    );
+    return { success: true, onboardingCompleted };
+  };
+
+  const checkRiderPhone = async (phone: string): Promise<{ exists: boolean; hasMpin: boolean }> => {
+    const res = await fetch(`${BACKEND_URL}/api/delivery/auth/check-phone`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ phone }),
+    });
+    if (!res.ok) {
+      throw new Error('Unable to verify phone number. Please try again.');
+    }
+    const data = await res.json();
+    return { exists: Boolean(data.exists), hasMpin: Boolean(data.hasMpin) };
+  };
+
+  const loginWithPin = async (
+    phone: string,
+    pin: string
+  ): Promise<{ success: boolean; onboardingCompleted: boolean; error?: string }> => {
+    try {
+      const res = await fetch(`${BACKEND_URL}/api/delivery/auth/login-pin`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ phone, pin }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        return { success: false, onboardingCompleted: false, error: data.message || 'Invalid MPIN' };
+      }
+      return await applyAuthSessionResponse(data);
+    } catch {
+      return { success: false, onboardingCompleted: false, error: 'Network error. Please try again.' };
+    }
+  };
+
+  const setRiderPin = async (
+    phone: string,
+    pin: string
+  ): Promise<{ success: boolean; onboardingCompleted: boolean; error?: string }> => {
+    try {
+      const res = await fetch(`${BACKEND_URL}/api/delivery/auth/set-pin`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ phone, pin }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        return { success: false, onboardingCompleted: false, error: data.message || 'Could not set MPIN' };
+      }
+      return await applyAuthSessionResponse(data);
+    } catch {
+      return { success: false, onboardingCompleted: false, error: 'Network error. Please try again.' };
+    }
+  };
+
   const verifyOtp = async (phone: string, otp: string): Promise<{ success: boolean; onboardingCompleted: boolean }> => {
     try {
       const res = await fetch(`${BACKEND_URL}/api/delivery/auth/verify-otp`, {
@@ -797,20 +867,7 @@ export const RiderProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       });
       if (res.ok) {
         const data = await res.json();
-        const token = data.token;
-        setSessionToken(token);
-        await AsyncStorage.setItem('@rider_auth', JSON.stringify({ token }));
-
-        // Await profile fetch so driverProfile is completely populated in memory & AsyncStorage before returning
-        await fetchRiderProfile(token);
-        fetchDashboardStats(token);
-
-        let onboardingCompleted =
-          data.onboardingCompleted === true ||
-          data.rider?.onboardingCompleted === true ||
-          (data.rider?.name && data.rider.name !== 'Delivery Rider');
-
-        return { success: true, onboardingCompleted };
+        return await applyAuthSessionResponse(data);
       }
       return { success: false, onboardingCompleted: false };
     } catch (e) {
@@ -998,6 +1055,9 @@ export const RiderProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         sessionToken,
         sendOtp,
         verifyOtp,
+        checkRiderPhone,
+        loginWithPin,
+        setRiderPin,
         logout,
         deleteAccount,
         completeOnboarding,

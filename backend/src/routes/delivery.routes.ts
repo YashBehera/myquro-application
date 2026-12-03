@@ -44,6 +44,7 @@ import {
   isRazorpayConfigured,
   verifyRazorpaySignature,
 } from "../lib/razorpay.js";
+import { validateMpinStrength, hashMpin, verifyMpin } from "../lib/mpin.js";
 
 const router = Router();
 
@@ -202,6 +203,238 @@ router.post("/auth/verify-otp", async (req, res) => {
 
   } catch (err) {
     console.error("❌ Verify OTP Error:", err);
+    return res.status(500).json({ message: "Internal server error" });
+  }
+});
+
+function normalizeRiderPhone(rawPhone: string): string {
+  const clean = rawPhone.trim();
+  return clean.startsWith("+91") ? clean : "+91" + clean.replace(/\D/g, "").slice(-10);
+}
+
+async function issueRiderSession(user: any) {
+  const riderList = await db.select().from(deliveryRiders).where(eq(deliveryRiders.id, user.id));
+  let riderDetails = riderList.length > 0 ? riderList[0] : null;
+
+  const isCompleted =
+    riderDetails?.onboardingCompleted === true ||
+    (riderDetails?.name && riderDetails.name !== "Delivery Rider") ||
+    (!!riderDetails?.selfieUrl && !!riderDetails?.cityId);
+
+  if (riderDetails && isCompleted && !riderDetails.onboardingCompleted) {
+    await db
+      .update(deliveryRiders)
+      .set({ onboardingCompleted: true, updatedAt: new Date() })
+      .where(eq(deliveryRiders.id, user.id));
+    riderDetails.onboardingCompleted = true;
+  }
+
+  const token = nanoid(32);
+  await db.insert(authSessions).values({
+    id: nanoid(10),
+    userId: user.id,
+    token,
+    expiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
+    createdAt: new Date(),
+    updatedAt: new Date(),
+  });
+
+  const safeRider = riderDetails ? { ...riderDetails, mpinHash: undefined } : null;
+  return { token, rider: safeRider, onboardingCompleted: Boolean(isCompleted) };
+}
+
+// POST /api/delivery/auth/check-phone — Check if rider exists and has MPIN configured
+router.post("/auth/check-phone", async (req, res) => {
+  try {
+    const { phone } = req.body;
+    if (!phone) {
+      return res.status(400).json({ message: "Phone number is required" });
+    }
+    const cleanPhone = normalizeRiderPhone(String(phone));
+    const emailKey = `${cleanPhone}@myquro.rider`;
+    const existingUsers = await db.select().from(authUsers).where(eq(authUsers.email, emailKey)).limit(1);
+    if (existingUsers.length === 0) {
+      return res.status(200).json({ exists: false, hasMpin: false });
+    }
+    const [rider] = await db
+      .select({ mpinHash: deliveryRiders.mpinHash })
+      .from(deliveryRiders)
+      .where(eq(deliveryRiders.id, existingUsers[0].id))
+      .limit(1);
+    return res.status(200).json({ exists: true, hasMpin: Boolean(rider?.mpinHash) });
+  } catch (err) {
+    console.error("❌ Check Phone Error:", err);
+    return res.status(500).json({ message: "Internal server error" });
+  }
+});
+
+// POST /api/delivery/auth/set-pin — Create (new rider / first setup) or update 6-digit YONO-style MPIN
+router.post("/auth/set-pin", async (req, res) => {
+  try {
+    const { phone, pin, currentPin } = req.body;
+    if (!phone || !pin) {
+      return res.status(400).json({ message: "Phone number and 6-digit MPIN are required." });
+    }
+
+    const cleanPhone = normalizeRiderPhone(String(phone));
+    const strength = validateMpinStrength(String(pin), cleanPhone);
+    if (!strength.valid) {
+      return res.status(400).json({ message: strength.reason });
+    }
+
+    const emailKey = `${cleanPhone}@myquro.rider`;
+    const existingUsers = await db.select().from(authUsers).where(eq(authUsers.email, emailKey)).limit(1);
+    const mpinHash = hashMpin(String(pin).trim());
+
+    let user;
+    if (existingUsers.length === 0) {
+      const userId = `rider_${nanoid(10)}`;
+      await db.insert(authUsers).values({
+        id: userId,
+        name: "Delivery Rider",
+        email: emailKey,
+        emailVerified: true,
+        role: "rider",
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      });
+      await db.insert(deliveryRiders).values({
+        id: userId,
+        name: "Delivery Rider",
+        phone: cleanPhone,
+        latitude: 23.6693,
+        longitude: 86.1511,
+        status: "available",
+        onboardingCompleted: false,
+        mpinHash,
+      });
+      user = (await db.select().from(authUsers).where(eq(authUsers.id, userId)))[0];
+    } else {
+      user = existingUsers[0];
+      const [rider] = await db
+        .select()
+        .from(deliveryRiders)
+        .where(eq(deliveryRiders.id, user.id))
+        .limit(1);
+
+      if (rider?.mpinHash) {
+        // Prevent unauthenticated overwrite of an existing rider's MPIN
+        const authHeader = String(req.headers.authorization || "");
+        const bearerToken = authHeader.replace("Bearer ", "").trim();
+        let authorizedBySession = false;
+        if (bearerToken) {
+          const [sess] = await db
+            .select()
+            .from(authSessions)
+            .where(and(eq(authSessions.token, bearerToken), eq(authSessions.userId, user.id)))
+            .limit(1);
+          if (sess && new Date(sess.expiresAt) > new Date()) {
+            authorizedBySession = true;
+          }
+        }
+        const authorizedByCurrentPin = Boolean(currentPin && verifyMpin(String(currentPin), rider.mpinHash));
+        if (!authorizedBySession && !authorizedByCurrentPin) {
+          return res.status(403).json({
+            message: "MPIN is already set for this number. Please log in with your MPIN or contact hub support to reset.",
+          });
+        }
+      }
+
+      await db
+        .update(deliveryRiders)
+        .set({
+          mpinHash,
+          mpinFailedAttempts: 0,
+          mpinLockedUntil: null,
+          updatedAt: new Date(),
+        })
+        .where(eq(deliveryRiders.id, user.id));
+    }
+
+    const sessionPayload = await issueRiderSession(user);
+    return res.status(200).json({
+      success: true,
+      user,
+      ...sessionPayload,
+    });
+  } catch (err) {
+    console.error("❌ Set MPIN Error:", err);
+    return res.status(500).json({ message: "Internal server error" });
+  }
+});
+
+// POST /api/delivery/auth/login-pin — Authenticate rider with Phone + 6-digit MPIN (5-attempt lockout)
+router.post("/auth/login-pin", async (req, res) => {
+  try {
+    const { phone, pin } = req.body;
+    if (!phone || !pin) {
+      return res.status(400).json({ message: "Phone number and 6-digit MPIN are required." });
+    }
+
+    const cleanPhone = normalizeRiderPhone(String(phone));
+    const emailKey = `${cleanPhone}@myquro.rider`;
+    const existingUsers = await db.select().from(authUsers).where(eq(authUsers.email, emailKey)).limit(1);
+    if (existingUsers.length === 0) {
+      return res.status(401).json({ message: "Invalid mobile number or MPIN." });
+    }
+
+    const user = existingUsers[0];
+    const [rider] = await db
+      .select()
+      .from(deliveryRiders)
+      .where(eq(deliveryRiders.id, user.id))
+      .limit(1);
+
+    if (!rider || !rider.mpinHash) {
+      return res.status(400).json({
+        message: "MPIN not set for this account yet. Please create your MPIN first.",
+        code: "MPIN_NOT_SET",
+      });
+    }
+
+    const now = Date.now();
+    if (rider.mpinLockedUntil && new Date(rider.mpinLockedUntil).getTime() > now) {
+      const minsLeft = Math.ceil((new Date(rider.mpinLockedUntil).getTime() - now) / 60_000);
+      return res.status(423).json({
+        message: `Account locked due to too many wrong MPIN attempts. Try again in ${minsLeft} min.`,
+      });
+    }
+
+    const isValid = verifyMpin(String(pin).trim(), rider.mpinHash);
+    if (!isValid) {
+      const nextAttempts = (Number(rider.mpinFailedAttempts) || 0) + 1;
+      const shouldLock = nextAttempts >= 5;
+      await db
+        .update(deliveryRiders)
+        .set({
+          mpinFailedAttempts: shouldLock ? 0 : nextAttempts,
+          mpinLockedUntil: shouldLock ? new Date(now + 15 * 60 * 1000) : null,
+          updatedAt: new Date(),
+        })
+        .where(eq(deliveryRiders.id, user.id));
+
+      return res.status(shouldLock ? 423 : 401).json({
+        message: shouldLock
+          ? "Too many incorrect MPIN attempts. Account locked for 15 minutes."
+          : `Incorrect MPIN. ${5 - nextAttempts} attempt(s) remaining.`,
+      });
+    }
+
+    if (rider.mpinFailedAttempts > 0 || rider.mpinLockedUntil) {
+      await db
+        .update(deliveryRiders)
+        .set({ mpinFailedAttempts: 0, mpinLockedUntil: null, updatedAt: new Date() })
+        .where(eq(deliveryRiders.id, user.id));
+    }
+
+    const sessionPayload = await issueRiderSession(user);
+    return res.status(200).json({
+      success: true,
+      user,
+      ...sessionPayload,
+    });
+  } catch (err) {
+    console.error("❌ Login MPIN Error:", err);
     return res.status(500).json({ message: "Internal server error" });
   }
 });
