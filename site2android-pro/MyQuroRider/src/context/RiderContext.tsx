@@ -513,7 +513,7 @@ export const RiderProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         }),
       });
     } catch (err) {
-      console.error('Error updating location:', err);
+      console.warn('Error updating location:', err);
     }
   };
 
@@ -917,47 +917,54 @@ export const RiderProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   };
 
   const completeOnboarding = async (data: any): Promise<boolean> => {
-    try {
-      // Get the latest token — either from state or AsyncStorage
-      let token = sessionToken;
-      if (!token) {
+    let token = sessionToken;
+    if (!token) {
+      try {
         const stored = await AsyncStorage.getItem('@rider_auth');
         if (stored) token = JSON.parse(stored).token;
-      }
-
-      const res = await fetch(`${BACKEND_URL}/api/rider/onboarding/complete`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`,
-        },
-        body: JSON.stringify({
-          riderId: driverProfile?.id || undefined, // backend will resolve from token if missing
-          name: data.name,
-          cityId: data.cityId,
-          zoneId: data.zoneId,
-          orderType: data.orderType,
-          vehicleType: data.vehicleType,
-          selfieBase64: data.selfieBase64,
-          aadhaarNumber: data.aadhaar,
-          panNumber: data.pan,
-          joiningFeePaid: true,
-        }),
-      });
-      if (res.ok && token) {
-        await AsyncStorage.setItem('@rider_auth', JSON.stringify({ token, onboardingCompleted: true }));
-      }
-      if (token) {
-        fetchRiderProfile(token);
-      }
-      if (!res.ok) {
-        console.error('[completeOnboarding] API error:', res.status, await res.text());
-      }
-      return res.ok;
-    } catch (e) {
-      console.error('[completeOnboarding] error:', e);
-      return false;
+      } catch {}
     }
+
+    const payload = JSON.stringify({
+      riderId: driverProfile?.id || undefined,
+      name: data.name,
+      cityId: data.cityId,
+      zoneId: data.zoneId,
+      orderType: data.orderType,
+      vehicleType: data.vehicleType,
+      selfieBase64: data.selfieBase64,
+      aadhaarNumber: data.aadhaar,
+      panNumber: data.pan,
+      joiningFeePaid: true,
+    });
+
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const res = await fetch(`${BACKEND_URL}/api/rider/onboarding/complete`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${token}`,
+          },
+          body: payload,
+        });
+        if (res.ok) {
+          if (token) {
+            await AsyncStorage.setItem('@rider_auth', JSON.stringify({ token, onboardingCompleted: true }));
+            fetchRiderProfile(token);
+          }
+          return true;
+        }
+        console.warn('[completeOnboarding] API error:', res.status, await res.text());
+        return false;
+      } catch (e) {
+        console.warn(`[completeOnboarding] attempt ${attempt + 1} failed:`, e);
+        if (attempt === 0) {
+          await new Promise((r) => setTimeout(r, 600));
+        }
+      }
+    }
+    return false;
   };
 
   // Socket chat implementation

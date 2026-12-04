@@ -6,7 +6,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Location from 'expo-location';
 import { useRider } from '../context/RiderContext';
 import { BACKEND_URL, OLA_MAPS_API_KEY } from '../config';
-import MapView, { UrlTile } from 'react-native-maps';
+import { WebView } from 'react-native-webview';
 import { fetchPlaceSuggestions, getCoordsFromPlaceId, reverseGeocode, AutocompleteSuggestion } from '../services/LocationService';
 import {
   Dimensions,
@@ -208,7 +208,12 @@ export default function OnboardingScreen() {
     setCustomAlert((prev) => ({ ...prev, visible: false }));
   };
   const [hasLocationPermission, setHasLocationPermission] = useState(false);
-  const mapRef = React.useRef<MapView | null>(null);
+  const mapRef = React.useRef<WebView | null>(null);
+  const animateMapTo = (latitude: number, longitude: number) => {
+    mapRef.current?.injectJavaScript(
+      `window.__flyTo && window.__flyTo(${Number(latitude)}, ${Number(longitude)}); true;`
+    );
+  };
 
   const hasCenteredOnUserRef = React.useRef(false);
 
@@ -359,9 +364,7 @@ export default function OnboardingScreen() {
             hasCenteredOnUserRef.current = true;
             const newReg = { latitude, longitude, latitudeDelta: 0.005, longitudeDelta: 0.005 };
             setMapRegion(newReg);
-            if (mapRef.current) {
-              mapRef.current.animateToRegion(newReg, 1000);
-            }
+            animateMapTo(latitude, longitude);
             const info = await reverseGeocode(latitude, longitude);
             if (info) {
               setDeliveryAddress(info.address);
@@ -389,9 +392,7 @@ export default function OnboardingScreen() {
       if (coords) {
         const newReg = { latitude: coords.lat, longitude: coords.lng, latitudeDelta: 0.005, longitudeDelta: 0.005 };
         setMapRegion(newReg);
-        if (mapRef.current) {
-          mapRef.current.animateToRegion(newReg, 1000);
-        }
+        animateMapTo(coords.lat, coords.lng);
         const info = await reverseGeocode(coords.lat, coords.lng);
         if (info) {
           setDeliveryAddress(info.address);
@@ -699,7 +700,7 @@ export default function OnboardingScreen() {
   };
 
   const handleAddressConfirm = () => {
-    setStep(19);
+    setStep(15);
   };
 
   const handleProceedToAadhaar = () => {
@@ -722,19 +723,6 @@ export default function OnboardingScreen() {
 
   const handleSubmitDeliveryDetails = () => {
     setDeliveryAddress(`${houseNumber}, ${streetAddress}, ${cityField}, ${stateField} ${pincode}, India`);
-    setStep(19);
-  };
-
-  const handlePayInstalment = () => {
-    setShowTermsModal(true);
-  };
-
-  const handleAgreeAndPay = () => {
-    setShowTermsModal(false);
-    setStep(15);
-  };
-
-  const handlePayFull = () => {
     setStep(15);
   };
 
@@ -763,7 +751,7 @@ export default function OnboardingScreen() {
       avatarUrl: resolvedSelfie,
     });
 
-    await completeOnboarding({
+    const saved = await completeOnboarding({
       name: resolvedName,
       cityId: resolvedCity,
       zoneId: resolvedZone,
@@ -774,6 +762,16 @@ export default function OnboardingScreen() {
       pan: '',
     });
     setIsAuthLoading(false);
+    if (!saved) {
+      showAlertModal({
+        type: 'warning',
+        title: 'Network Connection Lost',
+        subtitle: 'Could not save your onboarding details. Please check your connection and tap Finish again.',
+        primaryButtonText: 'OK',
+        onPrimaryPress: hideAlertModal,
+      });
+      return;
+    }
     router.replace('/(tabs)');
   };
 
@@ -1631,245 +1629,6 @@ export default function OnboardingScreen() {
             </View>
           </ScrollView>
         </SafeAreaView>
-      ) : step === 19 ? (
-        <SafeAreaView style={styles.page19Container}>
-          {/* Hero Banner: Starfield + Earnings Guarantee */}
-          <View style={styles.page19HeroBanner}>
-            <Image
-              source={require('../../assets/images/earnings_hero_banner.png')}
-              style={{ width: '100%', height: '100%' }}
-              resizeMode="contain"
-            />
-            {/* Back Button */}
-            <TouchableOpacity
-              onPress={() => setStep(14)}
-              style={styles.page19BackBtn}
-              activeOpacity={0.7}
-            >
-              <Ionicons name="chevron-back" size={26} color="#EAE1D4" />
-            </TouchableOpacity>
-          </View>
-
-          {/* Section Tab Label */}
-          <Text style={styles.page19SectionTab}>Pay Joining Fee</Text>
-
-          <ScrollView
-            style={{ flex: 1 }}
-            contentContainerStyle={styles.page19ScrollContent}
-            showsVerticalScrollIndicator={false}
-          >
-            {/* ── PAY IN INSTALMENT CARD (Selected / Gold bordered) ── */}
-            <TouchableOpacity
-              style={[
-                styles.page19PayCard,
-                selectedPayment === 'instalment'
-                  ? styles.page19PayCardSelected
-                  : styles.page19PayCardUnselected,
-              ]}
-              onPress={() => setSelectedPayment('instalment')}
-              activeOpacity={0.9}
-            >
-              {/* Card Header Row */}
-              <View style={styles.page19CardHeaderRow}>
-                <Text style={styles.page19CardTitle}>Pay in instalment</Text>
-                <Ionicons
-                  name={selectedPayment === 'instalment' ? 'radio-button-on' : 'radio-button-off'}
-                  size={22}
-                  color="#F2CA50"
-                />
-              </View>
-
-              {/* Amount + Description Row */}
-              <View style={styles.page19AmountRow}>
-                <View style={styles.page19AmountBadge}>
-                  <Text style={styles.page19AmountText}>₹49</Text>
-                </View>
-                <View style={styles.page19VertDivider} />
-                <Text style={styles.page19InstalmentDesc}>
-                  Pay remaining ₹1,749 later in weekly instalments ₹100–₹600/week
-                </Text>
-              </View>
-
-              {/* Audio Player Row */}
-              <View style={styles.page19AudioPlayer}>
-                <Image
-                  source={require('../../assets/images/play_button_icon.png')}
-                  style={styles.page19PlayIcon}
-                  resizeMode="contain"
-                />
-                <Text style={styles.page19AudioTime}>00:00</Text>
-                <View style={styles.page19ProgressTrack}>
-                  <View style={styles.page19ProgressFill} />
-                  <View style={styles.page19ProgressThumb} />
-                </View>
-                <View style={styles.page19TranslateBtn}>
-                  <Image
-                    source={require('../../assets/images/translate_icon.png')}
-                    style={styles.page19TranslateIcon}
-                    resizeMode="contain"
-                  />
-                </View>
-              </View>
-
-              {/* Pay Button */}
-              <TouchableOpacity
-                onPress={handlePayInstalment}
-                activeOpacity={0.85}
-                style={styles.page19PayNowBtnTouch}
-              >
-                <LinearGradient
-                  colors={['#F2CA50', '#D4AF37', '#B8860B']}
-                  start={{ x: 0, y: 0 }}
-                  end={{ x: 1, y: 0 }}
-                  style={styles.page19PayNowBtnGradient}
-                >
-                  <Text style={styles.page19PayNowBtnText}>Pay only ₹49 now</Text>
-                </LinearGradient>
-              </TouchableOpacity>
-            </TouchableOpacity>
-
-            {/* ── PAY FULL CARD ── */}
-            <TouchableOpacity
-              style={[
-                styles.page19PayCard,
-                selectedPayment === 'full'
-                  ? styles.page19PayCardSelected
-                  : styles.page19PayCardUnselected,
-              ]}
-              onPress={() => setSelectedPayment('full')}
-              activeOpacity={0.9}
-            >
-              {/* Card Header */}
-              <View style={styles.page19CardHeaderRow}>
-                <Text style={styles.page19CardTitle}>Pay Full</Text>
-                <Ionicons
-                  name={selectedPayment === 'full' ? 'radio-button-on' : 'radio-button-off'}
-                  size={22}
-                  color="#F2CA50"
-                />
-              </View>
-
-              {/* Price Row: ₹1,258 + strikethrough ₹1,798 + Save badge */}
-              <View style={styles.page19FullPriceRow}>
-                <Text style={styles.page19FullPrice}>₹1,258</Text>
-                <Text style={styles.page19StrikethroughPrice}>₹1,798</Text>
-                <View style={styles.page19SaveBadge}>
-                  <Text style={styles.page19SaveBadgeText}>Save ₹540</Text>
-                </View>
-              </View>
-
-              {/* Audio Player Row */}
-              <View style={styles.page19AudioPlayer}>
-                <Image
-                  source={require('../../assets/images/play_button_icon.png')}
-                  style={styles.page19PlayIcon}
-                  resizeMode="contain"
-                />
-                <Text style={styles.page19AudioTime}>00:00</Text>
-                <View style={styles.page19ProgressTrack}>
-                  <View style={styles.page19ProgressFill} />
-                  <View style={styles.page19ProgressThumb} />
-                </View>
-                <View style={styles.page19TranslateBtn}>
-                  <Image
-                    source={require('../../assets/images/translate_icon.png')}
-                    style={styles.page19TranslateIcon}
-                    resizeMode="contain"
-                  />
-                </View>
-              </View>
-
-              {/* No Extra Charges row */}
-              <View style={styles.page19NoExtraRow}>
-                <Image
-                  source={require('../../assets/images/smiling_sunglasses_emoji.png')}
-                  style={styles.page19SunglassEmoji}
-                  resizeMode="contain"
-                />
-                <Text style={styles.page19NoExtraText}>No Extra Charges Later</Text>
-              </View>
-
-              {/* Pay Full Button */}
-              <TouchableOpacity
-                onPress={handlePayFull}
-                activeOpacity={0.85}
-                style={styles.page19PayNowBtnTouch}
-              >
-                <LinearGradient
-                  colors={['#F2CA50', '#D4AF37', '#B8860B']}
-                  start={{ x: 0, y: 0 }}
-                  end={{ x: 1, y: 0 }}
-                  style={styles.page19PayNowBtnGradient}
-                >
-                  <Text style={styles.page19PayNowBtnText}>Pay ₹1,258 Full Amount</Text>
-                </LinearGradient>
-              </TouchableOpacity>
-            </TouchableOpacity>
-
-            {/* Bottom spacer */}
-            <View style={{ height: 40 }} />
-          </ScrollView>
-
-          {/* ── PAGE 20: TERMS & CONDITIONS BOTTOM SHEET MODAL (Figma Node 963:199) ── */}
-          <Modal
-            visible={showTermsModal}
-            transparent
-            animationType="slide"
-            onRequestClose={() => setShowTermsModal(false)}
-          >
-            {/* Dark scrim */}
-            <TouchableWithoutFeedback onPress={() => setShowTermsModal(false)}>
-              <View style={styles.page20Scrim} />
-            </TouchableWithoutFeedback>
-
-            {/* Bottom Sheet */}
-            <View style={styles.page20BottomSheet}>
-              {/* Drag handle */}
-              <View style={styles.page20DragHandle} />
-
-              {/* Checkbox row */}
-              <TouchableOpacity
-                onPress={() => setTermsAgreed(!termsAgreed)}
-                activeOpacity={0.8}
-                style={styles.page20CheckboxRow}
-              >
-                <Image
-                  source={
-                    termsAgreed
-                      ? require('../../assets/images/tick_box_checked.png')
-                      : require('../../assets/images/tick_box_checked.png')
-                  }
-                  style={styles.page20CheckboxIcon}
-                  resizeMode="contain"
-                />
-                <Text style={styles.page20TermsText}>
-                  I agree to the{' '}
-                  <Text style={styles.page20TermsLink}>terms and conditions</Text>
-                  {' '}mentioned by the vender and the company
-                </Text>
-              </TouchableOpacity>
-
-              {/* Agree & Pay Button */}
-              <TouchableOpacity
-                onPress={handleAgreeAndPay}
-                activeOpacity={0.85}
-                style={styles.page20AgreeBtn}
-              >
-                <LinearGradient
-                  colors={['#F2CA50', '#D4AF37', '#B8860B']}
-                  start={{ x: 0, y: 0 }}
-                  end={{ x: 1, y: 0 }}
-                  style={styles.page20AgreeBtnGradient}
-                >
-                  <Text style={styles.page20AgreeBtnText}>Agree & Pay Only 49 Now</Text>
-                </LinearGradient>
-              </TouchableOpacity>
-
-              {/* Home Indicator bar */}
-              <View style={styles.page20HomeIndicator} />
-            </View>
-          </Modal>
-        </SafeAreaView>
       ) : step === 18 ? (
         /* STEP 18: ENTER YOUR DELIVERY ADDRESS FORM (Figma Node 919:161) */
         <SafeAreaView style={styles.page18Container}>
@@ -2033,26 +1792,12 @@ export default function OnboardingScreen() {
       ) : step === 17 ? (
         /* STEP 17: ADDRESS FOR T-SHIRT & BAG DELIVERY - CURRENT LOCATION (Figma Node 860:165) */
         <View style={styles.fullFlex}>
-          {/* Frozen snapshot of the pinned map region */}
-          <MapView
-            style={StyleSheet.absoluteFillObject}
-            initialRegion={mapRegion}
-            scrollEnabled={false}
-            zoomEnabled={false}
-            rotateEnabled={false}
-            pitchEnabled={false}
-            showsUserLocation={false}
-            pointerEvents="none"
-            provider="google"
-          >
-            {OLA_MAPS_API_KEY ? (
-              <UrlTile
-                urlTemplate={`https://api.olamaps.io/tiles/v1/styles/default-light/{z}/{x}/{y}.png?api_key=${OLA_MAPS_API_KEY}`}
-                maximumZ={19}
-                flipY={false}
-              />
-            ) : null}
-          </MapView>
+          {/* Frozen snapshot of the pinned Ola Maps region */}
+          <OnboardingOlaMap
+            latitude={mapRegion.latitude}
+            longitude={mapRegion.longitude}
+            interactive={false}
+          />
 
           {/* Center pin overlay on step 17 snapshot */}
           <View
@@ -2153,18 +1898,17 @@ export default function OnboardingScreen() {
       ) : step === 16 ? (
         /* STEP 16: INTERACTIVE MAP PINNING & DELIVERY ADDRESS SELECTION SCREEN (Figma Node 815:202) */
         <View style={styles.fullFlex}>
-          {/* Live MapView with Ola Maps light tiles overlay */}
-          <MapView
-            ref={mapRef}
-            style={StyleSheet.absoluteFillObject}
-            initialRegion={mapRegion}
-            showsUserLocation={hasLocationPermission}
-            showsMyLocationButton={false}
-            provider="google"
-            onRegionChangeComplete={async (region) => {
+          {/* Live interactive Ola Maps WebView */}
+          <OnboardingOlaMap
+            mapRef={mapRef}
+            latitude={mapRegion.latitude}
+            longitude={mapRegion.longitude}
+            interactive={true}
+            onRegionChangeComplete={async (lat, lng) => {
+              setMapRegion((prev) => ({ ...prev, latitude: lat, longitude: lng }));
               try {
                 setIsResolvingAddress(true);
-                const info = await reverseGeocode(region.latitude, region.longitude);
+                const info = await reverseGeocode(lat, lng);
                 if (info) {
                   setDeliveryAddress(info.address);
                   setStreetAddress(info.street);
@@ -2178,15 +1922,7 @@ export default function OnboardingScreen() {
                 setIsResolvingAddress(false);
               }
             }}
-          >
-            {OLA_MAPS_API_KEY ? (
-              <UrlTile
-                urlTemplate={`https://api.olamaps.io/tiles/v1/styles/default-light/{z}/{x}/{y}.png?api_key=${OLA_MAPS_API_KEY}`}
-                maximumZ={19}
-                flipY={false}
-              />
-            ) : null}
-          </MapView>
+          />
 
           {/* Top Map Gradient Overlay */}
           <LinearGradient
@@ -2367,7 +2103,7 @@ export default function OnboardingScreen() {
                     <Text style={styles.kitSummaryTitle}>Kit Contents & Payment Details:</Text>
                     <Text style={styles.kitSummaryItem}>• Official My Quro T-Shirt (Size: {selectedTshirtSize})</Text>
                     <Text style={styles.kitSummaryItem}>• Insulated Thermal Delivery Bag</Text>
-                    <Text style={styles.kitSummaryItem}>• Payment Option: {selectedPayment === 'instalment' ? 'Instalment (₹49 Paid)' : 'Full Amount (₹1,258 Paid)'}</Text>
+                    <Text style={styles.kitSummaryItem}>• Joining & Kit Fee: ₹0 Upfront (Free Onboarding)</Text>
                     <Text style={styles.kitSummaryItem}>• Rider ID Card & Helmet Decals</Text>
                   </View>
                 </View>
@@ -2893,7 +2629,7 @@ export default function OnboardingScreen() {
                 </View>
                 <View style={styles.cardTextCol}>
                   <Text style={styles.stepNumberLabelLocked}>STEP 3</Text>
-                  <Text style={styles.stepTitleTextLocked}>Pay Joining Fees</Text>
+                  <Text style={styles.stepTitleTextLocked}>Order My Quro Deliver Kit</Text>
                 </View>
               </View>
               <Image
@@ -7475,6 +7211,102 @@ function Page3HeroSection({
           />
         </>
       )}
+    </View>
+  );
+}
+
+/** Renders Ola Maps vector tiles via MapLibre WebView for onboarding kit-delivery pinning. */
+function OnboardingOlaMap({
+  mapRef,
+  latitude,
+  longitude,
+  interactive,
+  onRegionChangeComplete,
+}: {
+  mapRef?: React.RefObject<WebView | null>;
+  latitude: number;
+  longitude: number;
+  interactive: boolean;
+  onRegionChangeComplete?: (lat: number, lng: number) => void;
+}) {
+  const initialCenterRef = useRef({ lat: latitude, lng: longitude });
+  const html = React.useMemo(() => {
+    const apiKey = OLA_MAPS_API_KEY || '';
+    const { lat, lng } = initialCenterRef.current;
+    return `<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, user-scalable=yes" />
+  <link href="https://unpkg.com/maplibre-gl@3.6.2/dist/maplibre-gl.css" rel="stylesheet" />
+  <script src="https://unpkg.com/maplibre-gl@3.6.2/dist/maplibre-gl.js"></script>
+  <style>
+    html, body { margin: 0; padding: 0; width: 100%; height: 100%; background: #1A1815; overflow: hidden; }
+    #map { position: absolute; top: 0; left: 0; right: 0; bottom: 0; }
+    .maplibregl-ctrl-attrib, .maplibregl-ctrl-logo { display: none !important; }
+  </style>
+</head>
+<body>
+  <div id="map"></div>
+  <script>
+    var API_KEY = ${JSON.stringify(apiKey)};
+    var isProgrammaticMove = false;
+    var map = new maplibregl.Map({
+      container: 'map',
+      style: 'https://api.olamaps.io/tiles/vector/v1/styles/default-light-standard/style.json',
+      center: [${Number(lng)}, ${Number(lat)}],
+      zoom: 15.5,
+      attributionControl: false,
+      interactive: ${interactive ? 'true' : 'false'},
+      transformRequest: function(url) {
+        return { url: url + (url.indexOf('?') >= 0 ? '&' : '?') + 'api_key=' + API_KEY };
+      }
+    });
+    window.__flyTo = function(nextLat, nextLng) {
+      isProgrammaticMove = true;
+      map.flyTo({ center: [nextLng, nextLat], zoom: 16, speed: 1.6 });
+    };
+    map.on('moveend', function() {
+      if (isProgrammaticMove) {
+        isProgrammaticMove = false;
+        return;
+      }
+      if (${interactive ? 'true' : 'false'} && window.ReactNativeWebView) {
+        var c = map.getCenter();
+        window.ReactNativeWebView.postMessage(JSON.stringify({
+          type: 'regionChange',
+          latitude: c.lat,
+          longitude: c.lng
+        }));
+      }
+    });
+  </script>
+</body>
+</html>`;
+  }, [interactive]);
+
+  return (
+    <View style={StyleSheet.absoluteFillObject} pointerEvents={interactive ? 'auto' : 'none'}>
+      <WebView
+        ref={mapRef}
+        originWhitelist={['*']}
+        source={{ html, baseUrl: 'https://api.olamaps.io' }}
+        style={StyleSheet.absoluteFillObject}
+        javaScriptEnabled
+        domStorageEnabled
+        scrollEnabled={false}
+        bounces={false}
+        overScrollMode="never"
+        onMessage={(e) => {
+          if (!interactive || !onRegionChangeComplete) return;
+          try {
+            const msg = JSON.parse(e.nativeEvent.data);
+            if (msg?.type === 'regionChange' && typeof msg.latitude === 'number' && typeof msg.longitude === 'number') {
+              onRegionChangeComplete(msg.latitude, msg.longitude);
+            }
+          } catch {}
+        }}
+      />
     </View>
   );
 }
