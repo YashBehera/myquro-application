@@ -21,12 +21,14 @@ export default function LoginHistoryScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [loading, setLoading] = useState(!loginHistory);
   const [liveTodayDuration, setLiveTodayDuration] = useState('0h 0m');
+  const fetchedAtRef = React.useRef<number>(Date.now());
 
   const loadData = useCallback(async () => {
     try {
       await fetchLoginHistory();
+      fetchedAtRef.current = Date.now();
     } catch (e) {
-      console.error('Error fetching login history:', e);
+      console.warn('Error fetching login history:', e);
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -43,7 +45,7 @@ export default function LoginHistoryScreen() {
       if (loginHistory?.today) {
         let totalSec = loginHistory.today.totalSeconds || 0;
         if (isOnline) {
-          // If online and timer ticking, we can compute
+          totalSec += Math.max(0, Math.floor((Date.now() - fetchedAtRef.current) / 1000));
           const h = Math.floor(totalSec / 3600);
           const m = Math.floor((totalSec % 3600) / 60);
           setLiveTodayDuration(`${h}h ${m}m`);

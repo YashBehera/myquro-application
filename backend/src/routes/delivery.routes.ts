@@ -2397,15 +2397,31 @@ router.post("/rider/toggle-status", requireAuth, async (req: any, res) => {
       .set({ status: nextStatus, updatedAt: new Date() })
       .where(eq(deliveryRiders.id, user.id));
 
-    // Update duty session tracker
+    // Update duty session tracker (persisted in PostgreSQL + memory)
     const duty = getRiderDutyData(user.id, currentStatus === "available");
     const now = Date.now();
+    const todayDateStr = new Date().toISOString().slice(0, 10);
     const timeStr = new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true });
 
     if (nextStatus === "available") {
+      const sessId = `sess_${nanoid(8)}`;
+      // Close any stale open session before starting a new one
+      await db.execute(sql`
+        UPDATE rider_duty_sessions
+        SET is_live = false,
+            ended_at = COALESCE(ended_at, NOW()),
+            duration_seconds = GREATEST(0, EXTRACT(EPOCH FROM (COALESCE(ended_at, NOW()) - started_at))::int)
+        WHERE rider_id = ${user.id} AND is_live = true
+      `).catch(() => {});
+
+      await db.execute(sql`
+        INSERT INTO rider_duty_sessions (id, rider_id, session_date, started_at, duration_seconds, is_live)
+        VALUES (${sessId}, ${user.id}, ${todayDateStr}, NOW(), 0, true)
+      `).catch(() => {});
+
       duty.currentSessionStart = now;
       duty.sessions.push({
-        id: `sess_${nanoid(6)}`,
+        id: sessId,
         slot: "Duty Shift",
         startTime: timeStr,
         endTime: "Active",
@@ -2413,6 +2429,14 @@ router.post("/rider/toggle-status", requireAuth, async (req: any, res) => {
         isLive: true,
       });
     } else {
+      await db.execute(sql`
+        UPDATE rider_duty_sessions
+        SET is_live = false,
+            ended_at = NOW(),
+            duration_seconds = GREATEST(0, EXTRACT(EPOCH FROM (NOW() - started_at))::int)
+        WHERE rider_id = ${user.id} AND is_live = true
+      `).catch(() => {});
+
       if (duty.currentSessionStart) {
         const sessionSec = Math.floor((now - duty.currentSessionStart) / 1000);
         duty.todayLoggedSeconds += sessionSec;
@@ -2445,13 +2469,58 @@ router.get("/rider/login-history", requireAuth, async (req: any, res) => {
     const rider = riderList[0];
     const isOnline = rider.status === "available" || rider.status === "busy";
 
-    // 1. Calculate today's duty
-    const duty = getRiderDutyData(user.id, isOnline);
-    let totalTodaySeconds = duty.todayLoggedSeconds;
-    if (isOnline && duty.currentSessionStart) {
-      totalTodaySeconds += Math.floor((Date.now() - duty.currentSessionStart) / 1000);
+    const formatLocalDate = (d: Date): string => {
+      const year = d.getFullYear();
+      const month = String(d.getMonth() + 1).padStart(2, '0');
+      const day = String(d.getDate()).padStart(2, '0');
+      return `${year}-${month}-${day}`;
+    };
+    const now = new Date();
+    const todayStr = formatLocalDate(now);
+
+    // 1. Query persisted duty sessions from PostgreSQL (last 35 days)
+    const dbSessionsRes = await db.execute(sql`
+      SELECT id, session_date, started_at, ended_at, duration_seconds, is_live
+      FROM rider_duty_sessions
+      WHERE rider_id = ${user.id}
+        AND started_at >= NOW() - INTERVAL '35 days'
+      ORDER BY started_at ASC
+    `).catch(() => ({ rows: [] }));
+    const dbSessionRows: any[] = (dbSessionsRes as any)?.rows || dbSessionsRes || [];
+
+    const sessionsByDate = new Map<string, any[]>();
+    const secondsByDate = new Map<string, number>();
+
+    for (const row of dbSessionRows) {
+      const startDt = new Date(row.started_at);
+      const dateKey = String(row.session_date || formatLocalDate(startDt));
+      const isRowLive = Boolean(row.is_live) && isOnline;
+      const sec = isRowLive
+        ? Math.max(0, Math.floor((Date.now() - startDt.getTime()) / 1000))
+        : Math.max(0, Number(row.duration_seconds) || 0);
+
+      const h = Math.floor(sec / 3600);
+      const m = Math.floor((sec % 3600) / 60);
+      const startLabel = startDt.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true });
+      const endLabel = isRowLive
+        ? 'Active'
+        : row.ended_at
+          ? new Date(row.ended_at).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true })
+          : startLabel;
+
+      const list = sessionsByDate.get(dateKey) || [];
+      list.push({
+        id: row.id,
+        slotName: `Shift ${list.length + 1}`,
+        timeRange: `${startLabel} – ${endLabel}`,
+        duration: `${h}h ${m}m`,
+        isLive: isRowLive,
+      });
+      sessionsByDate.set(dateKey, list);
+      secondsByDate.set(dateKey, (secondsByDate.get(dateKey) || 0) + sec);
     }
 
+    const totalTodaySeconds = secondsByDate.get(todayStr) || 0;
     const todayHours = Math.floor(totalTodaySeconds / 3600);
     const todayMinutes = Math.floor((totalTodaySeconds % 3600) / 60);
     const todayFormatted = `${todayHours}h ${todayMinutes}m`;
@@ -2467,16 +2536,7 @@ router.get("/rider/login-history", requireAuth, async (req: any, res) => {
       .from(orderDeliveries)
       .where(eq(orderDeliveries.riderId, user.id));
 
-    // 3. Helper to generate calendar weeks in local time
-    const now = new Date();
-    const formatLocalDate = (d: Date): string => {
-      const year = d.getFullYear();
-      const month = String(d.getMonth() + 1).padStart(2, '0');
-      const day = String(d.getDate()).padStart(2, '0');
-      return `${year}-${month}-${day}`;
-    };
-    const todayStr = formatLocalDate(now);
-
+    // 3. Build calendar weeks in local time
     const currentDayOfWeek = now.getDay(); // 0 is Sunday, 1 is Monday
     const distanceToMonday = (currentDayOfWeek + 6) % 7;
     const currentMonday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - distanceToMonday);
@@ -2497,7 +2557,7 @@ router.get("/rider/login-history", requireAuth, async (req: any, res) => {
 
       const dates = `${monthNames[mon.getMonth()]} ${String(mon.getDate()).padStart(2, '0')} – ${monthNames[sun.getMonth()]} ${String(sun.getDate()).padStart(2, '0')}`;
 
-      // Build 7 days list (descending from Sunday to Monday or Monday to Sunday)
+      // Build 7 days list
       const days = [];
       let weekTotalSeconds = 0;
 
@@ -2505,47 +2565,17 @@ router.get("/rider/login-history", requireAuth, async (req: any, res) => {
         const dayDate = new Date(mon.getFullYear(), mon.getMonth(), mon.getDate() + d);
         const dayStr = formatLocalDate(dayDate);
         const isToday = dayStr === todayStr;
-        const isPast = dayDate <= now || isToday;
 
         const dayDeliveries = deliveries.filter(del => {
           const dDate = formatLocalDate(new Date(del.updatedAt || del.createdAt));
           return dDate === dayStr && del.status === "delivered";
         });
 
-        let daySeconds = 0;
-        let daySessions = [];
-
-        if (isToday) {
-          daySeconds = totalTodaySeconds;
-          daySessions = duty.sessions.map((s, idx) => {
-            const sec = s.isLive && duty.currentSessionStart
-              ? Math.floor((Date.now() - duty.currentSessionStart) / 1000)
-              : (s.durationSeconds || 0);
-            const h = Math.floor(sec / 3600);
-            const m = Math.floor((sec % 3600) / 60);
-            return {
-              id: s.id || `sess_${idx}`,
-              slotName: `Shift ${idx + 1}`,
-              timeRange: s.isLive ? `${s.startTime} – Active` : `${s.startTime} – ${s.endTime}`,
-              duration: `${h}h ${m}m`,
-              isLive: !!s.isLive,
-              ordersCount: dayDeliveries.length,
-            };
-          });
-        } else if (isPast && dayDeliveries.length > 0) {
-          // If deliveries exist for past day, compute simulated duty
-          daySeconds = dayDeliveries.length * 3600 + 1800; // ~1.5h per delivery
-          daySessions = [
-            {
-              id: `sess_past_${d}_1`,
-              slotName: "Afternoon Shift",
-              timeRange: "12:30 PM – 04:00 PM",
-              duration: "3h 30m",
-              isLive: false,
-              ordersCount: dayDeliveries.length,
-            }
-          ];
-        }
+        const daySeconds = secondsByDate.get(dayStr) || 0;
+        const daySessions = (sessionsByDate.get(dayStr) || []).map((s) => ({
+          ...s,
+          ordersCount: dayDeliveries.length,
+        }));
 
         weekTotalSeconds += daySeconds;
         const dh = Math.floor(daySeconds / 3600);
@@ -2584,7 +2614,7 @@ router.get("/rider/login-history", requireAuth, async (req: any, res) => {
         minutes: todayMinutes,
         formatted: todayFormatted,
         isOnline,
-        sessions: duty.sessions,
+        sessions: sessionsByDate.get(todayStr) || [],
       },
       pastWeeks: weeks,
     });

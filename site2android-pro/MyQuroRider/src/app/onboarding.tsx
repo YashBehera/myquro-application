@@ -13,6 +13,7 @@ import {
   Image,
   Keyboard,
   KeyboardAvoidingView,
+  Linking,
   Modal,
   Platform,
   ScrollView,
@@ -30,6 +31,7 @@ import {
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
+import * as Notifications from 'expo-notifications';
 import { CustomAlertModal, ModalType } from '../components/CustomAlertModal';
 
 const { width, height } = Dimensions.get('window');
@@ -418,17 +420,112 @@ export default function OnboardingScreen() {
     setStep(2);
   };
 
+  const handleLocationDeny = () => {
+    showAlertModal({
+      type: 'warning',
+      title: 'Permissions Required',
+      subtitle:
+        'Location and Notification permissions are mandatory to receive delivery orders and navigate routes. Please allow both to continue.',
+      primaryButtonText: 'Allow Permissions',
+      onPrimaryPress: () => {
+        hideAlertModal();
+        void handleLocationNext();
+      },
+      secondaryButtonText: 'Open Settings',
+      onSecondaryPress: () => {
+        hideAlertModal();
+        Linking.openSettings();
+      },
+    });
+  };
+
   const handleLocationNext = async () => {
     try {
-      const { status: fgStatus } = await Location.requestForegroundPermissionsAsync();
-      if (fgStatus === 'granted') {
-        await Location.requestBackgroundPermissionsAsync();
-        loadCitiesAndDetectCurrent();
+      let { status: fgStatus, canAskAgain: fgCanAsk } = await Location.getForegroundPermissionsAsync();
+      if (fgStatus !== 'granted') {
+        const res = await Location.requestForegroundPermissionsAsync();
+        fgStatus = res.status;
+        fgCanAsk = res.canAskAgain;
       }
+
+      if (fgStatus !== 'granted') {
+        showAlertModal({
+          type: 'warning',
+          title: 'Location Permission Required',
+          subtitle:
+            'MyQuro Rider needs Location access to detect your city zone and assign nearby deliveries. You cannot proceed without enabling Location.',
+          primaryButtonText: fgCanAsk ? 'Try Again' : 'Open Settings',
+          onPrimaryPress: () => {
+            hideAlertModal();
+            if (fgCanAsk) {
+              void handleLocationNext();
+            } else {
+              Linking.openSettings();
+            }
+          },
+          secondaryButtonText: 'Open Settings',
+          onSecondaryPress: () => {
+            hideAlertModal();
+            Linking.openSettings();
+          },
+        });
+        return;
+      }
+
+      await Location.requestBackgroundPermissionsAsync().catch(() => {});
+      loadCitiesAndDetectCurrent();
+
+      let { status: notifStatus, canAskAgain: notifCanAsk } = await Notifications.getPermissionsAsync();
+      if (notifStatus !== 'granted') {
+        const nRes = await Notifications.requestPermissionsAsync({
+          ios: { allowAlert: true, allowBadge: true, allowSound: true },
+        });
+        notifStatus = nRes.status;
+        notifCanAsk = nRes.canAskAgain;
+      }
+
+      if (notifStatus !== 'granted') {
+        showAlertModal({
+          type: 'warning',
+          title: 'Notification Permission Required',
+          subtitle:
+            'MyQuro Rider needs Notification access to alert you immediately when a new delivery order arrives. Please enable Notifications to continue.',
+          primaryButtonText: notifCanAsk ? 'Try Again' : 'Open Settings',
+          onPrimaryPress: () => {
+            hideAlertModal();
+            if (notifCanAsk) {
+              void handleLocationNext();
+            } else {
+              Linking.openSettings();
+            }
+          },
+          secondaryButtonText: 'Open Settings',
+          onSecondaryPress: () => {
+            hideAlertModal();
+            Linking.openSettings();
+          },
+        });
+        return;
+      }
+
+      setStep(3);
     } catch (e) {
       console.warn('Error requesting permissions:', e);
-    } finally {
-      setStep(3);
+      showAlertModal({
+        type: 'warning',
+        title: 'Permissions Required',
+        subtitle: 'Please enable both Location and Notification permissions in Settings to continue.',
+        primaryButtonText: 'Open Settings',
+        onPrimaryPress: () => {
+          hideAlertModal();
+          Linking.openSettings();
+        },
+        secondaryButtonText: 'Retry',
+        onSecondaryPress: () => {
+          hideAlertModal();
+          void handleLocationNext();
+        },
+      });
     }
   };
 
@@ -3662,16 +3759,16 @@ export default function OnboardingScreen() {
             <View style={styles.bottomCardStep2}>
               <View style={styles.cardContent}>
                 <Text style={styles.permissionTitle}>
-                  Allow My Quro to access your location even when app is in background
+                  Allow Location & Notifications to Continue
                 </Text>
 
                 <Text style={styles.permissionBody}>
-                  The My Quro Delivery App collects and transmits location data to assign orders even when the app is in the background.{'\n\n'}
-                  To ensure that orders are assigned even when the app is in the background, please select & “ALLOW ALL THE TIME” in location permissions
+                  My Quro Delivery requires Location (including background access) and Notification permissions to assign nearby orders, alert you for new trips, and track live routes.{'\n\n'}
+                  Both permissions are mandatory before you can proceed.
                 </Text>
 
                 <View style={styles.actionRow}>
-                  <TouchableOpacity onPress={handleLocationNext} activeOpacity={0.7} style={styles.actionBtn}>
+                  <TouchableOpacity onPress={handleLocationDeny} activeOpacity={0.7} style={styles.actionBtn}>
                     <Text style={styles.actionText}>DENY</Text>
                   </TouchableOpacity>
                   <TouchableOpacity onPress={handleLocationNext} activeOpacity={0.7} style={styles.actionBtn}>

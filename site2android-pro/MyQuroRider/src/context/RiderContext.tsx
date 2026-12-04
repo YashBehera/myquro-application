@@ -1,7 +1,8 @@
 import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { Platform, Alert } from 'react-native';
+import { Platform, Alert, Linking } from 'react-native';
 import * as Location from 'expo-location';
+import * as Notifications from 'expo-notifications';
 import { io } from 'socket.io-client';
 import { BACKEND_URL } from '../config';
 import {
@@ -530,7 +531,35 @@ export const RiderProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
     if (activeTrip && !targetOnline) {
       console.warn('Cannot go offline while on an active delivery');
+      isTogglingRef.current = false;
       return;
+    }
+
+    if (targetOnline) {
+      try {
+        let { status: locStatus } = await Location.getForegroundPermissionsAsync();
+        if (locStatus !== 'granted') {
+          locStatus = (await Location.requestForegroundPermissionsAsync()).status;
+        }
+        let { status: notifStatus } = await Notifications.getPermissionsAsync();
+        if (notifStatus !== 'granted') {
+          notifStatus = (await Notifications.requestPermissionsAsync({
+            ios: { allowAlert: true, allowBadge: true, allowSound: true },
+          })).status;
+        }
+        if (locStatus !== 'granted' || notifStatus !== 'granted') {
+          isTogglingRef.current = false;
+          Alert.alert(
+            'Permissions Required',
+            'Both Location and Notification permissions must be enabled to go online and receive delivery orders.',
+            [
+              { text: 'Cancel', style: 'cancel' },
+              { text: 'Open Settings', onPress: () => Linking.openSettings() },
+            ]
+          );
+          return;
+        }
+      } catch {}
     }
 
     // 1. Instant Optimistic State Flip (0ms UI latency)
