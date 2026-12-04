@@ -238,8 +238,8 @@ export const ActiveTripCard: React.FC = () => {
   const { activeTrip, advanceTripStatus, cancelActiveTrip } = useRider();
 
   const [riderLocation, setRiderLocation] = useState<{ latitude: number; longitude: number }>({
-    latitude: 20.2520,
-    longitude: 85.7870,
+    latitude: activeTrip?.pickupCoords?.latitude || 0,
+    longitude: activeTrip?.pickupCoords?.longitude || 0,
   });
 
   const [targetTime, setTargetTime] = useState('');
@@ -357,9 +357,11 @@ export const ActiveTripCard: React.FC = () => {
       try {
         const { status } = await Location.requestForegroundPermissionsAsync();
         if (status === 'granted') {
-          const loc = await Location.getCurrentPositionAsync({
-            accuracy: Location.Accuracy.Balanced,
-          });
+          const loc =
+            (await Location.getLastKnownPositionAsync()) ||
+            (await Location.getCurrentPositionAsync({
+              accuracy: Location.Accuracy.Balanced,
+            }));
           if (isMounted && loc?.coords) {
             const nextLoc = {
               latitude: loc.coords.latitude,
@@ -367,12 +369,7 @@ export const ActiveTripCard: React.FC = () => {
             };
             riderLocRef.current = nextLoc;
             setRiderLocation(nextLoc);
-            if (
-              Math.abs(nextLoc.latitude - 20.2520) > 0.001 ||
-              Math.abs(nextLoc.longitude - 85.7870) > 0.001
-            ) {
-              setHasGpsFix(true);
-            }
+            setHasGpsFix(true);
           }
         }
       } catch (err) {

@@ -650,14 +650,16 @@ router.get("/track/:orderId", async (req: any, res) => {
         currentLng: orderDeliveries.currentLng,
         customerLat: orderDeliveries.customerLat,
         customerLng: orderDeliveries.customerLng,
-        restaurantLat: orderDeliveries.restaurantLat,
-        restaurantLng: orderDeliveries.restaurantLng,
+        restaurantLat: sql<number>`COALESCE(NULLIF(${restaurants.latitude}, 0), ${orderDeliveries.restaurantLat})`,
+        restaurantLng: sql<number>`COALESCE(NULLIF(${restaurants.longitude}, 0), ${orderDeliveries.restaurantLng})`,
         createdAt: orderDeliveries.createdAt,
         updatedAt: orderDeliveries.updatedAt,
         riderName: deliveryRiders.name,
         riderPhone: deliveryRiders.phone,
       })
       .from(orderDeliveries)
+      .leftJoin(orders, eq(orderDeliveries.orderId, orders.id))
+      .leftJoin(restaurants, eq(orders.restaurantId, restaurants.id))
       .leftJoin(deliveryRiders, eq(orderDeliveries.riderId, deliveryRiders.id))
       .where(eq(orderDeliveries.orderId, orderId))
       .orderBy(desc(orderDeliveries.updatedAt));
@@ -1046,9 +1048,26 @@ router.get("/rider/zone-overview", requireAuth, async (req: any, res) => {
       ? zones.filter((z) => z.cityId === activeCity.id)
       : zones;
 
+    const activeCityRests = activeCity
+      ? activeRestaurants.filter(
+          (r) =>
+            isValidCoordinatePair(r.lat, r.lng) &&
+            String(r.city || "").toLowerCase().includes(activeCity.name.toLowerCase())
+        )
+      : [];
+
     const pickupLocations = activeRestaurants
       .filter((r) => isValidCoordinatePair(r.lat, r.lng))
-      .filter((r) => !activeCity || String(r.city || "").toLowerCase().includes(activeCity.name.toLowerCase()))
+      .filter((r) => {
+        if (!activeCity) return true;
+        if (String(r.city || "").toLowerCase().includes(activeCity.name.toLowerCase())) {
+          return true;
+        }
+        // Include restaurants whose city column holds a locality name (e.g. Khandagiri) within 35 km of the operating city
+        return activeCityRests.some(
+          (cr) => haversineDistance(Number(cr.lat), Number(cr.lng), Number(r.lat), Number(r.lng)) <= 35
+        );
+      })
       .map((r) => ({
         ...r,
         distanceKm:
@@ -1180,8 +1199,8 @@ router.get("/rider/active-task", requireAuth, async (req: any, res) => {
         currentLng: orderDeliveries.currentLng,
         customerLat: orderDeliveries.customerLat,
         customerLng: orderDeliveries.customerLng,
-        restaurantLat: orderDeliveries.restaurantLat,
-        restaurantLng: orderDeliveries.restaurantLng,
+        restaurantLat: sql<number>`COALESCE(NULLIF(${restaurants.latitude}, 0), ${orderDeliveries.restaurantLat})`,
+        restaurantLng: sql<number>`COALESCE(NULLIF(${restaurants.longitude}, 0), ${orderDeliveries.restaurantLng})`,
         restaurantName: restaurants.restaurantName,
         restaurantAddress: restaurants.restaurantAddress,
         restaurantLogo: restaurants.restaurantLogo,
@@ -1392,8 +1411,8 @@ router.get("/offers", requireAuth, async (req: any, res) => {
         currentLng: orderDeliveries.currentLng,
         customerLat: orderDeliveries.customerLat,
         customerLng: orderDeliveries.customerLng,
-        restaurantLat: orderDeliveries.restaurantLat,
-        restaurantLng: orderDeliveries.restaurantLng,
+        restaurantLat: sql<number>`COALESCE(NULLIF(${restaurants.latitude}, 0), ${orderDeliveries.restaurantLat})`,
+        restaurantLng: sql<number>`COALESCE(NULLIF(${restaurants.longitude}, 0), ${orderDeliveries.restaurantLng})`,
         restaurantName: restaurants.restaurantName,
         restaurantAddress: restaurants.restaurantAddress,
         restaurantLogo: restaurants.restaurantLogo,

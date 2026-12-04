@@ -199,8 +199,8 @@ export const IncomingRequestModal: React.FC = () => {
   const slideAnim = useRef(new Animated.Value(SCREEN_HEIGHT)).current;
 
   const [riderLocation, setRiderLocation] = useState<{ latitude: number; longitude: number }>({
-    latitude: 20.2520,
-    longitude: 85.7870,
+    latitude: incomingRequest?.pickupCoords?.latitude || 0,
+    longitude: incomingRequest?.pickupCoords?.longitude || 0,
   });
 
   // Slide in when request appears
@@ -230,9 +230,11 @@ export const IncomingRequestModal: React.FC = () => {
       try {
         const { status } = await Location.requestForegroundPermissionsAsync();
         if (status === 'granted') {
-          const loc = await Location.getCurrentPositionAsync({
-            accuracy: Location.Accuracy.Balanced,
-          });
+          const loc =
+            (await Location.getLastKnownPositionAsync()) ||
+            (await Location.getCurrentPositionAsync({
+              accuracy: Location.Accuracy.Balanced,
+            }));
           if (loc?.coords) {
             setRiderLocation({
               latitude: loc.coords.latitude,
@@ -308,12 +310,12 @@ export const IncomingRequestModal: React.FC = () => {
         source={{
           html: buildMapHtml(
             OLA_MAPS_API_KEY,
-            riderLocation.latitude,
-            riderLocation.longitude,
-            incomingRequest.pickupCoords?.latitude ?? 20.2462,
-            incomingRequest.pickupCoords?.longitude ?? 85.7865,
-            incomingRequest.dropoffCoords?.latitude ?? 20.2600,
-            incomingRequest.dropoffCoords?.longitude ?? 85.8000,
+            riderLocation.latitude || incomingRequest.pickupCoords?.latitude || 0,
+            riderLocation.longitude || incomingRequest.pickupCoords?.longitude || 0,
+            incomingRequest.pickupCoords?.latitude || 0,
+            incomingRequest.pickupCoords?.longitude || 0,
+            incomingRequest.dropoffCoords?.latitude || incomingRequest.pickupCoords?.latitude || 0,
+            incomingRequest.dropoffCoords?.longitude || incomingRequest.pickupCoords?.longitude || 0,
             pickupName,
           ),
         }}
