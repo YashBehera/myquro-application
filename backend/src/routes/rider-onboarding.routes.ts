@@ -7,6 +7,7 @@ import { authSessions } from "../db/schema/auth-sessions.js";
 import { restaurants } from "../db/schema/restaurants.js";
 import { haversineDistance } from "../lib/delivery-simulation.js";
 import { eq } from "drizzle-orm";
+import { requireAuth } from "../auth/requireAuth.js";
 
 const router = Router();
 
@@ -104,28 +105,14 @@ router.get("/zones", async (req, res) => {
 });
 
 // POST /api/rider/onboarding/complete
-// Accepts riderId from body OR resolves it from the Bearer token
-router.post("/complete", async (req, res) => {
+// Strictly resolves riderId from the authenticated Bearer session to prevent IDOR
+router.post("/complete", requireAuth, async (req: any, res) => {
   try {
-    let { riderId, name, cityId, zoneId, orderType, vehicleType, selfieBase64, aadhaarFrontBase64, aadhaarBackBase64, aadhaarNumber, panNumber, joiningFeePaid } = req.body;
-
-    // If riderId is missing, try to resolve from Bearer token
-    if (!riderId) {
-      const authHeader = req.headers.authorization || "";
-      const token = authHeader.replace("Bearer ", "").trim();
-      if (token) {
-        const sessionList = await db
-          .select()
-          .from(authSessions)
-          .where(eq(authSessions.token, token));
-        if (sessionList.length > 0) {
-          riderId = sessionList[0].userId;
-        }
-      }
-    }
+    const riderId = req.user?.id;
+    let { name, cityId, zoneId, orderType, vehicleType, selfieBase64, aadhaarFrontBase64, aadhaarBackBase64, aadhaarNumber, panNumber, joiningFeePaid } = req.body;
 
     if (!riderId) {
-      return res.status(400).json({ error: "Cannot determine rider identity — send riderId or Bearer token" });
+      return res.status(401).json({ error: "Unauthorized" });
     }
 
     // Fill defaults for optional/missing fields so the call never fails

@@ -16,6 +16,7 @@ import { riderPenalties } from "../db/schema/rider-penalties.js";
 import { riderFloatingCashTxns } from "../db/schema/rider-cash-ledger.js";
 import { payments } from "../db/schema/payments.js";
 import { requireAuth } from "../auth/requireAuth.js";
+import { createRateLimiter } from "../middleware/security.js";
 import { eq, and, or, sql, inArray, desc } from "drizzle-orm";
 import { nanoid } from "nanoid";
 import { emitToRestaurant, emitToOrder } from "../lib/socket.js";
@@ -53,7 +54,7 @@ const otpStore = new Map<string, { otp: string, expiresAt: number }>();
 const otpRateLimitStore = new Map<string, { count: number; windowStart: number; lastSentAt: number }>();
 
 // POST /api/delivery/auth/send-otp
-router.post("/auth/send-otp", async (req, res) => {
+router.post("/auth/send-otp", createRateLimiter({ windowMs: 15 * 60_000, max: 20, keyPrefix: "rider_auth_otp" }), async (req, res) => {
   try {
     const { phone } = req.body;
     if (!phone) {
@@ -102,7 +103,7 @@ router.post("/auth/send-otp", async (req, res) => {
 });
 
 // POST /api/delivery/auth/verify-otp
-router.post("/auth/verify-otp", async (req, res) => {
+router.post("/auth/verify-otp", createRateLimiter({ windowMs: 15 * 60_000, max: 20, keyPrefix: "rider_auth_votp" }), async (req, res) => {
   try {
     const { phone, otp } = req.body;
     if (!phone || !otp) {
@@ -244,7 +245,7 @@ async function issueRiderSession(user: any) {
 }
 
 // POST /api/delivery/auth/check-phone — Check if rider exists and has MPIN configured
-router.post("/auth/check-phone", async (req, res) => {
+router.post("/auth/check-phone", createRateLimiter({ windowMs: 15 * 60_000, max: 30, keyPrefix: "rider_auth_chk" }), async (req, res) => {
   try {
     const { phone } = req.body;
     if (!phone) {
@@ -269,7 +270,7 @@ router.post("/auth/check-phone", async (req, res) => {
 });
 
 // POST /api/delivery/auth/set-pin — Create (new rider / first setup) or update 6-digit YONO-style MPIN
-router.post("/auth/set-pin", async (req, res) => {
+router.post("/auth/set-pin", createRateLimiter({ windowMs: 15 * 60_000, max: 20, keyPrefix: "rider_auth_setpin" }), async (req, res) => {
   try {
     const { phone, pin, currentPin } = req.body;
     if (!phone || !pin) {
@@ -364,7 +365,7 @@ router.post("/auth/set-pin", async (req, res) => {
 });
 
 // POST /api/delivery/auth/login-pin — Authenticate rider with Phone + 6-digit MPIN (5-attempt lockout)
-router.post("/auth/login-pin", async (req, res) => {
+router.post("/auth/login-pin", createRateLimiter({ windowMs: 15 * 60_000, max: 20, keyPrefix: "rider_auth_login" }), async (req, res) => {
   try {
     const { phone, pin } = req.body;
     if (!phone || !pin) {
@@ -633,15 +634,17 @@ router.delete("/addresses/:id", requireAuth, async (req: any, res) => {
   }
 });
 
-// GET /api/delivery/track/:orderId (Public customer tracking endpoint)
-router.get("/track/:orderId", async (req: any, res) => {
+// GET /api/delivery/track/:orderId (Authenticated order tracking with ownership verification)
+router.get("/track/:orderId", requireAuth, async (req: any, res) => {
   try {
     const { orderId } = req.params;
+    const caller = req.user;
     const list = await db
       .select({
         id: orderDeliveries.id,
         orderId: orderDeliveries.orderId,
         riderId: orderDeliveries.riderId,
+        placedByUserId: orders.placedByUserId,
         status: orderDeliveries.status,
         etaMinutes: orderDeliveries.etaMinutes,
         distanceKm: orderDeliveries.distanceKm,
@@ -670,6 +673,14 @@ router.get("/track/:orderId", async (req: any, res) => {
 
     // Pick active assigned delivery if any, or latest delivery
     const delivery = list.find((d: any) => d.status && d.status !== 'offered' && d.status !== 'unassigned') || list[0];
+    const isOwner =
+      caller?.role === "admin" ||
+      caller?.role === "restaurant" ||
+      (delivery.placedByUserId && delivery.placedByUserId === caller?.id) ||
+      (delivery.riderId && delivery.riderId === caller?.id);
+    if (!isOwner) {
+      return res.status(403).json({ message: "Forbidden: you do not have access to this order's tracking" });
+    }
     let rider: any = null;
 
     const effectiveRiderName = delivery.riderName;

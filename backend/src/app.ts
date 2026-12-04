@@ -4,6 +4,7 @@ import { toNodeHandler } from "better-auth/node";
 
 import { auth } from "./auth/auth.js";
 import { requestLogger } from "./middleware/logger.middleware.js";
+import { securityHeaders, createRateLimiter } from "./middleware/security.js";
 
 // Core routes
 import protectedRoutes from "./routes/protected.routes.js";
@@ -48,8 +49,20 @@ import publicWebRoutes, { homeHtml } from "./routes/publicWeb.routes.js";
 
 
 export const app = express();
+app.disable("x-powered-by");
 
 /* -------------------- Middleware -------------------- */
+
+app.use(securityHeaders);
+app.use(
+  "/api",
+  createRateLimiter({
+    windowMs: 60_000,
+    max: 300,
+    keyPrefix: "api_global",
+    message: "Too many API requests. Please slow down.",
+  })
+);
 
 app.use(
   cors({
