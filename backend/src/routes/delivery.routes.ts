@@ -791,6 +791,7 @@ router.post("/assign", requireAuth, async (req: any, res) => {
       .where(
         and(
           eq(deliveryRiders.status, "available"),
+          eq(deliveryRiders.kycStatus, "verified"),
           eq(authUsers.role, "rider")
         )
       );
@@ -1703,6 +1704,7 @@ router.post("/decline", requireAuth, async (req: any, res) => {
       .where(
         and(
           eq(deliveryRiders.status, "available"),
+          eq(deliveryRiders.kycStatus, "verified"),
           eq(authUsers.role, "rider"),
           sql`${deliveryRiders.id} != ${user.id}`
         )
@@ -2351,6 +2353,18 @@ router.post("/rider/toggle-status", requireAuth, async (req: any, res) => {
     }
 
     const nextStatus = (currentStatus === "available" || currentStatus === "busy") ? "offline" : "available";
+
+    if (nextStatus === "available" && riderList[0].kycStatus !== "verified") {
+      const kyc = riderList[0].kycStatus || "pending";
+      const message =
+        kyc === "rejected"
+          ? "Your rider verification was rejected. Please contact MyQuro Hub Support to update your documents."
+          : "Your account is pending admin approval. You can go online as soon as an admin verifies your documents.";
+      return res.status(403).json({
+        message,
+        kycStatus: kyc,
+      });
+    }
 
     if (
       nextStatus === "available" &&

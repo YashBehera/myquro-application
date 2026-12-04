@@ -22,6 +22,8 @@ export const adminAuditLogs = pgTable(
         | "UPDATE_RESTAURANT"
         | "APPROVE_RESTAURANT"
         | "REJECT_RESTAURANT"
+        | "APPROVE_RIDER_KYC"
+        | "UPDATE_RIDER_KYC"
       >(),
 
     targetType: text("target_type").notNull(),

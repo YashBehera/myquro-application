@@ -167,7 +167,7 @@ function isTimeInShiftWindow(shiftTimeStr: string): boolean {
 export default function DashboardScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { activeTrip, isOnline, toggleOnlineStatus, todayEarnings, tripsToday, onlineHours, sessionToken } = useRider();
+  const { activeTrip, isOnline, toggleOnlineStatus, todayEarnings, tripsToday, onlineHours, sessionToken, driverProfile, refreshRiderProfile } = useRider();
   const [zonePickupPoints, setZonePickupPoints] = useState<{ lat: number; lng: number }[]>([]);
   const [miniMapCenter, setMiniMapCenter] = useState<{ lat: number; lng: number } | null>(null);
 
@@ -518,6 +518,68 @@ export default function DashboardScreen() {
 
       {/* FULL-LENGTH SCROLLABLE DASHBOARD CONTENT */}
       <ScrollView style={styles.scrollContent} showsVerticalScrollIndicator={false}>
+        {driverProfile?.kycStatus && driverProfile.kycStatus !== 'verified' && (
+          <View
+            style={{
+              marginHorizontal: 16,
+              marginBottom: 14,
+              padding: 14,
+              borderRadius: 14,
+              backgroundColor: driverProfile.kycStatus === 'rejected' ? '#2A1215' : '#1E1A12',
+              borderWidth: 1,
+              borderColor: driverProfile.kycStatus === 'rejected' ? '#EF4444' : '#F2CA50',
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 12,
+            }}
+          >
+            <View style={{ flex: 1 }}>
+              <Text
+                style={{
+                  color: driverProfile.kycStatus === 'rejected' ? '#FCA5A5' : '#F2CA50',
+                  fontSize: 14,
+                  fontWeight: '700',
+                  marginBottom: 3,
+                }}
+              >
+                {driverProfile.kycStatus === 'rejected'
+                  ? 'Admin Verification Rejected'
+                  : 'Admin Verification Pending'}
+              </Text>
+              <Text style={{ color: '#D1D5DB', fontSize: 12, lineHeight: 17 }}>
+                {driverProfile.kycStatus === 'rejected'
+                  ? 'Please contact MyQuro Hub Support to re-submit your KYC documents.'
+                  : 'Your profile & selfie are under admin review. You can go online once approved.'}
+              </Text>
+            </View>
+            <TouchableOpacity
+              onPress={() =>
+                driverProfile.kycStatus === 'rejected'
+                  ? router.push('/help-support')
+                  : refreshRiderProfile()
+              }
+              activeOpacity={0.8}
+              style={{
+                backgroundColor: driverProfile.kycStatus === 'rejected' ? '#EF4444' : '#F2CA50',
+                paddingHorizontal: 12,
+                paddingVertical: 8,
+                borderRadius: 10,
+              }}
+            >
+              <Text
+                style={{
+                  color: driverProfile.kycStatus === 'rejected' ? '#FFFFFF' : '#000000',
+                  fontSize: 12,
+                  fontWeight: '700',
+                }}
+              >
+                {driverProfile.kycStatus === 'rejected' ? 'Support' : 'Refresh'}
+              </Text>
+            </TouchableOpacity>
+          </View>
+        )}
+
         {/* 1. HERO MINIMUM GUARANTEE CARD OR SEARCHING FOR ORDERS */}
         {isOnline ? (
           <View style={styles.searchingCard}>

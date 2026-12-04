@@ -16,6 +16,7 @@ import { orderItems } from "../db/schema/order-items.js";
 import { menuItems } from "../db/schema/menu-items.js";
 import { menuCategories } from "../db/schema/menu-categories.js";
 import { tableQR } from "../db/schema/table-qr.js";
+import { deliveryRiders } from "../db/schema/delivery-riders.js";
 
 import { requireAuth } from "../auth/requireAuth.js";
 import { db } from "../db/db.js";
@@ -1232,6 +1233,102 @@ router.patch("/users/:id/role", requireAuth, async (req: any, res) => {
     return res.status(200).json({ user: updatedUser[0] });
   } catch (err) {
     console.error("Error updating user role:", err);
+    return res.status(500).json({ message: "Internal server error" });
+  }
+});
+
+/**
+ * ✅ LIST DELIVERY RIDERS FOR KYC / ADMIN APPROVAL
+ */
+router.get("/riders", requireAuth, async (req: any, res) => {
+  try {
+    const user = req.user;
+    if (!(await isAdmin(user.id))) {
+      return res.status(403).json("You are not authorized to do this");
+    }
+
+    const filterStatus = typeof req.query.kycStatus === "string" ? req.query.kycStatus.trim() : "";
+    const rows = await db
+      .select({
+        id: deliveryRiders.id,
+        name: deliveryRiders.name,
+        phone: deliveryRiders.phone,
+        cityId: deliveryRiders.cityId,
+        zoneId: deliveryRiders.zoneId,
+        vehicleType: deliveryRiders.vehicleType,
+        orderType: deliveryRiders.orderType,
+        aadhaarNumber: deliveryRiders.aadhaarNumber,
+        panNumber: deliveryRiders.panNumber,
+        selfieUrl: deliveryRiders.selfieUrl,
+        kycStatus: deliveryRiders.kycStatus,
+        bankAccountStatus: deliveryRiders.bankAccountStatus,
+        onboardingCompleted: deliveryRiders.onboardingCompleted,
+        status: deliveryRiders.status,
+        createdAt: deliveryRiders.createdAt,
+        updatedAt: deliveryRiders.updatedAt,
+      })
+      .from(deliveryRiders)
+      .where(filterStatus ? eq(deliveryRiders.kycStatus, filterStatus) : undefined)
+      .orderBy(desc(deliveryRiders.createdAt));
+
+    return res.status(200).json({ riders: rows });
+  } catch (err) {
+    console.error("Error fetching riders for admin:", err);
+    return res.status(500).json({ message: "Internal server error" });
+  }
+});
+
+/**
+ * ✅ APPROVE OR REJECT RIDER KYC VERIFICATION (ADMIN ONLY)
+ */
+router.patch("/riders/:id/kyc", requireAuth, async (req: any, res) => {
+  try {
+    const user = req.user;
+    if (!(await isAdmin(user.id))) {
+      return res.status(403).json("You are not authorized to do this");
+    }
+
+    const riderId = req.params.id;
+    const { kycStatus, reason } = req.body || {};
+    if (!["verified", "rejected", "pending"].includes(kycStatus)) {
+      return res.status(400).json({ message: "kycStatus must be 'verified', 'rejected', or 'pending'" });
+    }
+
+    const updateFields: Record<string, any> = {
+      kycStatus,
+      updatedAt: new Date(),
+    };
+    if (kycStatus !== "verified") {
+      updateFields.status = "offline";
+    }
+
+    const [updated] = await db
+      .update(deliveryRiders)
+      .set(updateFields)
+      .where(eq(deliveryRiders.id, riderId))
+      .returning();
+
+    if (!updated) {
+      return res.status(404).json({ message: "Rider not found" });
+    }
+
+    await db.insert(adminAuditLogs).values({
+      id: nanoid(),
+      adminUserId: user.id,
+      action: kycStatus === "verified" ? "APPROVE_RIDER_KYC" : "UPDATE_RIDER_KYC",
+      targetType: "delivery_rider",
+      targetId: riderId,
+      ipAddress: getClientIp(req),
+      userAgent: req.headers["user-agent"] as string | undefined,
+      details: JSON.stringify({ kycStatus, reason: reason || null }),
+    }).catch(() => {});
+
+    return res.status(200).json({
+      success: true,
+      rider: { ...updated, mpinHash: undefined },
+    });
+  } catch (err) {
+    console.error("Error updating rider KYC status:", err);
     return res.status(500).json({ message: "Internal server error" });
   }
 });

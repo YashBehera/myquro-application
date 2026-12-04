@@ -150,6 +150,8 @@ router.post("/complete", async (req, res) => {
       vehicleType,
       joiningFeePaid: !!joiningFeePaid,
       onboardingCompleted: true,
+      kycStatus: "pending",
+      status: "offline",
       updatedAt: new Date(),
     };
 

@@ -58,6 +58,7 @@ export interface DriverProfile {
   bankIfsc?: string;
   bankHolderName?: string;
   bankAccountStatus?: string;
+  kycStatus?: 'pending' | 'verified' | 'rejected';
   emergencyContactName?: string;
   emergencyContactPhone?: string;
   emergencyContactRelationship?: string;
@@ -121,6 +122,7 @@ const DEFAULT_PROFILE: DriverProfile = {
   vehiclePlate: '',
   vehicleType: 'bike',
   avatarUrl: '',
+  kycStatus: 'pending',
   autoAccept: false,
   soundAlerts: true,
 };
@@ -192,10 +194,13 @@ export const RiderProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         fetchOffers(sessionToken);
       }
       fetchDashboardStats(sessionToken);
+      if (driverProfile?.kycStatus !== 'verified') {
+        fetchRiderProfile(sessionToken);
+      }
     }, pollMs);
 
     return () => clearInterval(interval);
-  }, [sessionToken, isOnline, activeTrip?.id]);
+  }, [sessionToken, isOnline, activeTrip?.id, driverProfile?.kycStatus]);
 
   // Register native FCM push token and wake offer modal immediately on push receipt/tap
   useEffect(() => {
@@ -302,6 +307,7 @@ export const RiderProvider: React.FC<{ children: React.ReactNode }> = ({ childre
               bankIfsc: profile.bankIfsc || prev.bankIfsc || '',
               bankHolderName: profile.bankHolderName || prev.bankHolderName || '',
               bankAccountStatus: profile.bankAccountStatus || prev.bankAccountStatus || 'pending',
+              kycStatus: (profile.kycStatus || prev.kycStatus || 'pending') as 'pending' | 'verified' | 'rejected',
               emergencyContactName: profile.emergencyContactName || prev.emergencyContactName || '',
               emergencyContactPhone: profile.emergencyContactPhone || prev.emergencyContactPhone || '',
               emergencyContactRelationship: profile.emergencyContactRelationship || prev.emergencyContactRelationship || '',
@@ -554,6 +560,9 @@ export const RiderProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         setIsOnline(!targetOnline);
         if (errData?.cooldownUntil) {
           setPenaltyCooldownUntil(errData.cooldownUntil);
+        }
+        if (errData?.kycStatus) {
+          updateDriverProfile({ kycStatus: errData.kycStatus });
         }
         if (errData?.message) {
           Alert.alert('Cannot Go Online', errData.message);
