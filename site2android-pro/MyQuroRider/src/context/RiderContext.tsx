@@ -942,6 +942,8 @@ export const RiderProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       orderType: data.orderType,
       vehicleType: data.vehicleType,
       selfieBase64: data.selfieBase64,
+      aadhaarFrontBase64: data.aadhaarFrontBase64,
+      aadhaarBackBase64: data.aadhaarBackBase64,
       aadhaarNumber: data.aadhaar,
       panNumber: data.pan,
       joiningFeePaid: true,

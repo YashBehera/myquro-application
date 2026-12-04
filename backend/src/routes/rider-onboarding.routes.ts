@@ -107,7 +107,7 @@ router.get("/zones", async (req, res) => {
 // Accepts riderId from body OR resolves it from the Bearer token
 router.post("/complete", async (req, res) => {
   try {
-    let { riderId, name, cityId, zoneId, orderType, vehicleType, selfieBase64, aadhaarNumber, panNumber, joiningFeePaid } = req.body;
+    let { riderId, name, cityId, zoneId, orderType, vehicleType, selfieBase64, aadhaarFrontBase64, aadhaarBackBase64, aadhaarNumber, panNumber, joiningFeePaid } = req.body;
 
     // If riderId is missing, try to resolve from Bearer token
     if (!riderId) {
@@ -136,12 +136,16 @@ router.post("/complete", async (req, res) => {
     if (!aadhaarNumber) aadhaarNumber = "000000000000";
     if (!panNumber) panNumber = "XXXXX0000X";
 
-    let selfieUrl: string | null = null;
-    if (selfieBase64 && selfieBase64 !== 'mock_selfie_base64_figma_copied') {
-      selfieUrl = selfieBase64.startsWith('data:') || selfieBase64.startsWith('http') || selfieBase64.startsWith('file://')
-        ? selfieBase64
-        : `data:image/jpeg;base64,${selfieBase64}`;
-    }
+    const formatImagePayload = (raw?: string | null): string | null => {
+      if (!raw || raw === 'mock_selfie_base64_figma_copied') return null;
+      return raw.startsWith('data:') || raw.startsWith('http') || raw.startsWith('file://')
+        ? raw
+        : `data:image/jpeg;base64,${raw}`;
+    };
+
+    const selfieUrl = formatImagePayload(selfieBase64);
+    const aadhaarFrontUrl = formatImagePayload(aadhaarFrontBase64);
+    const aadhaarBackUrl = formatImagePayload(aadhaarBackBase64);
 
     const updatePayload: any = {
       cityId,
@@ -156,6 +160,8 @@ router.post("/complete", async (req, res) => {
     };
 
     if (selfieUrl) updatePayload.selfieUrl = selfieUrl;
+    if (aadhaarFrontUrl) updatePayload.aadhaarFrontUrl = aadhaarFrontUrl;
+    if (aadhaarBackUrl) updatePayload.aadhaarBackUrl = aadhaarBackUrl;
     if (aadhaarNumber !== "000000000000") updatePayload.aadhaarNumber = aadhaarNumber;
     if (panNumber !== "XXXXX0000X") updatePayload.panNumber = panNumber;
     if (name && name.trim()) updatePayload.name = name.trim();

@@ -24,6 +24,7 @@ export const adminAuditLogs = pgTable(
         | "REJECT_RESTAURANT"
         | "APPROVE_RIDER_KYC"
         | "UPDATE_RIDER_KYC"
+        | "RESET_RIDER_MPIN"
       >(),
 
     targetType: text("target_type").notNull(),

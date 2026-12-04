@@ -30,6 +30,8 @@ export const deliveryRiders = pgTable("delivery_riders", {
   orderType: text("order_type"),
   selfieUrl: text("selfie_url"),
   aadhaarNumber: text("aadhaar_number"),
+  aadhaarFrontUrl: text("aadhaar_front_url"),
+  aadhaarBackUrl: text("aadhaar_back_url"),
   panNumber: text("pan_number"),
   bankAccount: text("bank_account"),
   bankIfsc: text("bank_ifsc"),

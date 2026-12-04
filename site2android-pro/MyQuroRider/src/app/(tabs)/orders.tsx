@@ -11,8 +11,9 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { CustomAlertModal, ModalType } from '../../components/CustomAlertModal';
+import { useRider } from '../../context/RiderContext';
+import { BACKEND_URL } from '../../config';
 
 interface ShiftItem {
   id: string;
@@ -26,80 +27,7 @@ interface ShiftItem {
 
 
 
-const INITIAL_SHIFTS: ShiftItem[] = [
-  {
-    id: 'm0',
-    category: 'Morning',
-    time: '01:00 AM – 07:00 AM',
-    duration: '6h',
-    payout: '₹750',
-    demand: 'HIGH',
-    status: 'OPEN',
-  },
-  {
-    id: 'm1',
-    category: 'Morning',
-    time: '07:00 AM – 11:00 AM',
-    duration: '4h',
-    payout: '₹450',
-    demand: 'NORMAL',
-    status: 'OPEN',
-  },
-  {
-    id: 'l1',
-    category: 'Lunch',
-    time: '12:00 PM – 04:00 PM',
-    duration: '4h',
-    payout: '₹600',
-    demand: 'HIGH',
-    status: 'OPEN',
-  },
-  {
-    id: 'd1',
-    category: 'Dinner',
-    time: '07:00 PM – 11:00 PM',
-    duration: '4h',
-    payout: '₹750',
-    demand: 'HIGH',
-    status: 'OPEN',
-  },
-  {
-    id: 'd2',
-    category: 'Dinner',
-    time: '08:00 PM – 10:00 PM',
-    duration: '2h',
-    payout: '₹380',
-    demand: 'HIGH',
-    status: 'OPEN',
-  },
-  {
-    id: 'd3',
-    category: 'Dinner',
-    time: '10:00 PM – 11:00 PM',
-    duration: '1h',
-    payout: '₹200',
-    demand: 'NORMAL',
-    status: 'OPEN',
-  },
-  {
-    id: 'n1',
-    category: 'Late Night',
-    time: '11:00 PM – 02:00 AM',
-    duration: '3h',
-    payout: '₹550',
-    demand: 'HIGH',
-    status: 'OPEN',
-  },
-  {
-    id: 'n2',
-    category: 'Late Night',
-    time: '02:00 AM – 05:30 AM',
-    duration: '3h 30m',
-    payout: '₹600',
-    demand: 'HIGH',
-    status: 'OPEN',
-  },
-];
+const INITIAL_SHIFTS: ShiftItem[] = [];
 
 const getDynamicDates = () => {
   const weekdays = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -128,6 +56,7 @@ const getDynamicDates = () => {
 export default function MyShiftsScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const { sessionToken } = useRider();
   const dates = getDynamicDates();
   const [selectedDate, setSelectedDate] = useState(dates[0].date);
   const [shifts, setShifts] = useState<ShiftItem[]>(INITIAL_SHIFTS);
@@ -165,49 +94,62 @@ export default function MyShiftsScreen() {
     setCustomAlert((prev) => ({ ...prev, visible: false }));
   };
 
-  // Load shifts on mount and make sure all non-booked are forced to OPEN for easy testing, merging any new shifts
+  // Load live shifts and rider's persisted bookings from backend
   useEffect(() => {
+    if (!sessionToken) return;
+    let isMounted = true;
     (async () => {
       try {
-        const stored = await AsyncStorage.getItem('MYQURO_SHIFTS');
-        if (stored) {
-          const parsed = JSON.parse(stored);
-          const storedMap = new Map((Array.isArray(parsed) ? parsed : []).map((s: any) => [s.id, s]));
-          const merged = INITIAL_SHIFTS.map((init) => {
-            const existing: any = storedMap.get(init.id);
-            if (existing) {
-              return {
-                ...init,
-                ...existing,
-                status: existing.status === 'BOOKED' ? 'BOOKED' : 'OPEN',
-              };
-            }
-            return init;
-          });
-          setShifts(merged);
-          await AsyncStorage.setItem('MYQURO_SHIFTS', JSON.stringify(merged));
-        } else {
-          // Initialize storage with initial state
-          await AsyncStorage.setItem('MYQURO_SHIFTS', JSON.stringify(INITIAL_SHIFTS));
+        const res = await fetch(`${BACKEND_URL}/api/delivery/rider/shifts`, {
+          headers: { Authorization: `Bearer ${sessionToken}` },
+        });
+        if (res.ok) {
+          const data = await res.json();
+          if (isMounted && Array.isArray(data?.shifts)) {
+            setShifts(data.shifts);
+          }
         }
       } catch (err) {
-        console.warn('Failed to load shifts from AsyncStorage', err);
+        console.warn('Failed to fetch shifts from backend', err);
       }
     })();
-  }, []);
+    return () => {
+      isMounted = false;
+    };
+  }, [sessionToken]);
 
-  const saveShifts = async (newShifts: ShiftItem[]) => {
+  const toggleShiftRemote = async (id: string, action: 'book' | 'cancel') => {
+    if (!sessionToken) return false;
     try {
-      await AsyncStorage.setItem('MYQURO_SHIFTS', JSON.stringify(newShifts));
-    } catch (err) {
-      console.warn('Failed to save shifts to AsyncStorage', err);
+      const res = await fetch(`${BACKEND_URL}/api/delivery/rider/shifts/toggle`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${sessionToken}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ shiftId: id, action }),
+      });
+      return res.ok;
+    } catch {
+      return false;
     }
   };
 
-  const handleBookShift = (id: string, time: string) => {
-    const updated = shifts.map((s) => (s.id === id ? { ...s, status: 'BOOKED' as const } : s));
-    setShifts(updated);
-    saveShifts(updated);
+  const handleBookShift = async (id: string, time: string) => {
+    const prev = shifts;
+    setShifts(shifts.map((s) => (s.id === id ? { ...s, status: 'BOOKED' as const } : s)));
+    const ok = await toggleShiftRemote(id, 'book');
+    if (!ok) {
+      setShifts(prev);
+      showAlertModal({
+        type: 'warning',
+        title: 'Booking Failed',
+        subtitle: 'Could not save your shift booking right now. Please try again.',
+        primaryButtonText: 'OK',
+        onPrimaryPress: hideAlertModal,
+      });
+      return;
+    }
     showAlertModal({
       type: 'shift_booked',
       title: 'Shift Booked! 🎉',
@@ -228,11 +170,14 @@ export default function MyShiftsScreen() {
       title: 'Cancel Shift?',
       subtitle: `Are you sure you want to cancel your booked shift for ${time}?`,
       primaryButtonText: 'Cancel Shift',
-      onPrimaryPress: () => {
+      onPrimaryPress: async () => {
         hideAlertModal();
-        const updated = shifts.map((s) => (s.id === id ? { ...s, status: 'OPEN' as const } : s));
-        setShifts(updated);
-        saveShifts(updated);
+        const prev = shifts;
+        setShifts(shifts.map((s) => (s.id === id ? { ...s, status: 'OPEN' as const } : s)));
+        const ok = await toggleShiftRemote(id, 'cancel');
+        if (!ok) {
+          setShifts(prev);
+        }
       },
       secondaryButtonText: 'Keep Shift',
       onSecondaryPress: hideAlertModal,

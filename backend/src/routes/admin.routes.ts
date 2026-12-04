@@ -1258,6 +1258,8 @@ router.get("/riders", requireAuth, async (req: any, res) => {
         vehicleType: deliveryRiders.vehicleType,
         orderType: deliveryRiders.orderType,
         aadhaarNumber: deliveryRiders.aadhaarNumber,
+        aadhaarFrontUrl: deliveryRiders.aadhaarFrontUrl,
+        aadhaarBackUrl: deliveryRiders.aadhaarBackUrl,
         panNumber: deliveryRiders.panNumber,
         selfieUrl: deliveryRiders.selfieUrl,
         kycStatus: deliveryRiders.kycStatus,
@@ -1329,6 +1331,54 @@ router.patch("/riders/:id/kyc", requireAuth, async (req: any, res) => {
     });
   } catch (err) {
     console.error("Error updating rider KYC status:", err);
+    return res.status(500).json({ message: "Internal server error" });
+  }
+});
+
+/**
+ * ✅ RESET RIDER MPIN & UNLOCK ACCOUNT (ADMIN ONLY)
+ */
+router.post("/riders/:id/reset-mpin", requireAuth, async (req: any, res) => {
+  try {
+    const user = req.user;
+    if (!(await isAdmin(user.id))) {
+      return res.status(403).json("You are not authorized to do this");
+    }
+
+    const riderId = req.params.id;
+    const [updated] = await db
+      .update(deliveryRiders)
+      .set({
+        mpinHash: null,
+        mpinFailedAttempts: 0,
+        mpinLockedUntil: null,
+        updatedAt: new Date(),
+      })
+      .where(eq(deliveryRiders.id, riderId))
+      .returning({ id: deliveryRiders.id, name: deliveryRiders.name, phone: deliveryRiders.phone });
+
+    if (!updated) {
+      return res.status(404).json({ message: "Rider not found" });
+    }
+
+    await db.insert(adminAuditLogs).values({
+      id: nanoid(),
+      adminUserId: user.id,
+      action: "RESET_RIDER_MPIN",
+      targetType: "delivery_rider",
+      targetId: riderId,
+      ipAddress: getClientIp(req),
+      userAgent: req.headers["user-agent"] as string | undefined,
+      details: JSON.stringify({ resetAt: new Date().toISOString() }),
+    }).catch(() => {});
+
+    return res.status(200).json({
+      success: true,
+      message: "Rider MPIN cleared. Rider can set a new 6-digit MPIN on next login.",
+      rider: updated,
+    });
+  } catch (err) {
+    console.error("Error resetting rider MPIN:", err);
     return res.status(500).json({ message: "Internal server error" });
   }
 });

@@ -751,6 +751,13 @@ export default function OnboardingScreen() {
       avatarUrl: resolvedSelfie,
     });
 
+    const resolvedAadhaarFront = aadhaarFrontBase64
+      ? (aadhaarFrontBase64.startsWith('data:') || aadhaarFrontBase64.startsWith('http') ? aadhaarFrontBase64 : `data:image/jpeg;base64,${aadhaarFrontBase64}`)
+      : (aadhaarFrontUri || '');
+    const resolvedAadhaarBack = aadhaarBackBase64
+      ? (aadhaarBackBase64.startsWith('data:') || aadhaarBackBase64.startsWith('http') ? aadhaarBackBase64 : `data:image/jpeg;base64,${aadhaarBackBase64}`)
+      : (aadhaarBackUri || '');
+
     const saved = await completeOnboarding({
       name: resolvedName,
       cityId: resolvedCity,
@@ -758,6 +765,8 @@ export default function OnboardingScreen() {
       orderType: selectedCategory || 'food_delivery',
       vehicleType: selectedVehicle || 'petrol',
       selfieBase64: resolvedSelfie,
+      aadhaarFrontBase64: resolvedAadhaarFront,
+      aadhaarBackBase64: resolvedAadhaarBack,
       aadhaar: aadhaarNumberInput || '',
       pan: '',
     });

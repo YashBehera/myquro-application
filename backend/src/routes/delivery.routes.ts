@@ -3268,4 +3268,66 @@ router.post("/rider/floating-cash/generate-gateway-order", requireAuth, async (r
   }
 });
 
+const RIDER_SHIFT_CATALOG = [
+  { id: "m0", category: "Morning", time: "01:00 AM – 07:00 AM", duration: "6h", payout: "₹30/order + ₹8/km", demand: "HIGH" },
+  { id: "m1", category: "Morning", time: "07:00 AM – 11:00 AM", duration: "4h", payout: "₹30/order + ₹8/km", demand: "NORMAL" },
+  { id: "l1", category: "Lunch", time: "11:00 AM – 03:00 PM", duration: "4h", payout: "₹30/order + ₹8/km", demand: "HIGH" },
+  { id: "l2", category: "Lunch", time: "03:00 PM – 07:00 PM", duration: "4h", payout: "₹30/order + ₹8/km", demand: "HIGH" },
+  { id: "d1", category: "Dinner", time: "07:00 PM – 10:00 PM", duration: "3h", payout: "₹30/order + ₹8/km", demand: "NORMAL" },
+  { id: "d2", category: "Dinner", time: "10:00 PM – 01:00 AM", duration: "3h", payout: "₹30/order + ₹8/km", demand: "NORMAL" },
+  { id: "ln1", category: "Late Night", time: "11:00 PM – 03:00 AM", duration: "4h", payout: "₹30/order + ₹8/km", demand: "HIGH" },
+  { id: "ln2", category: "Late Night", time: "03:00 AM – 07:00 AM", duration: "4h", payout: "₹30/order + ₹8/km", demand: "HIGH" },
+] as const;
+
+// GET /api/delivery/rider/shifts — Load operating shifts and rider's persisted bookings for today
+router.get("/rider/shifts", requireAuth, async (req: any, res) => {
+  try {
+    const user = req.user;
+    const todayStr = new Date().toISOString().slice(0, 10);
+    const bookedRes = await db.execute(sql`
+      SELECT shift_id, status FROM rider_shift_bookings
+      WHERE rider_id = ${user.id} AND shift_date = ${todayStr}
+    `);
+    const bookedRows = (bookedRes as any)?.rows || bookedRes || [];
+    const statusMap = new Map<string, string>(
+      bookedRows.map((r: any) => [String(r.shift_id), String(r.status)])
+    );
+
+    const shifts = RIDER_SHIFT_CATALOG.map((s) => ({
+      ...s,
+      status: statusMap.get(s.id) === "BOOKED" ? "BOOKED" : "OPEN",
+    }));
+
+    return res.status(200).json({ success: true, date: todayStr, shifts });
+  } catch (err) {
+    console.error("❌ GET rider shifts error:", err);
+    return res.status(500).json({ message: "Failed to fetch shifts" });
+  }
+});
+
+// POST /api/delivery/rider/shifts/toggle — Book or cancel a shift in PostgreSQL
+router.post("/rider/shifts/toggle", requireAuth, async (req: any, res) => {
+  try {
+    const user = req.user;
+    const { shiftId, action } = req.body || {};
+    if (!shiftId || !RIDER_SHIFT_CATALOG.some((s) => s.id === shiftId)) {
+      return res.status(400).json({ message: "Invalid shiftId" });
+    }
+    const todayStr = new Date().toISOString().slice(0, 10);
+    const nextStatus = action === "cancel" ? "OPEN" : "BOOKED";
+
+    await db.execute(sql`
+      INSERT INTO rider_shift_bookings (id, rider_id, shift_id, shift_date, status, updated_at)
+      VALUES (${`rsb_${nanoid(12)}`}, ${user.id}, ${shiftId}, ${todayStr}, ${nextStatus}, NOW())
+      ON CONFLICT (rider_id, shift_id, shift_date)
+      DO UPDATE SET status = ${nextStatus}, updated_at = NOW()
+    `);
+
+    return res.status(200).json({ success: true, shiftId, status: nextStatus, date: todayStr });
+  } catch (err) {
+    console.error("❌ POST rider shifts toggle error:", err);
+    return res.status(500).json({ message: "Failed to update shift booking" });
+  }
+});
+
 export default router;
