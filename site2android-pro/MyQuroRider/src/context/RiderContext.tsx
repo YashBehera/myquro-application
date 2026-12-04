@@ -188,13 +188,17 @@ export const RiderProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       fetchOffers(sessionToken);
     }
 
-    const pollMs = isOnline || activeTrip ? 5000 : 15000;
+    let tickCount = 0;
+    const pollMs = activeTrip ? 15000 : isOnline ? 8000 : 20000;
     const interval = setInterval(() => {
+      tickCount += 1;
       fetchActiveTask(sessionToken);
       if (isOnline && !activeTrip) {
         fetchOffers(sessionToken);
       }
-      fetchDashboardStats(sessionToken);
+      if (!activeTrip || tickCount % 2 === 0) {
+        fetchDashboardStats(sessionToken);
+      }
       if (driverProfile?.kycStatus !== 'verified') {
         fetchRiderProfile(sessionToken);
       }

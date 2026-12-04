@@ -1761,11 +1761,9 @@ export const TrackingScreen: React.FC<TrackingScreenProps> = ({ orderId, onBack 
     }
   }, [restLat, restLng, custLat, custLng]);
 
-  // Initial directions fetch on status change and background heartbeat (every 30 seconds)
+  // Initial directions fetch on status/assignment change (detour detection handles off-route updates)
   useEffect(() => {
     fetchOlaDirections(true);
-    const interval = setInterval(() => fetchOlaDirections(false), 30000);
-    return () => clearInterval(interval);
   }, [restLat, restLng, custLat, custLng, riderStatus, isRiderAccepted, fetchOlaDirections]);
 
   // Dynamic off-route detour detection: only recalculates street directions when rider leaves the route corridor
@@ -2235,7 +2233,7 @@ export const TrackingScreen: React.FC<TrackingScreenProps> = ({ orderId, onBack 
     fetchInitialData();
     const interval = setInterval(() => {
       fetchInitialData();
-    }, 2000);
+    }, 15000);
     return () => clearInterval(interval);
   }, [orderId]);
 
