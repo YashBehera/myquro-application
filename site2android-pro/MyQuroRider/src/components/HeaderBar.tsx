@@ -49,7 +49,9 @@ export const HeaderBar: React.FC = () => {
           </Text>
           <Switch
             value={isOnline}
-            onValueChange={toggleOnlineStatus}
+            onValueChange={() => {
+              void toggleOnlineStatus();
+            }}
             trackColor={{ false: '#334155', true: '#059669' }}
             thumbColor={isOnline ? '#10B981' : '#94A3B8'}
             style={{ transform: [{ scaleX: 0.8 }, { scaleY: 0.8 }] }}

@@ -69,7 +69,7 @@ export interface DriverProfile {
 
 export interface RiderContextType {
   isOnline: boolean;
-  toggleOnlineStatus: () => Promise<void>;
+  toggleOnlineStatus: () => Promise<boolean>;
   driverProfile: DriverProfile;
   updateDriverProfile: (updates: Partial<DriverProfile>) => void;
   incomingRequest: TripOrder | null;
@@ -528,15 +528,15 @@ export const RiderProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }
   };
 
-  const toggleOnlineStatus = async () => {
-    if (!sessionToken || isTogglingRef.current) return;
+  const toggleOnlineStatus = async (): Promise<boolean> => {
+    if (!sessionToken || isTogglingRef.current) return false;
     isTogglingRef.current = true;
     const targetOnline = !isOnline;
 
     if (activeTrip && !targetOnline) {
       console.warn('Cannot go offline while on an active delivery');
       isTogglingRef.current = false;
-      return;
+      return false;
     }
 
     if (targetOnline) {
@@ -561,7 +561,7 @@ export const RiderProvider: React.FC<{ children: React.ReactNode }> = ({ childre
               { text: 'Open Settings', onPress: () => Linking.openSettings() },
             ]
           );
-          return;
+          return false;
         }
       } catch {}
     }
@@ -569,6 +569,7 @@ export const RiderProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     // 1. Instant Optimistic State Flip (0ms UI latency)
     setIsOnline(targetOnline);
 
+    let succeeded = false;
     try {
       const res = await fetch(`${BACKEND_URL}/api/delivery/rider/toggle-status`, {
         method: 'POST',
@@ -582,6 +583,7 @@ export const RiderProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         if (data && data.status) {
           setIsOnline(data.status === 'available' || data.status === 'busy');
         }
+        succeeded = true;
         // Run secondary background history / task updates
         Promise.allSettled([
           fetchLoginHistory(sessionToken),
@@ -602,7 +604,7 @@ export const RiderProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         }
       }
     } catch (err) {
-      console.error('Toggle status network error', err);
+      console.warn('Toggle status network error', err);
       // Revert on network error
       setIsOnline(!targetOnline);
     } finally {
@@ -611,6 +613,7 @@ export const RiderProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         isTogglingRef.current = false;
       }, 1500);
     }
+    return succeeded;
   };
 
   const fetchLoginHistory = async (tokenOverride?: string) => {

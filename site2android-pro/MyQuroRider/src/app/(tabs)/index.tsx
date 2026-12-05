@@ -336,9 +336,19 @@ export default function DashboardScreen() {
     }
 
     try {
-      // 1. Quick Shift check from AsyncStorage
-      const stored = await AsyncStorage.getItem('MYQURO_SHIFTS');
-      const currentShifts = stored ? JSON.parse(stored) : [];
+      // 1. Fetch live booked shifts from backend PostgreSQL
+      let currentShifts: any[] = [];
+      if (sessionToken) {
+        const shiftRes = await fetch(`${BACKEND_URL}/api/delivery/rider/shifts`, {
+          headers: { Authorization: `Bearer ${sessionToken}` },
+        });
+        if (shiftRes.ok) {
+          const shiftData = await shiftRes.json();
+          if (Array.isArray(shiftData?.shifts)) {
+            currentShifts = shiftData.shifts;
+          }
+        }
+      }
       const bookedShifts = currentShifts.filter((s: any) => s.status === 'BOOKED');
 
       // 2. Check if user has booked any shifts
@@ -402,17 +412,19 @@ export default function DashboardScreen() {
         }
       }
 
-      // 5. Instantly toggle online status (0ms UI latency!)
-      toggleOnlineStatus();
-      showAlertModal({
-        type: 'success_online',
-        title: 'Welcome Online! 🎉',
-        subtitle: 'You are now online and ready to receive customer delivery requests.',
-        primaryButtonText: 'Start Delivering',
-        onPrimaryPress: () => {
-          hideAlertModal();
-        },
-      });
+      // 5. Toggle online status and only show Welcome Online if backend confirms
+      const wentOnline = await toggleOnlineStatus();
+      if (wentOnline) {
+        showAlertModal({
+          type: 'success_online',
+          title: 'Welcome Online! 🎉',
+          subtitle: 'You are now online and ready to receive customer delivery requests.',
+          primaryButtonText: 'Start Delivering',
+          onPrimaryPress: () => {
+            hideAlertModal();
+          },
+        });
+      }
 
     } catch (err) {
       console.warn('Go Online validation error:', err);
