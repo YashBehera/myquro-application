@@ -67,7 +67,7 @@ export default function TabLayout() {
             <View style={{ alignItems: 'center' }}>
               {/* Floating Golden ₹7,000 Badge */}
               <View style={styles.referBadge}>
-                <Text style={styles.referBadgeText}>₹7,000</Text>
+                <Text numberOfLines={1} style={styles.referBadgeText}>₹7,000</Text>
               </View>
               <Ionicons name={focused ? 'people' : 'people-outline'} size={22} color={color as string} />
             </View>
@@ -101,10 +101,13 @@ const styles = StyleSheet.create({
   referBadge: {
     position: 'absolute',
     top: -12,
+    minWidth: 46,
     backgroundColor: '#F2CA50',
     borderRadius: 6,
-    paddingHorizontal: 5,
+    paddingHorizontal: 6,
     paddingVertical: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
     zIndex: 10,
   },
   referBadgeText: {

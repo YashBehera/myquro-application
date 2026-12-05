@@ -937,82 +937,83 @@ export default function FloatingCashScreen() {
             behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
             style={styles.keyboardAvoidContainer}
           >
-            <TouchableWithoutFeedback onPress={Keyboard.dismiss} accessible={false}>
-              <View style={[styles.inquirySheetContainer, { paddingBottom: Math.max(insets.bottom, 16) + 12 }]}>
-                <View style={styles.handleBar} />
+            <View style={[styles.inquirySheetContainer, { maxHeight: '88%', paddingBottom: Math.max(insets.bottom, 16) + 12 }]}>
+              <View style={styles.handleBar} />
 
-                {/* Modal Header */}
-                <View style={styles.inquiryHeader}>
-                  <View style={styles.inquiryHeaderLeft}>
-                    <View style={[styles.inquiryIconContainer, { backgroundColor: 'rgba(16, 185, 129, 0.15)' }]}>
-                      <Ionicons name="cash-outline" size={20} color="#10B981" />
-                    </View>
-                    <View>
-                      <Text style={styles.inquiryTitle}>Pay Change in UPI</Text>
-                      <Text style={styles.inquirySubtitle}>Refund excess cash to customer</Text>
-                    </View>
+              {/* Modal Header */}
+              <View style={styles.inquiryHeader}>
+                <View style={styles.inquiryHeaderLeft}>
+                  <View style={[styles.inquiryIconContainer, { backgroundColor: 'rgba(16, 185, 129, 0.16)', borderColor: 'rgba(16, 185, 129, 0.35)' }]}>
+                    <Ionicons name="swap-horizontal" size={20} color="#10B981" />
                   </View>
-                  <TouchableOpacity
-                    onPress={() => {
-                      Keyboard.dismiss();
-                      setChangeModalVisible(false);
-                    }}
-                    style={styles.inquiryCloseBtn}
-                    activeOpacity={0.7}
-                  >
-                    <Ionicons name="close" size={20} color="#FFFFFF" />
-                  </TouchableOpacity>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.inquiryTitle}>Return Change via UPI</Text>
+                    <Text style={styles.inquirySubtitle}>Send excess cash back to the customer instantly</Text>
+                  </View>
+                </View>
+                <TouchableOpacity
+                  onPress={() => {
+                    Keyboard.dismiss();
+                    setChangeModalVisible(false);
+                  }}
+                  style={styles.inquiryCloseBtn}
+                  activeOpacity={0.7}
+                >
+                  <Ionicons name="close" size={20} color="#FFFFFF" />
+                </TouchableOpacity>
+              </View>
+
+              <ScrollView
+                showsVerticalScrollIndicator={false}
+                keyboardShouldPersistTaps="handled"
+                bounces={false}
+              >
+                {/* Clean 2-Column Calculator + Highlighted Refund Banner */}
+                <View style={{ flexDirection: 'row', gap: 10, marginBottom: 10 }}>
+                  <View style={{ flex: 1, backgroundColor: '#151310', borderWidth: 1, borderColor: '#2A2620', borderRadius: 14, paddingHorizontal: 12, paddingVertical: 10 }}>
+                    <Text style={{ fontSize: 11, color: '#9CA3AF', fontFamily: 'Urbanist-SemiBold', marginBottom: 4 }}>Order Bill (₹)</Text>
+                    <TextInput
+                      style={{ fontSize: 18, fontFamily: 'Urbanist-Bold', color: '#FFFFFF', padding: 0 }}
+                      keyboardType="numeric"
+                      value={orderAmountInput}
+                      onChangeText={handleOrderAmountChange}
+                      placeholder="380"
+                      placeholderTextColor="#555"
+                    />
+                  </View>
+
+                  <View style={{ flex: 1, backgroundColor: '#151310', borderWidth: 1, borderColor: '#2A2620', borderRadius: 14, paddingHorizontal: 12, paddingVertical: 10 }}>
+                    <Text style={{ fontSize: 11, color: '#9CA3AF', fontFamily: 'Urbanist-SemiBold', marginBottom: 4 }}>Cash Received (₹)</Text>
+                    <TextInput
+                      style={{ fontSize: 18, fontFamily: 'Urbanist-Bold', color: '#FFFFFF', padding: 0 }}
+                      keyboardType="numeric"
+                      value={cashReceivedInput}
+                      onChangeText={handleCashReceivedChange}
+                      placeholder="500"
+                      placeholderTextColor="#555"
+                    />
+                  </View>
                 </View>
 
-                {/* Change Calculator Section */}
-                <View style={styles.calculatorCard}>
-                  <View style={styles.calcRow}>
-                    <View style={styles.calcCol}>
-                      <Text style={styles.calcLabel}>Order Bill (₹)</Text>
-                      <TextInput
-                        style={styles.calcInput}
-                        keyboardType="numeric"
-                        value={orderAmountInput}
-                        onChangeText={handleOrderAmountChange}
-                        placeholder="380"
-                        placeholderTextColor="#666"
-                      />
-                    </View>
-
-                    <Text style={styles.calcOperatorText}>-</Text>
-
-                    <View style={styles.calcCol}>
-                      <Text style={styles.calcLabel}>Cash Given (₹)</Text>
-                      <TextInput
-                        style={styles.calcInput}
-                        keyboardType="numeric"
-                        value={cashReceivedInput}
-                        onChangeText={handleCashReceivedChange}
-                        placeholder="500"
-                        placeholderTextColor="#666"
-                      />
-                    </View>
-
-                    <Text style={styles.calcOperatorText}>=</Text>
-
-                    <View style={[styles.calcCol, styles.calcChangeCol]}>
-                      <Text style={[styles.calcLabel, { color: '#10B981' }]}>Change (₹)</Text>
-                      <TextInput
-                        style={[styles.calcInput, styles.calcChangeInput]}
-                        keyboardType="numeric"
-                        value={changeAmountInput}
-                        onChangeText={setChangeAmountInput}
-                        placeholder="120"
-                        placeholderTextColor="#10B981"
-                      />
-                    </View>
+                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: 'rgba(16, 185, 129, 0.1)', borderWidth: 1, borderColor: 'rgba(16, 185, 129, 0.3)', borderRadius: 14, paddingHorizontal: 14, paddingVertical: 10, marginBottom: 14 }}>
+                  <View>
+                    <Text style={{ fontSize: 12, fontFamily: 'Urbanist-Bold', color: '#10B981' }}>Change to Return (₹)</Text>
+                    <Text style={{ fontSize: 11, color: '#9CA3AF', marginTop: 1 }}>Deducted from your floating cash</Text>
                   </View>
+                  <TextInput
+                    style={{ fontSize: 22, fontFamily: 'Urbanist-Bold', color: '#10B981', textAlign: 'right', minWidth: 72, padding: 0 }}
+                    keyboardType="numeric"
+                    value={changeAmountInput}
+                    onChangeText={setChangeAmountInput}
+                    placeholder="120"
+                    placeholderTextColor="#10B981"
+                  />
                 </View>
 
                 {/* Customer Details Inputs */}
-                <Text style={styles.inputSectionLabel}>Customer UPI / Phone Destination</Text>
+                <Text style={styles.inputSectionLabel}>Customer UPI ID</Text>
                 <View style={styles.customerInputWrapper}>
-                  <View style={styles.phoneInputRow}>
+                  <View style={[styles.phoneInputRow, { height: 48, backgroundColor: '#151310', borderColor: '#2A2620' }]}>
                     <Ionicons name="at" size={18} color="#F2CA50" style={{ marginLeft: 12 }} />
                     <TextInput
                       style={styles.upiTextInput}
@@ -1031,7 +1032,7 @@ export default function FloatingCashScreen() {
 
                 {/* DIRECT 1-TAP TARGETED UPI APP BUTTONS */}
                 <Text style={styles.inputSectionLabel}>
-                  Select UPI App to Pay ₹{changeAmountInput || '0'}
+                  Pay ₹{changeAmountInput || '0'} via UPI App
                 </Text>
                 <View style={styles.directUpiAppRow}>
                   {/* Google Pay */}
@@ -1099,15 +1100,15 @@ export default function FloatingCashScreen() {
                   <View style={styles.qrDisplayBox}>
                     <QRCode
                       value={buildTargetedUpiUrl('default')}
-                      size={110}
+                      size={120}
                       color="#000000"
                       backgroundColor="#FFFFFF"
                     />
-                    <Text style={styles.qrInstructionText}>Customer scans to receive ₹{changeAmountInput}</Text>
+                    <Text style={styles.qrInstructionText}>Customer scans to receive ₹{changeAmountInput || '0'}</Text>
                   </View>
                 )}
 
-                {/* Settle & Deduct Balance Button (Completely Visible) */}
+                {/* Settle & Deduct Balance Button */}
                 <TouchableOpacity
                   onPress={handleConfirmChangeReturn}
                   disabled={isProcessingChange}
@@ -1132,8 +1133,8 @@ export default function FloatingCashScreen() {
                     )}
                   </LinearGradient>
                 </TouchableOpacity>
-              </View>
-            </TouchableWithoutFeedback>
+              </ScrollView>
+            </View>
           </KeyboardAvoidingView>
         </View>
       </Modal>

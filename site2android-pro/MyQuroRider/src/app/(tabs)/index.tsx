@@ -712,7 +712,7 @@ export default function DashboardScreen() {
 
           {/* Golden Pill */}
           <View style={styles.referBadgePill}>
-            <Text style={styles.referBadgeText}>upto ₹7,000</Text>
+            <Text numberOfLines={1} style={styles.referBadgeText}>upto ₹7,000</Text>
             <Ionicons name="chevron-forward" size={13} color="#000000" style={{ marginLeft: 2 }} />
           </View>
         </TouchableOpacity>
@@ -952,7 +952,7 @@ export default function DashboardScreen() {
             >
               <Text style={styles.featureCardTitle}>Refer & Earn</Text>
               <View style={styles.referPillMini}>
-                <Text style={styles.referPillMiniText}>Upto ₹7,000</Text>
+                <Text numberOfLines={1} style={styles.referPillMiniText}>Upto ₹7,000</Text>
               </View>
               <View style={styles.featureCardBottomRow}>
                 <View style={styles.arrowCircleBtn}>

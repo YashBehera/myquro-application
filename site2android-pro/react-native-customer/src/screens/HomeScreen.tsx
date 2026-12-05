@@ -50,7 +50,6 @@ import { TopSearchSheetOverlay } from '../components/TopSearchSheetOverlay';
 import { Top10CarouselSection } from '../components/Top10CarouselSection';
 import { NewlyLaunchedCarouselSection } from '../components/NewlyLaunchedCarouselSection';
 import { SurpriseFreebieSection } from '../components/SurpriseFreebieSection';
-import { DiningPricesHeroBanner } from '../components/DiningPricesHeroBanner';
 import { TopGoldBackdrop, CategoryTileGradient, TOP_GOLD_STATUS_COLOR } from '../components/TopSectionTheme';
 import { UnserviceableLocationView } from '../components/UnserviceableLocationView';
 import { Restaurant } from '../types';
@@ -757,7 +756,7 @@ export const HomeScreen = ({
     );
   }
 
-  const topBackdropHeight = safeStickyTop + Math.round(776 * SCALE);
+  const topBackdropHeight = safeStickyTop + Math.round(420 * SCALE);
 
   return (
     <View style={styles.root}>
@@ -951,7 +950,6 @@ export const HomeScreen = ({
             ],
           }}
         >
-          <DiningPricesHeroBanner onPress={handleHeroBannerPress} />
         </Animated.View>
 
         {/* ════════════════════════════════════════════════════════════════════════

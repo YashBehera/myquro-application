@@ -93,12 +93,14 @@ function buildActiveTripMapHtml(
   routeCoords: [number, number][],
 ): string {
   const lineCoords = JSON.stringify(routeCoords);
+  const safeRiderLat = riderLat && Math.abs(riderLat) > 0.01 ? riderLat : destLat;
+  const safeRiderLng = riderLng && Math.abs(riderLng) > 0.01 ? riderLng : destLng;
 
   // Bounds: fit Rider and active Destination
-  const minLat = Math.min(riderLat, destLat) - 0.005;
-  const maxLat = Math.max(riderLat, destLat) + 0.005;
-  const minLng = Math.min(riderLng, destLng) - 0.005;
-  const maxLng = Math.max(riderLng, destLng) + 0.005;
+  const minLat = Math.min(safeRiderLat, destLat) - 0.005;
+  const maxLat = Math.max(safeRiderLat, destLat) + 0.005;
+  const minLng = Math.min(safeRiderLng, destLng) - 0.005;
+  const maxLng = Math.max(safeRiderLng, destLng) + 0.005;
 
   const titleJson = JSON.stringify(title);
 
@@ -154,7 +156,7 @@ function buildActiveTripMapHtml(
   var map = new maplibregl.Map({
     container:'map',
     style:'https://api.olamaps.io/tiles/vector/v1/styles/default-light-standard/style.json',
-    center:[${(riderLng + destLng) / 2},${(riderLat + destLat) / 2}],
+    center:[${(safeRiderLng + destLng) / 2},${(safeRiderLat + destLat) / 2}],
     zoom:13.5,
     attributionControl:false,
     transformRequest:function(url){return{url:url+(url.includes('?')?'&':'?')+'api_key=${apiKey}'}}
@@ -397,6 +399,7 @@ export const ActiveTripCard: React.FC = () => {
   const mapSource = useMemo(() => {
     if (!activeTrip) return undefined;
     return {
+      baseUrl: 'https://api.olamaps.io',
       html: buildActiveTripMapHtml(
         OLA_MAPS_API_KEY,
         riderLocRef.current.latitude,

@@ -163,7 +163,7 @@ export const DiningOutScreen: React.FC<DiningOutScreenProps> = ({
 
   // Scroll value for seamless top Royal Gold backdrop & sticky search/tabs
   const diningScrollY = useRef(new Animated.Value(0)).current;
-  const topBackdropHeight = safeStickyTop + Math.round(440 * SCALE);
+  const topBackdropHeight = safeStickyTop + Math.round(420 * SCALE);
 
   // Screen Tabs: 'explore' | 'bookings'
   const [activeTab, setActiveTab] = useState<'explore' | 'bookings'>('explore');

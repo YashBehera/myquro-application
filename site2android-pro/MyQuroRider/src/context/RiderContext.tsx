@@ -198,6 +198,7 @@ export const RiderProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       }
       if (!activeTrip || tickCount % 2 === 0) {
         fetchDashboardStats(sessionToken);
+        fetchLoginHistory(sessionToken);
       }
       if (driverProfile?.kycStatus !== 'verified') {
         fetchRiderProfile(sessionToken);
@@ -349,7 +350,9 @@ export const RiderProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           setPenaltyCooldownUntil(data.stats.penaltyCooldownUntil || null);
           setTotalPenaltiesPaise(Number(data.stats.totalPenaltiesPaise || 0));
           setTripsToday(data.stats.todayDeliveries || 0);
-          setOnlineHours(6.2);
+          if (typeof data.stats.onlineHours === 'number') {
+            setOnlineHours(data.stats.onlineHours);
+          }
         }
       }
     } catch (e) {
@@ -635,7 +638,7 @@ export const RiderProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         if (data.success) {
           setLoginHistory(data);
           if (data.today?.totalSeconds !== undefined) {
-            setOnlineHours(Math.round((data.today.totalSeconds / 3600) * 10) / 10);
+            setOnlineHours(data.today.totalSeconds / 3600);
           }
           return data;
         }

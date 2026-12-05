@@ -308,6 +308,7 @@ export const IncomingRequestModal: React.FC = () => {
       {/* Full-screen Ola Map — fills entire screen */}
       <WebView
         source={{
+          baseUrl: 'https://api.olamaps.io',
           html: buildMapHtml(
             OLA_MAPS_API_KEY,
             riderLocation.latitude || incomingRequest.pickupCoords?.latitude || 0,
