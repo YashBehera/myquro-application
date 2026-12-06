@@ -163,7 +163,17 @@ export default function FloatingCashScreen() {
           setDepositAmountInput((prev) => (prev ? prev : String(bal)));
         }
         if (data.todaySummary) setTodaySummary(data.todaySummary);
-        if (data.recentCodOrders) setRecentOrders(data.recentCodOrders);
+        if (data.recentCodOrders) {
+          setRecentOrders(
+            data.recentCodOrders.map((ord: CodOrder) => {
+              const rawAmt = Number(ord.orderAmount || 0);
+              return {
+                ...ord,
+                orderAmount: rawAmt >= 1000 && rawAmt % 100 === 0 ? Math.round(rawAmt / 100) : rawAmt,
+              };
+            })
+          );
+        }
         if (data.transactions) setTransactions(data.transactions);
       }
     } catch (err) {
@@ -700,8 +710,12 @@ export default function FloatingCashScreen() {
                   activeOpacity={0.75}
                 >
                   <View style={styles.quickCodCardTop}>
-                    <Text style={styles.quickCodOrderId}>{ord.orderId}</Text>
-                    <Text style={styles.quickCodAmount}>₹{ord.orderAmount}</Text>
+                    <Text style={styles.quickCodOrderId} numberOfLines={1} ellipsizeMode="middle">
+                      {ord.orderId}
+                    </Text>
+                    <Text style={styles.quickCodAmount} numberOfLines={1}>
+                      ₹{ord.orderAmount}
+                    </Text>
                   </View>
                   <Text style={styles.quickCodCustomerName} numberOfLines={1}>
                     {ord.customerName}
@@ -1769,20 +1783,25 @@ const styles = StyleSheet.create({
     borderColor: '#262626',
     borderRadius: 16,
     padding: 12,
-    width: 150,
+    width: 175,
+    overflow: 'hidden',
   },
   quickCodCardTop: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    gap: 8,
     marginBottom: 4,
   },
   quickCodOrderId: {
+    flex: 1,
+    minWidth: 0,
     fontSize: 13,
     fontFamily: 'Urbanist-Bold',
     color: '#FFFFFF',
   },
   quickCodAmount: {
+    flexShrink: 0,
     fontSize: 13,
     fontFamily: 'Urbanist-Bold',
     color: '#F2CA50',

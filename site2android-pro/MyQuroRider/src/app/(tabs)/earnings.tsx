@@ -208,52 +208,99 @@ export default function EarningsScreen() {
 
         {/* 4. WEEKLY EARNINGS HISTORY CARD */}
         <View style={styles.historyCard}>
-          <Text style={styles.historySectionHeader}>
-            WEEKLY EARNINGS HISTORY ({selectedWeek})
-          </Text>
+          <View style={styles.historyHeaderRow}>
+            <View style={{ flex: 1, minWidth: 0, paddingRight: 10 }}>
+              <Text style={styles.historySectionHeader}>WEEKLY EARNINGS HISTORY</Text>
+              <Text style={styles.historySubHeader} numberOfLines={1}>
+                {selectedWeek} • {displayTrips.length} {displayTrips.length === 1 ? 'trip' : 'trips'}
+              </Text>
+            </View>
 
-          {/* All Details Button */}
-          <TouchableOpacity
-            onPress={() => router.push('/payouts')}
-            style={styles.allDetailsBtn}
-            activeOpacity={0.8}
-          >
-            <Text style={styles.allDetailsBtnText}>All Details</Text>
-          </TouchableOpacity>
+            <TouchableOpacity
+              onPress={() => router.push('/payouts')}
+              style={styles.allDetailsBtn}
+              activeOpacity={0.8}
+            >
+              <Text style={styles.allDetailsBtnText}>All Details</Text>
+              <Ionicons name="chevron-forward" size={13} color="#F2CA50" />
+            </TouchableOpacity>
+          </View>
 
           {historyLoading ? (
-            <View style={{ paddingVertical: 28, alignItems: 'center' }}>
+            <View style={{ paddingVertical: 32, alignItems: 'center', gap: 8 }}>
               <ActivityIndicator size="small" color="#F2CA50" />
+              <Text style={{ color: '#A6A6A6', fontSize: 12, fontFamily: 'Urbanist-Regular' }}>
+                Loading weekly trips...
+              </Text>
             </View>
           ) : displayTrips.length > 0 ? (
-            <View style={{ marginTop: 12, gap: 10 }}>
-              {displayTrips.map((trip) => (
-                <View
-                  key={trip.id}
-                  style={{
-                    flexDirection: 'row',
-                    justifyContent: 'space-between',
-                    alignItems: 'center',
-                    paddingVertical: 10,
-                    borderBottomWidth: 1,
-                    borderBottomColor: '#26221C',
-                  }}
-                >
-                  <View style={{ flex: 1, paddingRight: 10 }}>
-                    <Text style={{ color: '#FFFFFF', fontSize: 14, fontWeight: '600' }} numberOfLines={1}>
-                      {trip.restaurantName}
-                    </Text>
-                    <Text style={{ color: '#A6A6A6', fontSize: 12, marginTop: 2 }} numberOfLines={1}>
-                      {trip.distanceKm ? `${Number(trip.distanceKm).toFixed(1)} km` : 'Completed'}
-                      {trip.deliveredAt ? ` • ${new Date(trip.deliveredAt).toLocaleDateString([], { day: 'numeric', month: 'short' })}` : ''}
-                    </Text>
-                  </View>
-                  <Text style={{ color: '#10B981', fontSize: 15, fontWeight: '700' }}>
-                    ₹{Number(trip.riderEarning || 0).toFixed(2)}
+            <>
+              {/* Weekly Summary Strip */}
+              <View style={styles.summaryStrip}>
+                <View style={styles.summaryStatBox}>
+                  <Text style={styles.summaryStatLabel}>TRIPS</Text>
+                  <Text style={styles.summaryStatValue}>{displayTrips.length}</Text>
+                </View>
+                <View style={styles.summaryDivider} />
+                <View style={styles.summaryStatBox}>
+                  <Text style={styles.summaryStatLabel}>DISTANCE</Text>
+                  <Text style={styles.summaryStatValue}>
+                    {displayTrips.reduce((s, t) => s + Number(t.distanceKm || 0), 0).toFixed(1)} km
                   </Text>
                 </View>
-              ))}
-            </View>
+                <View style={styles.summaryDivider} />
+                <View style={styles.summaryStatBox}>
+                  <Text style={styles.summaryStatLabel}>AVG / TRIP</Text>
+                  <Text style={[styles.summaryStatValue, { color: '#10B981' }]}>
+                    ₹{(displayWeeklyEarnings / displayTrips.length).toFixed(0)}
+                  </Text>
+                </View>
+              </View>
+
+              {/* Trip Rows */}
+              <View style={{ marginTop: 12 }}>
+                {displayTrips.map((trip, idx) => {
+                  const isLast = idx === displayTrips.length - 1;
+                  const dateLabel = trip.deliveredAt
+                    ? new Date(trip.deliveredAt).toLocaleDateString([], { day: 'numeric', month: 'short' })
+                    : '';
+                  const timeLabel = trip.deliveredAt
+                    ? new Date(trip.deliveredAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+                    : '';
+
+                  return (
+                    <View
+                      key={trip.id}
+                      style={[styles.tripHistoryRow, !isLast && styles.tripHistoryRowBorder]}
+                    >
+                      <View style={styles.tripIconBadge}>
+                        <Ionicons name="checkmark-done" size={16} color="#10B981" />
+                      </View>
+
+                      <View style={{ flex: 1, minWidth: 0, paddingRight: 10 }}>
+                        <Text style={styles.tripRestaurantText} numberOfLines={1}>
+                          {trip.restaurantName}
+                        </Text>
+                        <View style={styles.tripMetaRow}>
+                          <Ionicons name="navigate-outline" size={11} color="#8D8D8D" />
+                          <Text style={styles.tripMetaText} numberOfLines={1}>
+                            {trip.distanceKm ? `${Number(trip.distanceKm).toFixed(1)} km` : 'Delivered'}
+                            {dateLabel ? ` • ${dateLabel}` : ''}
+                            {timeLabel ? `, ${timeLabel}` : ''}
+                          </Text>
+                        </View>
+                      </View>
+
+                      <View style={styles.tripEarningPill}>
+                        <Text style={styles.tripEarningText}>
+                          +₹{Number(trip.riderEarning || 0).toFixed(2)}
+                        </Text>
+                      </View>
+                    </View>
+                  );
+                })}
+              </View>
+            </>
           ) : (
             <View style={styles.emptyStateSection}>
               <Image
@@ -433,28 +480,128 @@ const styles = StyleSheet.create({
     padding: 16,
     marginBottom: 16,
   },
+  historyHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 14,
+  },
   historySectionHeader: {
     fontSize: 11,
     fontFamily: 'Urbanist-Bold',
     fontWeight: '700',
-    color: '#EAE1D4',
-    marginBottom: 10,
-    letterSpacing: 0.5,
+    color: '#F2CA50',
+    letterSpacing: 0.8,
+  },
+  historySubHeader: {
+    fontSize: 12,
+    fontFamily: 'Urbanist-Regular',
+    color: '#A6A6A6',
+    marginTop: 2,
   },
   allDetailsBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2,
     borderWidth: 1,
-    borderColor: '#F2CA50',
+    borderColor: 'rgba(242, 202, 80, 0.5)',
+    backgroundColor: 'rgba(242, 202, 80, 0.08)',
     borderRadius: 12,
-    paddingHorizontal: 14,
-    paddingVertical: 5,
-    alignSelf: 'flex-start',
-    marginBottom: 16,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    flexShrink: 0,
   },
   allDetailsBtnText: {
     fontSize: 12,
     fontFamily: 'Urbanist-Bold',
     fontWeight: '700',
     color: '#F2CA50',
+  },
+  summaryStrip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#11100E',
+    borderWidth: 1,
+    borderColor: '#26221C',
+    borderRadius: 14,
+    paddingVertical: 10,
+    paddingHorizontal: 8,
+  },
+  summaryStatBox: {
+    flex: 1,
+    alignItems: 'center',
+  },
+  summaryStatLabel: {
+    fontSize: 10,
+    fontFamily: 'Urbanist-Bold',
+    color: '#8D8D8D',
+    letterSpacing: 0.6,
+    marginBottom: 2,
+  },
+  summaryStatValue: {
+    fontSize: 15,
+    fontFamily: 'Urbanist-Bold',
+    fontWeight: '700',
+    color: '#EAE1D4',
+  },
+  summaryDivider: {
+    width: 1,
+    height: 24,
+    backgroundColor: '#26221C',
+  },
+  tripHistoryRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 12,
+    gap: 10,
+  },
+  tripHistoryRowBorder: {
+    borderBottomWidth: 1,
+    borderBottomColor: '#26221C',
+  },
+  tripIconBadge: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: 'rgba(16, 185, 129, 0.12)',
+    borderWidth: 1,
+    borderColor: 'rgba(16, 185, 129, 0.28)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    flexShrink: 0,
+  },
+  tripRestaurantText: {
+    color: '#FFFFFF',
+    fontSize: 14,
+    fontFamily: 'Urbanist-Bold',
+    fontWeight: '600',
+  },
+  tripMetaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    marginTop: 3,
+  },
+  tripMetaText: {
+    color: '#8D8D8D',
+    fontSize: 12,
+    fontFamily: 'Urbanist-Regular',
+    flexShrink: 1,
+  },
+  tripEarningPill: {
+    backgroundColor: 'rgba(16, 185, 129, 0.12)',
+    borderWidth: 1,
+    borderColor: 'rgba(16, 185, 129, 0.25)',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 10,
+    flexShrink: 0,
+  },
+  tripEarningText: {
+    color: '#10B981',
+    fontSize: 13,
+    fontFamily: 'Urbanist-Bold',
+    fontWeight: '700',
   },
   emptyStateSection: {
     alignItems: 'center',

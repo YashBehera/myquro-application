@@ -3100,7 +3100,7 @@ router.get("/rider/floating-cash", requireAuth, async (req: any, res) => {
           customerName: row.customerName || "Customer",
           customerPhone: String(rawPhone),
           customerUpiId: rawPhone ? `${String(rawPhone).replace(/\D/g, "").slice(-10)}@upi` : "",
-          orderAmount: Number(row.grandTotal || 0),
+          orderAmount: Math.round(Number(row.grandTotal || 0) / 100),
           status:
             row.deliveryStatus === "delivered"
               ? "Delivered"
