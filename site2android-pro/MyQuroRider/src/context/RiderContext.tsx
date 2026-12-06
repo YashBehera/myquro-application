@@ -88,7 +88,7 @@ export interface RiderContextType {
   tripsToday: number;
   onlineHours: number;
   tripHistory: TripOrder[];
-  cashoutBalance: () => void;
+  cashoutBalance: (amount?: number) => Promise<{ success: boolean; message?: string; payout?: any; walletBalance?: number }>;
   refreshRiderProfile: () => Promise<void>;
   loginHistory: any | null;
   fetchLoginHistory: (tokenOverride?: string) => Promise<any>;
@@ -804,7 +804,37 @@ export const RiderProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }
   };
 
-  const cashoutBalance = () => { };
+  const cashoutBalance = async (amount?: number) => {
+    if (!sessionToken) {
+      return { success: false, message: 'Not authenticated' };
+    }
+    try {
+      const res = await fetch(`${BACKEND_URL}/api/delivery/rider/payouts/withdraw`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${sessionToken}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(amount !== undefined ? { amount } : {}),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data?.success) {
+        if (typeof data.walletBalance === 'number') {
+          setWalletBalance(Math.round(data.walletBalance * 100) / 100);
+        }
+        fetchDashboardStats(sessionToken);
+        return {
+          success: true,
+          message: data.message,
+          payout: data.payout,
+          walletBalance: data.walletBalance,
+        };
+      }
+      return { success: false, message: data?.message || 'Withdrawal failed' };
+    } catch (e: any) {
+      return { success: false, message: e?.message || 'Network error during withdrawal' };
+    }
+  };
 
   // Auth helper methods
   const sendOtp = async (phone: string): Promise<boolean> => {

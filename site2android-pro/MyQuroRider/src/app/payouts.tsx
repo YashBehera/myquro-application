@@ -30,13 +30,16 @@ function formatWeekLabel(weekOffset: number): string {
 export default function PayoutsScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { sessionToken, weeklyEarnings } = useRider();
+  const { sessionToken, weeklyEarnings, walletBalance, driverProfile, cashoutBalance } = useRider();
   const [weekOffset, setWeekOffset] = useState(0);
   const selectedWeek = useMemo(() => formatWeekLabel(weekOffset), [weekOffset]);
   const [cashInHand, setCashInHand] = useState<number>(0);
   const [cashLimit, setCashLimit] = useState<number>(0);
+  const [bankPayouts, setBankPayouts] = useState<any[]>([]);
+  const [isWithdrawing, setIsWithdrawing] = useState(false);
+  const [payoutFeedback, setPayoutFeedback] = useState<string | null>(null);
 
-  useEffect(() => {
+  const loadPayoutData = () => {
     if (!sessionToken) return;
     fetch(`${BACKEND_URL}/api/delivery/rider/floating-cash`, {
       headers: { Authorization: `Bearer ${sessionToken}` },
@@ -49,7 +52,37 @@ export default function PayoutsScreen() {
         }
       })
       .catch(() => {});
+
+    fetch(`${BACKEND_URL}/api/delivery/rider/payouts`, {
+      headers: { Authorization: `Bearer ${sessionToken}` },
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data && Array.isArray(data.payouts)) {
+          setBankPayouts(data.payouts);
+        }
+      })
+      .catch(() => {});
+  };
+
+  useEffect(() => {
+    loadPayoutData();
   }, [sessionToken]);
+
+  const handleWithdrawToBank = async () => {
+    if (!driverProfile?.bankAccount) {
+      router.push('/add-bank-account');
+      return;
+    }
+    setPayoutFeedback(null);
+    setIsWithdrawing(true);
+    const res = await cashoutBalance();
+    setIsWithdrawing(false);
+    setPayoutFeedback(res.message || (res.success ? 'Withdrawal initiated.' : 'Unable to withdraw.'));
+    if (res.success) {
+      loadPayoutData();
+    }
+  };
 
   const handleBack = () => {
     if (router.canGoBack()) {
@@ -89,6 +122,48 @@ export default function PayoutsScreen() {
           >
             <Ionicons name="chevron-forward" size={16} color="#F2CA50" />
           </TouchableOpacity>
+        </View>
+
+        {/* WITHDRAWABLE BANK PAYOUT CARD */}
+        <View style={{ backgroundColor: '#171411', borderRadius: 16, borderWidth: 1, borderColor: '#2E2922', padding: 16, marginBottom: 14 }}>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+            <View>
+              <Text style={{ color: '#9CA3AF', fontSize: 11, fontFamily: 'Urbanist-Bold', letterSpacing: 0.6 }}>WITHDRAWABLE EARNINGS</Text>
+              <Text style={{ color: '#F2CA50', fontSize: 26, fontFamily: 'Urbanist-Bold', marginTop: 2 }}>
+                ₹{Number(walletBalance || 0).toLocaleString('en-IN')}
+              </Text>
+            </View>
+            <TouchableOpacity
+              onPress={handleWithdrawToBank}
+              disabled={isWithdrawing}
+              activeOpacity={0.85}
+              style={{ backgroundColor: '#F2CA50', paddingHorizontal: 14, paddingVertical: 10, borderRadius: 10, opacity: isWithdrawing ? 0.6 : 1 }}
+            >
+              <Text style={{ color: '#000000', fontSize: 13, fontFamily: 'Urbanist-Bold' }}>
+                {isWithdrawing ? 'Processing...' : driverProfile?.bankAccount ? 'Withdraw to Bank' : 'Add Bank'}
+              </Text>
+            </TouchableOpacity>
+          </View>
+          <Text style={{ color: '#D1D5DB', fontSize: 12 }}>
+            {driverProfile?.bankAccount
+              ? `Bank: ••••${String(driverProfile.bankAccount).slice(-4)} (${driverProfile.bankIfsc || 'IFSC verified'})`
+              : 'Link your bank account to receive instant IMPS payouts (min ₹100).'}
+          </Text>
+          {payoutFeedback ? (
+            <Text style={{ color: '#F2CA50', fontSize: 12, marginTop: 8 }}>{payoutFeedback}</Text>
+          ) : null}
+          {bankPayouts.length > 0 && (
+            <View style={{ marginTop: 12, borderTopWidth: 1, borderTopColor: '#2A2620', paddingTop: 10, gap: 6 }}>
+              {bankPayouts.slice(0, 3).map((p) => (
+                <View key={p.id} style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <Text style={{ color: '#D1D5DB', fontSize: 12 }}>
+                    ₹{Number(p.amount).toLocaleString('en-IN')} • {String(p.status || 'processing').toUpperCase()}
+                  </Text>
+                  <Text style={{ color: '#8D8D8D', fontSize: 11 }}>{p.utr || p.id}</Text>
+                </View>
+              ))}
+            </View>
+          )}
         </View>
 
         {/* CASH LIMIT HEADER PILL */}

@@ -1383,5 +1383,98 @@ router.post("/riders/:id/reset-mpin", requireAuth, async (req: any, res) => {
   }
 });
 
+/**
+ * ✅ LIST RIDER BANK PAYOUT REQUESTS (ADMIN ONLY)
+ */
+router.get("/rider-payouts", requireAuth, async (req: any, res) => {
+  try {
+    const user = req.user;
+    if (!(await isAdmin(user.id))) {
+      return res.status(403).json("You are not authorized to do this");
+    }
+
+    const filterStatus = typeof req.query.status === "string" ? req.query.status.trim() : "";
+    const result = filterStatus
+      ? await db.execute(sql`
+          SELECT p.*, r.name AS rider_name, r.phone AS rider_phone
+          FROM rider_bank_payouts p
+          LEFT JOIN delivery_riders r ON r.id = p.rider_id
+          WHERE p.status = ${filterStatus}
+          ORDER BY p.created_at DESC
+        `)
+      : await db.execute(sql`
+          SELECT p.*, r.name AS rider_name, r.phone AS rider_phone
+          FROM rider_bank_payouts p
+          LEFT JOIN delivery_riders r ON r.id = p.rider_id
+          ORDER BY p.created_at DESC
+        `);
+
+    const rows = (result as any)?.rows || result || [];
+    return res.status(200).json({ payouts: rows });
+  } catch (err) {
+    console.error("Error listing rider payouts:", err);
+    return res.status(500).json({ message: "Internal server error" });
+  }
+});
+
+/**
+ * ✅ MARK RIDER BANK PAYOUT AS PROCESSED (WITH UTR) OR REJECTED (REFUNDS WALLET)
+ */
+router.patch("/rider-payouts/:id", requireAuth, async (req: any, res) => {
+  try {
+    const user = req.user;
+    if (!(await isAdmin(user.id))) {
+      return res.status(403).json("You are not authorized to do this");
+    }
+
+    const payoutId = req.params.id;
+    const { status, utr, failureReason } = req.body || {};
+    if (!["processed", "rejected"].includes(status)) {
+      return res.status(400).json({ message: "status must be 'processed' or 'rejected'" });
+    }
+
+    const existingRes = await db.execute(sql`
+      SELECT id, rider_id, amount, status FROM rider_bank_payouts WHERE id = ${payoutId} LIMIT 1
+    `);
+    const existingRows = (existingRes as any)?.rows || existingRes || [];
+    const existing = existingRows[0];
+    if (!existing) {
+      return res.status(404).json({ message: "Payout request not found" });
+    }
+    if (existing.status === "processed" || existing.status === "rejected") {
+      return res.status(400).json({ message: `Payout is already ${existing.status}` });
+    }
+
+    await db.execute(sql`
+      UPDATE rider_bank_payouts
+      SET status = ${status},
+          utr = COALESCE(${utr || null}, utr),
+          failure_reason = ${failureReason || null},
+          updated_at = NOW()
+      WHERE id = ${payoutId}
+    `);
+
+    if (status === "rejected") {
+      await db
+        .update(deliveryRiders)
+        .set({
+          walletBalance: sql`COALESCE(${deliveryRiders.walletBalance}, 0) + ${Number(existing.amount || 0)}`,
+          updatedAt: new Date(),
+        })
+        .where(eq(deliveryRiders.id, existing.rider_id));
+    }
+
+    return res.status(200).json({
+      success: true,
+      id: payoutId,
+      status,
+      utr: utr || null,
+    });
+  } catch (err) {
+    console.error("Error updating rider payout:", err);
+    return res.status(500).json({ message: "Internal server error" });
+  }
+});
+
 export default router;
 

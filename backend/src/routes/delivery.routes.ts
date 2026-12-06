@@ -45,6 +45,10 @@ import {
   isRazorpayConfigured,
   verifyRazorpaySignature,
 } from "../lib/razorpay.js";
+import {
+  createRiderBankPayout,
+  isRazorpayXConfigured,
+} from "../lib/razorpayx.js";
 import { validateMpinStrength, hashMpin, verifyMpin } from "../lib/mpin.js";
 
 const router = Router();
@@ -3368,6 +3372,189 @@ router.post("/rider/shifts/toggle", requireAuth, async (req: any, res) => {
   } catch (err) {
     console.error("❌ POST rider shifts toggle error:", err);
     return res.status(500).json({ message: "Failed to update shift booking" });
+  }
+});
+
+// GET /api/delivery/rider/payouts — Fetch withdrawable balance, bank status, and payout ledger
+router.get("/rider/payouts", requireAuth, async (req: any, res) => {
+  try {
+    const user = req.user;
+    const [rider] = await db
+      .select({
+        walletBalance: deliveryRiders.walletBalance,
+        bankAccount: deliveryRiders.bankAccount,
+        bankIfsc: deliveryRiders.bankIfsc,
+        bankName: deliveryRiders.bankName,
+        bankHolderName: deliveryRiders.bankHolderName,
+        bankAccountStatus: deliveryRiders.bankAccountStatus,
+        kycStatus: deliveryRiders.kycStatus,
+      })
+      .from(deliveryRiders)
+      .where(eq(deliveryRiders.id, user.id))
+      .limit(1);
+
+    if (!rider) {
+      return res.status(404).json({ message: "Rider not found" });
+    }
+
+    const payoutRes = await db.execute(sql`
+      SELECT id, amount, status, mode, bank_account, bank_ifsc, razorpayx_payout_id, utr, failure_reason, created_at
+      FROM rider_bank_payouts
+      WHERE rider_id = ${user.id}
+      ORDER BY created_at DESC
+      LIMIT 30
+    `).catch(() => ({ rows: [] }));
+    const payouts = (payoutRes as any)?.rows || payoutRes || [];
+
+    return res.status(200).json({
+      success: true,
+      walletBalance: Number(rider.walletBalance || 0),
+      kycStatus: rider.kycStatus || "pending",
+      razorpayXConfigured: isRazorpayXConfigured(),
+      bankDetails: {
+        bankAccount: rider.bankAccount || null,
+        bankIfsc: rider.bankIfsc || null,
+        bankName: rider.bankName || null,
+        bankHolderName: rider.bankHolderName || null,
+        bankAccountStatus: rider.bankAccountStatus || "pending",
+      },
+      payouts,
+    });
+  } catch (err) {
+    console.error("❌ GET rider payouts error:", err);
+    return res.status(500).json({ message: "Failed to fetch payouts" });
+  }
+});
+
+// POST /api/delivery/rider/payouts/withdraw — Instant IMPS via RazorpayX when configured, or Admin-processed withdrawal request
+router.post("/rider/payouts/withdraw", requireAuth, async (req: any, res) => {
+  try {
+    const user = req.user;
+    const [rider] = await db
+      .select()
+      .from(deliveryRiders)
+      .where(eq(deliveryRiders.id, user.id))
+      .limit(1);
+
+    if (!rider) {
+      return res.status(404).json({ message: "Rider not found" });
+    }
+    if (rider.kycStatus !== "verified") {
+      return res.status(403).json({ message: "Admin KYC verification is required before withdrawing earnings." });
+    }
+    if (!rider.bankAccount || !rider.bankIfsc) {
+      return res.status(400).json({ message: "Please add your bank account details before withdrawing." });
+    }
+
+    const available = Number(rider.walletBalance || 0);
+    const requested = req.body?.amount !== undefined ? Number(req.body.amount) : available;
+    const withdrawAmount = Number(requested.toFixed(2));
+
+    if (!withdrawAmount || withdrawAmount < 100) {
+      return res.status(400).json({ message: "Minimum withdrawal amount is ₹100." });
+    }
+    if (withdrawAmount > available) {
+      return res.status(400).json({ message: `Insufficient wallet balance (Available: ₹${available}).` });
+    }
+
+    // Atomically deduct wallet balance before calling RazorpayX
+    const updatedRows = await db
+      .update(deliveryRiders)
+      .set({
+        walletBalance: sql`COALESCE(${deliveryRiders.walletBalance}, 0) - ${withdrawAmount}`,
+        updatedAt: new Date(),
+      })
+      .where(
+        and(
+          eq(deliveryRiders.id, user.id),
+          sql`COALESCE(${deliveryRiders.walletBalance}, 0) >= ${withdrawAmount}`
+        )
+      )
+      .returning({ walletBalance: deliveryRiders.walletBalance });
+
+    if (updatedRows.length === 0) {
+      return res.status(409).json({ message: "Insufficient wallet balance for withdrawal." });
+    }
+
+    const payoutRecordId = `PAY-${nanoid(10).toUpperCase()}`;
+
+    if (!isRazorpayXConfigured()) {
+      await db.execute(sql`
+        INSERT INTO rider_bank_payouts (
+          id, rider_id, amount, status, mode, bank_account, bank_ifsc, bank_holder_name
+        ) VALUES (
+          ${payoutRecordId}, ${user.id}, ${withdrawAmount}, 'requested', 'MANUAL_BANK',
+          ${rider.bankAccount}, ${rider.bankIfsc}, ${rider.bankHolderName || rider.name}
+        )
+      `);
+
+      return res.status(200).json({
+        success: true,
+        message: `₹${withdrawAmount} withdrawal request submitted. Admin will transfer to your bank account shortly.`,
+        walletBalance: Number(updatedRows[0].walletBalance || 0),
+        payout: {
+          id: payoutRecordId,
+          amount: withdrawAmount,
+          status: "requested",
+          mode: "MANUAL_BANK",
+          utr: null,
+        },
+      });
+    }
+
+    try {
+      const rpx = await createRiderBankPayout({
+        riderId: user.id,
+        riderName: rider.name,
+        riderPhone: rider.phone,
+        bankAccount: rider.bankAccount,
+        bankIfsc: rider.bankIfsc,
+        bankHolderName: rider.bankHolderName || rider.name,
+        amountRupees: withdrawAmount,
+        referenceId: payoutRecordId,
+      });
+
+      await db.execute(sql`
+        INSERT INTO rider_bank_payouts (
+          id, rider_id, amount, status, mode, bank_account, bank_ifsc, bank_holder_name,
+          razorpayx_payout_id, razorpayx_fund_account_id, utr
+        ) VALUES (
+          ${payoutRecordId}, ${user.id}, ${withdrawAmount}, ${rpx.status}, 'IMPS',
+          ${rider.bankAccount}, ${rider.bankIfsc}, ${rider.bankHolderName || rider.name},
+          ${rpx.payoutId}, ${rpx.fundAccountId}, ${rpx.utr}
+        )
+      `);
+
+      return res.status(200).json({
+        success: true,
+        message: `₹${withdrawAmount} withdrawal initiated via IMPS.`,
+        walletBalance: Number(updatedRows[0].walletBalance || 0),
+        payout: {
+          id: payoutRecordId,
+          amount: withdrawAmount,
+          status: rpx.status,
+          razorpayxPayoutId: rpx.payoutId,
+          utr: rpx.utr,
+        },
+      });
+    } catch (rpxErr: any) {
+      // Refund deducted wallet balance if RazorpayX rejects the transfer
+      await db
+        .update(deliveryRiders)
+        .set({
+          walletBalance: sql`COALESCE(${deliveryRiders.walletBalance}, 0) + ${withdrawAmount}`,
+          updatedAt: new Date(),
+        })
+        .where(eq(deliveryRiders.id, user.id));
+
+      return res.status(502).json({
+        success: false,
+        message: rpxErr?.message || "Bank payout gateway rejected the transfer.",
+      });
+    }
+  } catch (err) {
+    console.error("❌ POST rider withdraw error:", err);
+    return res.status(500).json({ message: "Failed to process bank payout" });
   }
 });
 
