@@ -24,35 +24,11 @@ import { CustomAlertModal, ModalType } from './CustomAlertModal';
 import { WebView } from 'react-native-webview';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Location from 'expo-location';
-import { OLA_MAPS_API_KEY } from '../config';
+import { BACKEND_URL, OLA_MAPS_API_KEY } from '../config';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import QRCode from 'react-native-qrcode-svg';
 
 const SCREEN_HEIGHT = Dimensions.get('window').height;
-
-// Helper: quadratic bezier curve points between two coords (fallback)
-function bezier(
-  fromLng: number, fromLat: number,
-  toLng: number, toLat: number,
-  segments = 40,
-): [number, number][] {
-  const midLng = (fromLng + toLng) / 2;
-  const midLat = (fromLat + toLat) / 2;
-  const dLng = toLng - fromLng;
-  const dLat = toLat - fromLat;
-  const cpLng = midLng - dLat * 0.35;
-  const cpLat = midLat + dLng * 0.35;
-  const pts: [number, number][] = [];
-  for (let i = 0; i <= segments; i++) {
-    const t = i / segments;
-    const mt = 1 - t;
-    pts.push([
-      mt * mt * fromLng + 2 * mt * t * cpLng + t * t * toLng,
-      mt * mt * fromLat + 2 * mt * t * cpLat + t * t * toLat,
-    ]);
-  }
-  return pts;
-}
 
 // Decode Ola Maps Directions API precision-5 polyline format
 function decodePolyline(str: string, precision = 5): [number, number][] {
@@ -162,15 +138,23 @@ function buildActiveTripMapHtml(
     transformRequest:function(url){return{url:url+(url.includes('?')?'&':'?')+'api_key=${apiKey}'}}
   });
 
+  window.pendingRiderPos = null;
+  window.pendingRouteCoords = null;
+
   map.on('load',function(){
     map.fitBounds([[${minLng},${minLat}],[${maxLng},${maxLat}]],{
       padding:{top:140,bottom:300,left:60,right:60},duration:0
     });
 
+    var initialCoords = (Array.isArray(window.pendingRouteCoords) && window.pendingRouteCoords.length > 0)
+      ? window.pendingRouteCoords
+      : ${lineCoords};
+    window.pendingRouteCoords = null;
+
     // Active Route (solid blue line like in navigation)
     map.addSource('route-source',{
       type:'geojson',
-      data:{type:'Feature',geometry:{type:'LineString',coordinates:${lineCoords}}}
+      data:{type:'Feature',geometry:{type:'LineString',coordinates:initialCoords}}
     });
     map.addLayer({
       id:'route-line',type:'line',source:'route-source',
@@ -198,46 +182,38 @@ function buildActiveTripMapHtml(
     var gpsEl=document.createElement('div');
     gpsEl.className='gps-ring';
     gpsEl.innerHTML='<div class="gps-dot"></div>';
-    window.riderMarker = new maplibregl.Marker({element:gpsEl,anchor:'center'}).setLngLat([${riderLng},${riderLat}]).addTo(map);
+    var initialRiderPos = window.pendingRiderPos || [${safeRiderLng},${safeRiderLat}];
+    window.pendingRiderPos = null;
+    window.riderMarker = new maplibregl.Marker({element:gpsEl,anchor:'center'}).setLngLat(initialRiderPos).addTo(map);
   });
 
   window.updateActiveTripMap = function(rLng, rLat, coords) {
-    if (window.riderMarker && typeof rLng === 'number' && typeof rLat === 'number') {
-      window.riderMarker.setLngLat([rLng, rLat]);
+    if (typeof rLng === 'number' && typeof rLat === 'number' && (Math.abs(rLat) > 0.01 || Math.abs(rLng) > 0.01)) {
+      if (window.riderMarker) {
+        window.riderMarker.setLngLat([rLng, rLat]);
+      } else {
+        window.pendingRiderPos = [rLng, rLat];
+      }
     }
-    if (map && map.getSource && map.getSource('route-source') && Array.isArray(coords) && coords.length > 0) {
-      map.getSource('route-source').setData({
-        type: 'Feature',
-        geometry: { type: 'LineString', coordinates: coords }
-      });
+    if (Array.isArray(coords) && coords.length > 0) {
+      if (map && map.getSource && map.getSource('route-source')) {
+        map.getSource('route-source').setData({
+          type: 'Feature',
+          geometry: { type: 'LineString', coordinates: coords }
+        });
+      } else {
+        window.pendingRouteCoords = coords;
+      }
     }
   };
 </script>
 </body>
 </html>`;
 }
-const getOrderPasscode = (orderId: string): string => {
-  if (!orderId) return '12345';
-  const digits = orderId.replace(/\D/g, '');
-  if (digits.length >= 5) {
-    return digits.slice(-5);
-  }
-  return '12345';
-};
-
-const getOrderBarcode = (orderId: string): string => {
-  if (!orderId) return '191917969998687';
-  const digits = orderId.replace(/\D/g, '');
-  if (digits.length > 0) {
-    return digits;
-  }
-  return '191917969998687';
-};
-
 export const ActiveTripCard: React.FC = () => {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { activeTrip, advanceTripStatus, cancelActiveTrip } = useRider();
+  const { activeTrip, advanceTripStatus, cancelActiveTrip, sessionToken } = useRider();
 
   const [riderLocation, setRiderLocation] = useState<{ latitude: number; longitude: number }>({
     latitude: activeTrip?.pickupCoords?.latitude || 0,
@@ -247,6 +223,8 @@ export const ActiveTripCard: React.FC = () => {
   const [targetTime, setTargetTime] = useState('');
   const [isMapReady, setIsMapReady] = useState(false);
   const [route, setRoute] = useState<[number, number][]>([]);
+  const routeRef = useRef<[number, number][]>([]);
+  routeRef.current = route;
   const webViewRef = useRef<WebView>(null);
   const riderLocRef = useRef(riderLocation);
   riderLocRef.current = riderLocation;
@@ -398,27 +376,36 @@ export const ActiveTripCard: React.FC = () => {
 
   const mapSource = useMemo(() => {
     if (!activeTrip) return undefined;
+    const initLat = riderLocRef.current.latitude || activeTrip.pickupCoords.latitude;
+    const initLng = riderLocRef.current.longitude || activeTrip.pickupCoords.longitude;
     return {
       baseUrl: 'https://api.olamaps.io',
       html: buildActiveTripMapHtml(
         OLA_MAPS_API_KEY,
-        riderLocRef.current.latitude,
-        riderLocRef.current.longitude,
+        initLat,
+        initLng,
         memoDestLat,
         memoDestLng,
         memoDisplayTitle,
         memoMapNavFlag,
-        route,
+        [[initLng, initLat], [memoDestLng, memoDestLat]],
       ),
     };
   }, [activeTrip?.id, activeTrip?.status, memoDestLat, memoDestLng, memoDisplayTitle, memoMapNavFlag]);
 
+  const injectActiveTripMapState = () => {
+    if (!activeTrip) return;
+    const curLoc = riderLocRef.current;
+    const curRoute = routeRef.current;
+    const script = `if (window.updateActiveTripMap) { window.updateActiveTripMap(${curLoc.longitude}, ${curLoc.latitude}, ${JSON.stringify(curRoute)}); } true;`;
+    webViewRef.current?.injectJavaScript(script);
+  };
+
   // Inject dynamic rider location and route updates smoothly via JS
   useEffect(() => {
     if (!isMapReady || !activeTrip) return;
-    const script = `if (window.updateActiveTripMap) { window.updateActiveTripMap(${riderLocation.longitude}, ${riderLocation.latitude}, ${JSON.stringify(route)}); } true;`;
-    webViewRef.current?.injectJavaScript(script);
-  }, [isMapReady, activeTrip?.id, riderLocation.latitude, riderLocation.longitude, route]);
+    injectActiveTripMapState();
+  }, [isMapReady, activeTrip?.id, activeTrip?.status, riderLocation.latitude, riderLocation.longitude, route]);
 
   // Compute Reach by Time
   useEffect(() => {
@@ -509,98 +496,24 @@ export const ActiveTripCard: React.FC = () => {
   const [deliveryPaymentExpanded, setDeliveryPaymentExpanded] = useState(false);
   const [cashCollected, setCashCollected] = useState(false);
   const [showCollectCashModal, setShowCollectCashModal] = useState(false);
-  const [collectCashPasscode, setCollectCashPasscode] = useState('');
   const [collectCashExpanded, setCollectCashExpanded] = useState(true);
-  const [paymentStep, setPaymentStep] = useState<'payment_options' | 'collect_cash_entry' | 'passcode_entry'>('payment_options');
+  const [paymentStep, setPaymentStep] = useState<'payment_options' | 'collect_cash_entry'>('payment_options');
   const [qrGenerated, setQrGenerated] = useState(false);
   const [enteredAmount1, setEnteredAmount1] = useState('');
   const [enteredAmount2, setEnteredAmount2] = useState('');
   const [showEarningsScreen, setShowEarningsScreen] = useState(false);
+  const [verifyingHandover, setVerifyingHandover] = useState(false);
 
   useEffect(() => {
     setHasReachedDelivery(false);
     setCashCollected(false);
-    setCollectCashPasscode('');
     setPaymentStep('payment_options');
     setQrGenerated(false);
   }, [activeTrip?.id]);
 
-  const handleCashKeyPress = (val: string) => {
-    const expectedPass = '54321';
-    if (val === 'backspace') {
-      setCollectCashPasscode(prev => prev.slice(0, -1));
-    } else if (val === 'done') {
-      if (collectCashPasscode === expectedPass) {
-        setCashCollected(true);
-        setShowCollectCashModal(false);
-        setDeliveryDetailsExpanded(true);
-      } else {
-        showAlertModal({
-          type: 'error',
-          title: 'Invalid Passcode',
-          subtitle: 'The cash collection passcode you entered is incorrect. Please verify with the customer.',
-          primaryButtonText: 'Try Again',
-          onPrimaryPress: hideAlertModal,
-        });
-        setCollectCashPasscode('');
-      }
-    } else if (val !== 'empty') {
-      if (collectCashPasscode.length < 5) {
-        const nextPass = collectCashPasscode + val;
-        setCollectCashPasscode(nextPass);
-        if (nextPass.length === 5) {
-          if (nextPass === expectedPass) {
-            setTimeout(() => {
-              setCashCollected(true);
-              setShowCollectCashModal(false);
-              setDeliveryDetailsExpanded(true);
-            }, 350);
-          } else {
-            setTimeout(() => {
-              showAlertModal({
-                type: 'error',
-                title: 'Invalid Passcode',
-                subtitle: 'The cash collection passcode you entered is incorrect. Please verify with the customer.',
-                primaryButtonText: 'Try Again',
-                onPrimaryPress: hideAlertModal,
-              });
-              setCollectCashPasscode('');
-            }, 350);
-          }
-        }
-      }
-    }
-  };
-
-  const renderCashKey = (val: string) => {
-    if (val === 'empty') {
-      return <View style={[styles.keyButton, { backgroundColor: 'transparent', borderWidth: 0 }]} />;
-    }
-    
-    let content;
-    if (val === 'backspace') {
-      content = <Ionicons name="backspace-outline" size={22} color="#FFF" />;
-    } else if (val === 'done') {
-      content = <Text style={[styles.keyText, { color: '#F2CA50', fontSize: 16, fontFamily: 'Urbanist-Bold' }]}>Done</Text>;
-    } else {
-      content = <Text style={styles.keyText}>{val}</Text>;
-    }
-
-    return (
-      <TouchableOpacity 
-        style={styles.keyButton}
-        activeOpacity={0.7}
-        onPress={() => handleCashKeyPress(val)}
-      >
-        {content}
-      </TouchableOpacity>
-    );
-  };
-
   useEffect(() => {
     setHasReachedDelivery(false);
     setCashCollected(false);
-    setCollectCashPasscode('');
     setCollectCashExpanded(true);
     setPaymentStep('payment_options');
     setQrGenerated(false);
@@ -654,14 +567,14 @@ export const ActiveTripCard: React.FC = () => {
     if (hasScanned) return;
     setHasScanned(true);
 
-    const expectedBarcode = activeTrip ? getOrderBarcode(activeTrip.id) : '';
-    console.log(`Scanned barcode: ${data}, expected: ${expectedBarcode}`);
+    const expectedOrderId = activeTrip?.id || '';
+    const scanned = (data || '').trim();
 
-    if (data === expectedBarcode || data.includes(expectedBarcode) || expectedBarcode.includes(data)) {
+    if (expectedOrderId && (scanned === expectedOrderId || scanned.includes(expectedOrderId))) {
       showAlertModal({
         type: 'success_online',
         title: 'Scan Successful 🎉',
-        subtitle: `Order package verified successfully!\nBarcode: ${data}`,
+        subtitle: `Order package verified successfully!\nOrder ID: ${scanned}`,
         primaryButtonText: 'Continue',
         onPrimaryPress: () => {
           hideAlertModal();
@@ -675,17 +588,9 @@ export const ActiveTripCard: React.FC = () => {
       showAlertModal({
         type: 'warning',
         title: 'Barcode Mismatch',
-        subtitle: `Scanned: "${data}"\nExpected: "${expectedBarcode}"\n\nWould you like to verify this package anyway?`,
-        primaryButtonText: 'Verify Anyway',
+        subtitle: `Scanned: "${scanned}"\nExpected Order ID: "${expectedOrderId}"\n\nPlease scan the correct order label or enter the 4-digit handover OTP from the restaurant.`,
+        primaryButtonText: 'Retry Scan',
         onPrimaryPress: () => {
-          hideAlertModal();
-          setVerified1(true);
-          setVerified2(true);
-          setShowScannerModal(false);
-          setShowPasscodeModal(false);
-        },
-        secondaryButtonText: 'Retry Scan',
-        onSecondaryPress: () => {
           hideAlertModal();
           setHasScanned(false);
         },
@@ -693,48 +598,69 @@ export const ActiveTripCard: React.FC = () => {
     }
   };
 
-  const handleKeyPress = (val: string) => {
-    const expectedPass = activeTrip ? getOrderPasscode(activeTrip.id) : '12345';
-    if (val === 'backspace') {
-      setPasscode(prev => prev.slice(0, -1));
-    } else if (val === 'done') {
-      if (passcode === expectedPass || (passcode.length >= 4 && expectedPass.startsWith(passcode))) {
+  const verifyPickupOtp = async (otpCode: string) => {
+    if (!activeTrip?.id || verifyingHandover) return;
+    setVerifyingHandover(true);
+    try {
+      const res = await fetch(`${BACKEND_URL}/api/orders/${activeTrip.id}/verify-handover`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(sessionToken ? { Authorization: `Bearer ${sessionToken}` } : {}),
+        },
+        body: JSON.stringify({ otp: otpCode }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (res.ok) {
         setVerified1(true);
         setVerified2(true);
         setShowPasscodeModal(false);
+        setPasscode('');
       } else {
         showAlertModal({
           type: 'error',
-          title: 'Invalid Passcode',
-          subtitle: 'The delivery confirmation passcode you entered is incorrect.',
+          title: 'Invalid Handover OTP',
+          subtitle: json.message || 'The 4-digit handover OTP you entered is incorrect. Please confirm with the restaurant.',
           primaryButtonText: 'Try Again',
           onPrimaryPress: hideAlertModal,
         });
         setPasscode('');
       }
+    } catch {
+      showAlertModal({
+        type: 'error',
+        title: 'Verification Failed',
+        subtitle: 'Could not verify handover OTP with server. Please check your connection.',
+        primaryButtonText: 'Try Again',
+        onPrimaryPress: hideAlertModal,
+      });
+    } finally {
+      setVerifyingHandover(false);
+    }
+  };
+
+  const handleKeyPress = (val: string) => {
+    if (verifyingHandover) return;
+    if (val === 'backspace') {
+      setPasscode(prev => prev.slice(0, -1));
+    } else if (val === 'done') {
+      if (passcode.length === 4) {
+        void verifyPickupOtp(passcode);
+      } else {
+        showAlertModal({
+          type: 'error',
+          title: 'Incomplete OTP',
+          subtitle: 'Please enter the 4-digit handover OTP provided by the restaurant.',
+          primaryButtonText: 'Try Again',
+          onPrimaryPress: hideAlertModal,
+        });
+      }
     } else if (val !== 'empty') {
-      if (passcode.length < 5) {
+      if (passcode.length < 4) {
         const nextPass = passcode + val;
         setPasscode(nextPass);
-        if (nextPass.length === 5) {
-          if (nextPass === expectedPass) {
-            setTimeout(() => {
-              setVerified1(true);
-              setVerified2(true);
-              setShowPasscodeModal(false);
-            }, 350);
-          } else {
-            setTimeout(() => {
-              showAlertModal({
-                type: 'error',
-                title: 'Invalid Passcode',
-                subtitle: 'The delivery confirmation passcode you entered is incorrect.',
-                primaryButtonText: 'Try Again',
-                onPrimaryPress: hideAlertModal,
-              });
-              setPasscode('');
-            }, 350);
-          }
+        if (nextPass.length === 4) {
+          void verifyPickupOtp(nextPass);
         }
       }
     }
@@ -837,8 +763,8 @@ export const ActiveTripCard: React.FC = () => {
   }
 
   if (hasReachedDelivery) {
-    const barcodeStr = activeTrip ? getOrderBarcode(activeTrip.id) : '191917969998687';
-    const mainBarcode = barcodeStr.slice(0, -4);
+    const barcodeStr = activeTrip?.id || '';
+    const mainBarcode = barcodeStr.length > 4 ? barcodeStr.slice(0, -4) : '';
     const highlightedBarcode = barcodeStr.slice(-4);
     const dropoffAddressText = activeTrip?.dropoffAddress || '';
     const customerNameText = activeTrip?.customerName || '';
@@ -1179,11 +1105,7 @@ export const ActiveTripCard: React.FC = () => {
           animationType="slide"
           transparent={false}
           onRequestClose={() => {
-            if (paymentStep === 'passcode_entry') {
-              setPaymentStep('payment_options');
-            } else {
-              setShowCollectCashModal(false);
-            }
+            setShowCollectCashModal(false);
           }}
         >
           <SafeAreaView style={styles.passcodeContainer}>
@@ -1260,12 +1182,19 @@ export const ActiveTripCard: React.FC = () => {
                   <TouchableOpacity
                     style={[styles.generateQrBtn, qrGenerated && styles.generateQrBtnActive]}
                     activeOpacity={0.8}
-                    onPress={() => setQrGenerated(true)}
-                    disabled={qrGenerated}
+                    onPress={() => {
+                      if (!qrGenerated) {
+                        setQrGenerated(true);
+                      } else {
+                        setCashCollected(true);
+                        setShowCollectCashModal(false);
+                        setDeliveryDetailsExpanded(true);
+                      }
+                    }}
                   >
                     <Ionicons name={qrGenerated ? "checkmark-circle" : "qr-code-outline"} size={18} color="#000" style={{ marginRight: 8 }} />
                     <Text style={styles.generateQrBtnText}>
-                      {qrGenerated ? 'QR Code Generated' : 'Generate QR Code'}
+                      {qrGenerated ? 'Confirm UPI Payment Received' : 'Generate QR Code'}
                     </Text>
                   </TouchableOpacity>
                 </View>
@@ -1370,7 +1299,9 @@ export const ActiveTripCard: React.FC = () => {
                         });
                         return;
                       }
-                      setPaymentStep('passcode_entry');
+                      setCashCollected(true);
+                      setShowCollectCashModal(false);
+                      setDeliveryDetailsExpanded(true);
                     }}
                   >
                     <Ionicons name="wallet" size={20} color="#000" style={{ marginRight: 8 }} />
@@ -1397,80 +1328,7 @@ export const ActiveTripCard: React.FC = () => {
                   </TouchableOpacity>
                 </View>
               </ScrollView>
-            ) : (
-              // Step 3: Passcode OTP screen
-              <>
-                {/* Header row with back/close button */}
-                <View style={styles.passcodeHeader}>
-                  <TouchableOpacity 
-                    onPress={() => setPaymentStep('collect_cash_entry')}
-                    style={styles.passcodeCloseBtn}
-                  >
-                    <Ionicons name="arrow-back-outline" size={24} color="#FFF" />
-                  </TouchableOpacity>
-                </View>
-
-                {/* Collect cash banner */}
-                <View style={styles.passcodeBanner}>
-                  <Ionicons name="cash-outline" size={18} color="#F2CA50" />
-                  <Text style={styles.passcodeBannerText}>Collect ₹{activeTrip.fareAmount.toFixed(2)} Cash from Customer!</Text>
-                </View>
-
-                {/* Main content */}
-                <View style={styles.passcodeContent}>
-                  <Text style={styles.passcodeSub}>Enter cash collection confirmation code (OTP: 54321)</Text>
-                  <Text style={styles.passcodeOrderNum}>Order ID: {activeTrip ? getOrderBarcode(activeTrip.id) : '191917969998687'}</Text>
-
-                  {/* OTP Slots Row */}
-                  <View style={styles.otpRow}>
-                    {Array.from({ length: 5 }).map((_, idx) => {
-                      const char = collectCashPasscode[idx] || '';
-                      const isActive = collectCashPasscode.length === idx;
-                      return (
-                        <View key={idx} style={styles.otpCol}>
-                          <Text style={styles.otpChar}>{char}</Text>
-                          <View style={[
-                            styles.otpLine,
-                            isActive ? styles.otpLineActive : styles.otpLineInactive
-                          ]} />
-                        </View>
-                      );
-                    })}
-                  </View>
-                </View>
-
-                {/* Custom numeric keypad */}
-                <View style={styles.keyboardContainer}>
-                  {/* Row 1 */}
-                  <View style={styles.keyboardRow}>
-                    {renderCashKey('1')}
-                    {renderCashKey('2')}
-                    {renderCashKey('3')}
-                    {renderCashKey('backspace')}
-                  </View>
-                  {/* Row 2 */}
-                  <View style={styles.keyboardRow}>
-                    {renderCashKey('4')}
-                    {renderCashKey('5')}
-                    {renderCashKey('6')}
-                    {renderCashKey('done')}
-                  </View>
-                  {/* Row 3 */}
-                  <View style={styles.keyboardRow}>
-                    {renderCashKey('7')}
-                    {renderCashKey('8')}
-                    {renderCashKey('9')}
-                    {renderCashKey('-')}
-                  </View>
-                  <View style={styles.keyboardRow}>
-                    {renderCashKey('empty')}
-                    {renderCashKey('0')}
-                    {renderCashKey('empty')}
-                    {renderCashKey(',')}
-                  </View>
-                </View>
-              </>
-            )}
+            ) : null}
           </SafeAreaView>
         </Modal>
       </View>
@@ -1509,12 +1367,12 @@ export const ActiveTripCard: React.FC = () => {
 
             {/* Main content */}
             <View style={styles.passcodeContent}>
-              <Text style={styles.passcodeSub}>Enter passcode for order (OTP: {activeTrip ? getOrderPasscode(activeTrip.id) : '12345'})</Text>
-              <Text style={styles.passcodeOrderNum}>{activeTrip ? getOrderBarcode(activeTrip.id) : '191917969998687'}</Text>
+              <Text style={styles.passcodeSub}>Enter 4-digit handover OTP from restaurant</Text>
+              <Text style={styles.passcodeOrderNum}>{activeTrip?.id || ''}</Text>
 
               {/* OTP Slots Row */}
               <View style={styles.otpRow}>
-                {Array.from({ length: 5 }).map((_, idx) => {
+                {Array.from({ length: 4 }).map((_, idx) => {
                   const char = passcode[idx] || '';
                   const isActive = passcode.length === idx;
                   return (
@@ -1734,7 +1592,7 @@ export const ActiveTripCard: React.FC = () => {
 
                 {/* Text headers */}
                 <Text style={styles.issueTitleLabel}>What is the issue for order id</Text>
-                <Text style={styles.issueOrderId}>{activeTrip ? getOrderBarcode(activeTrip.id) : '191917969998687'}</Text>
+                <Text style={styles.issueOrderId}>{activeTrip?.id || ''}</Text>
 
                 {/* Warning box */}
                 <View style={styles.issueWarningBox}>
@@ -2074,6 +1932,7 @@ export const ActiveTripCard: React.FC = () => {
           javaScriptEnabled
           domStorageEnabled
           originWhitelist={['*']}
+          onLoadEnd={injectActiveTripMapState}
         />
       )}
 

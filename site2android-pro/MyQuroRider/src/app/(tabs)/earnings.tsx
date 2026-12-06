@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import {
   View,
   Text,
@@ -8,11 +8,21 @@ import {
   ScrollView,
   StatusBar,
   Platform,
+  ActivityIndicator,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useRider } from '../../context/RiderContext';
+import { BACKEND_URL } from '../../config';
+
+interface WeeklyTripItem {
+  id: string;
+  restaurantName: string;
+  distanceKm: number;
+  riderEarning: number;
+  deliveredAt?: string;
+}
 
 function formatWeekRange(weekOffset: number): string {
   const now = new Date();
@@ -31,9 +41,59 @@ export default function EarningsScreen() {
   const insets = useSafeAreaInsets();
   const [weekOffset, setWeekOffset] = useState(0);
   const selectedWeek = useMemo(() => formatWeekRange(weekOffset), [weekOffset]);
-  const { weeklyEarnings, driverProfile, tripHistory } = useRider();
+  const { weeklyEarnings, driverProfile, tripHistory, sessionToken } = useRider();
   const hasBankDetails = Boolean(driverProfile?.bankAccount);
-  const displayWeeklyEarnings = weekOffset === 0 ? Number(weeklyEarnings || 0) : 0;
+  const [historyLoading, setHistoryLoading] = useState(false);
+  const [fetchedWeekEarnings, setFetchedWeekEarnings] = useState<number | null>(null);
+  const [fetchedTrips, setFetchedTrips] = useState<WeeklyTripItem[] | null>(null);
+
+  const loadWeeklyHistory = useCallback(async (offset: number) => {
+    if (!sessionToken) return;
+    setHistoryLoading(true);
+    try {
+      const res = await fetch(
+        `${BACKEND_URL}/api/delivery/rider/earnings-history?weekOffset=${offset}`,
+        { headers: { Authorization: `Bearer ${sessionToken}` } }
+      );
+      if (res.ok) {
+        const data = await res.json();
+        setFetchedWeekEarnings(Number(data.weekEarnings || 0));
+        setFetchedTrips(Array.isArray(data.trips) ? data.trips : []);
+      } else {
+        setFetchedWeekEarnings(null);
+        setFetchedTrips(null);
+      }
+    } catch {
+      setFetchedWeekEarnings(null);
+      setFetchedTrips(null);
+    } finally {
+      setHistoryLoading(false);
+    }
+  }, [sessionToken]);
+
+  useEffect(() => {
+    void loadWeeklyHistory(weekOffset);
+  }, [weekOffset, loadWeeklyHistory]);
+
+  const displayWeeklyEarnings =
+    fetchedWeekEarnings !== null
+      ? fetchedWeekEarnings
+      : weekOffset === 0
+      ? Number(weeklyEarnings || 0)
+      : 0;
+
+  const displayTrips: WeeklyTripItem[] = useMemo(() => {
+    if (fetchedTrips !== null) return fetchedTrips;
+    if (weekOffset === 0) {
+      return tripHistory.map((t) => ({
+        id: t.id,
+        restaurantName: t.pickupAddress?.split(',')[0] || 'Delivery Trip',
+        distanceKm: Number(t.distanceKm || 0),
+        riderEarning: Number(t.riderEarning || 0),
+      }));
+    }
+    return [];
+  }, [fetchedTrips, weekOffset, tripHistory]);
 
   return (
     <View style={[styles.container, { paddingTop: Math.max(insets.top, 12) }]}>
@@ -161,9 +221,13 @@ export default function EarningsScreen() {
             <Text style={styles.allDetailsBtnText}>All Details</Text>
           </TouchableOpacity>
 
-          {weekOffset === 0 && tripHistory.length > 0 ? (
+          {historyLoading ? (
+            <View style={{ paddingVertical: 28, alignItems: 'center' }}>
+              <ActivityIndicator size="small" color="#F2CA50" />
+            </View>
+          ) : displayTrips.length > 0 ? (
             <View style={{ marginTop: 12, gap: 10 }}>
-              {tripHistory.slice(0, 10).map((trip) => (
+              {displayTrips.map((trip) => (
                 <View
                   key={trip.id}
                   style={{
@@ -177,14 +241,15 @@ export default function EarningsScreen() {
                 >
                   <View style={{ flex: 1, paddingRight: 10 }}>
                     <Text style={{ color: '#FFFFFF', fontSize: 14, fontWeight: '600' }} numberOfLines={1}>
-                      {trip.pickupAddress?.split(',')[0] || 'Delivery Trip'}
+                      {trip.restaurantName}
                     </Text>
                     <Text style={{ color: '#A6A6A6', fontSize: 12, marginTop: 2 }} numberOfLines={1}>
                       {trip.distanceKm ? `${Number(trip.distanceKm).toFixed(1)} km` : 'Completed'}
+                      {trip.deliveredAt ? ` • ${new Date(trip.deliveredAt).toLocaleDateString([], { day: 'numeric', month: 'short' })}` : ''}
                     </Text>
                   </View>
                   <Text style={{ color: '#10B981', fontSize: 15, fontWeight: '700' }}>
-                    ₹{Number(trip.riderEarning || 0).toFixed(0)}
+                    ₹{Number(trip.riderEarning || 0).toFixed(2)}
                   </Text>
                 </View>
               ))}

@@ -16,6 +16,7 @@ import {
   Platform,
   ActivityIndicator,
   Share,
+  useWindowDimensions,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -59,6 +60,8 @@ interface FloatingTransaction {
 export default function FloatingCashScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const { width: screenWidth } = useWindowDimensions();
+  const isCompactScreen = screenWidth < 375;
   const { sessionToken, driverProfile } = useRider();
 
   // Floating cash live state
@@ -602,7 +605,9 @@ export default function FloatingCashScreen() {
           </View>
 
           {/* Amount */}
-          <Text style={styles.amountText}>₹{currentBalance.toLocaleString('en-IN')}</Text>
+          <Text style={styles.amountText} numberOfLines={1} adjustsFontSizeToFit>
+            ₹{currentBalance.toLocaleString('en-IN')}
+          </Text>
           <Text style={styles.currentBalanceLabel}>Current cash in hand</Text>
 
           {/* Limit Progress Bar */}
@@ -627,7 +632,7 @@ export default function FloatingCashScreen() {
           </View>
 
           {/* TWO PRIMARY ACTION BUTTONS */}
-          <View style={styles.actionButtonsRow}>
+          <View style={[styles.actionButtonsRow, isCompactScreen && { flexDirection: 'column' }]}>
             {/* Action 1: Return Change to Customer via UPI (Updated icon to cash-outline) */}
             <TouchableOpacity
               onPress={() => {
@@ -636,7 +641,7 @@ export default function FloatingCashScreen() {
                 }
                 setChangeModalVisible(true);
               }}
-              style={styles.returnChangeBtn}
+              style={[styles.returnChangeBtn, isCompactScreen && { flex: undefined, width: '100%' }]}
               activeOpacity={0.85}
             >
               <LinearGradient
@@ -646,7 +651,9 @@ export default function FloatingCashScreen() {
                 style={styles.gradientBtnInner}
               >
                 <Ionicons name="cash-outline" size={18} color="#FFFFFF" />
-                <Text style={styles.returnChangeBtnText}>Return Customer Change</Text>
+                <Text style={styles.returnChangeBtnText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.82}>
+                  Return Change
+                </Text>
               </LinearGradient>
             </TouchableOpacity>
 
@@ -656,7 +663,7 @@ export default function FloatingCashScreen() {
                 setDepositAmountInput(currentBalance > 0 ? currentBalance.toString() : '500');
                 setDepositModalVisible(true);
               }}
-              style={styles.depositBtnWrapper}
+              style={[styles.depositBtnWrapper, isCompactScreen && { flex: undefined, width: '100%' }]}
               activeOpacity={0.85}
             >
               <LinearGradient
@@ -666,7 +673,9 @@ export default function FloatingCashScreen() {
                 style={styles.gradientBtnInner}
               >
                 <Ionicons name="wallet-outline" size={18} color="#2A1F00" />
-                <Text style={styles.depositBtnText}>Deposit Cash</Text>
+                <Text style={styles.depositBtnText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.82}>
+                  Deposit Cash
+                </Text>
               </LinearGradient>
             </TouchableOpacity>
           </View>
@@ -996,7 +1005,7 @@ export default function FloatingCashScreen() {
                 </View>
 
                 <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: 'rgba(16, 185, 129, 0.1)', borderWidth: 1, borderColor: 'rgba(16, 185, 129, 0.3)', borderRadius: 14, paddingHorizontal: 14, paddingVertical: 10, marginBottom: 14 }}>
-                  <View>
+                  <View style={{ flex: 1, minWidth: 0, paddingRight: 8 }}>
                     <Text style={{ fontSize: 12, fontFamily: 'Urbanist-Bold', color: '#10B981' }}>Change to Return (₹)</Text>
                     <Text style={{ fontSize: 11, color: '#9CA3AF', marginTop: 1 }}>Deducted from your floating cash</Text>
                   </View>
@@ -1126,7 +1135,7 @@ export default function FloatingCashScreen() {
                     ) : (
                       <>
                         <Ionicons name="checkmark-circle" size={18} color="#FFFFFF" />
-                        <Text style={styles.confirmSettleBtnText}>
+                        <Text style={styles.confirmSettleBtnText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
                           Confirm Paid (Deduct ₹{changeAmountInput || '0'} from Cash)
                         </Text>
                       </>
@@ -1160,7 +1169,7 @@ export default function FloatingCashScreen() {
             style={styles.keyboardAvoidContainer}
           >
             <TouchableWithoutFeedback onPress={Keyboard.dismiss} accessible={false}>
-              <View style={[styles.inquirySheetContainer, { paddingBottom: Math.max(insets.bottom, 16) + 12 }]}>
+              <View style={[styles.inquirySheetContainer, { maxHeight: '88%', paddingBottom: Math.max(insets.bottom, 16) + 12 }]}>
                 <View style={styles.handleBar} />
 
                 {/* Modal Header */}
@@ -1169,7 +1178,7 @@ export default function FloatingCashScreen() {
                     <View style={styles.inquiryIconContainer}>
                       <Ionicons name="wallet-outline" size={20} color="#F2CA50" />
                     </View>
-                    <View>
+                    <View style={{ flex: 1, minWidth: 0 }}>
                       <Text style={styles.inquiryTitle}>Deposit Floating Cash</Text>
                       <Text style={styles.inquirySubtitle}>Transfer cash in hand to MyQuro</Text>
                     </View>
@@ -1183,6 +1192,11 @@ export default function FloatingCashScreen() {
                   </TouchableOpacity>
                 </View>
 
+                <ScrollView
+                  showsVerticalScrollIndicator={false}
+                  keyboardShouldPersistTaps="handled"
+                  bounces={false}
+                >
                 {/* Amount Input & Quick Chips */}
                 <Text style={styles.inputSectionLabel}>Deposit Amount (₹)</Text>
                 <TextInput
@@ -1195,7 +1209,7 @@ export default function FloatingCashScreen() {
                 />
 
                 <View style={styles.quickChipsRow}>
-                  {[currentBalance, 500, 1000, 1500].map((val) => (
+                  {[...new Set([currentBalance, 500, 1000, 1500].filter((v) => v > 0))].map((val) => (
                     <TouchableOpacity
                       key={val}
                       onPress={() => setDepositAmountInput(val.toString())}
@@ -1242,6 +1256,8 @@ export default function FloatingCashScreen() {
                           styles.depositMethodText,
                           depositMethod === m.key && styles.depositMethodTextActive,
                         ]}
+                        numberOfLines={1}
+                        adjustsFontSizeToFit
                       >
                         {m.label}
                       </Text>
@@ -1267,13 +1283,14 @@ export default function FloatingCashScreen() {
                     ) : (
                       <>
                         <Ionicons name="arrow-up-circle" size={18} color="#2A1F00" />
-                        <Text style={[styles.confirmSettleBtnText, { color: '#2A1F00' }]}>
+                        <Text style={[styles.confirmSettleBtnText, { color: '#2A1F00' }]} numberOfLines={1} adjustsFontSizeToFit>
                           Deposit ₹{depositAmountInput || '0'} to MyQuro
                         </Text>
                       </>
                     )}
                   </LinearGradient>
                 </TouchableOpacity>
+                </ScrollView>
               </View>
             </TouchableWithoutFeedback>
           </KeyboardAvoidingView>
@@ -1691,35 +1708,41 @@ const styles = StyleSheet.create({
   },
   returnChangeBtn: {
     flex: 1,
-    height: 48,
+    minHeight: 48,
     borderRadius: 16,
     overflow: 'hidden',
   },
   depositBtnWrapper: {
     flex: 1,
-    height: 48,
+    minHeight: 48,
     borderRadius: 16,
     overflow: 'hidden',
   },
   gradientBtnInner: {
     width: '100%',
-    height: '100%',
+    minHeight: 48,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
+    paddingHorizontal: 10,
+    paddingVertical: 10,
     gap: 6,
   },
   returnChangeBtnText: {
-    fontSize: 14,
+    fontSize: 13,
     fontFamily: 'Urbanist-Bold',
     fontWeight: '700',
     color: '#FFFFFF',
+    flexShrink: 1,
+    textAlign: 'center',
   },
   depositBtnText: {
-    fontSize: 14,
+    fontSize: 13,
     fontFamily: 'Urbanist-Bold',
     fontWeight: '700',
     color: '#2A1F00',
+    flexShrink: 1,
+    textAlign: 'center',
   },
   // Quick COD Section
   quickCodSection: {
@@ -1812,6 +1835,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 12,
     flex: 1,
+    minWidth: 0,
+    paddingRight: 8,
   },
   partnerIconCircle: {
     width: 38,
@@ -1856,6 +1881,7 @@ const styles = StyleSheet.create({
   },
   historyTabsRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     gap: 8,
     marginBottom: 12,
   },
@@ -1912,6 +1938,7 @@ const styles = StyleSheet.create({
   },
   ledgerInfoCol: {
     flex: 1,
+    minWidth: 0,
     gap: 3,
   },
   ledgerTitle: {
@@ -1926,6 +1953,7 @@ const styles = StyleSheet.create({
   },
   ledgerAmountCol: {
     alignItems: 'flex-end',
+    flexShrink: 0,
     gap: 2,
   },
   ledgerAmountText: {
@@ -2170,7 +2198,7 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   confirmSettleBtn: {
-    height: 48,
+    minHeight: 48,
     borderRadius: 14,
     overflow: 'hidden',
   },
@@ -2178,6 +2206,8 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontFamily: 'Urbanist-Bold',
     color: '#FFFFFF',
+    flexShrink: 1,
+    textAlign: 'center',
   },
   // Deposit Modal Styles
   depositAmountTextInput: {
@@ -2194,6 +2224,7 @@ const styles = StyleSheet.create({
   },
   quickChipsRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     gap: 6,
     marginBottom: 12,
   },

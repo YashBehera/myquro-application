@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
@@ -10,11 +10,25 @@ import {
   StatusBar,
   KeyboardAvoidingView,
   Platform,
+  Share,
+  Alert,
 } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useRider } from '@/context/RiderContext';
+
+interface ReferralEntry {
+  id: string;
+  name: string;
+  phone: string;
+  city: string;
+  createdAt: string;
+  status: 'Invited';
+}
+
+const REFERRALS_STORAGE_KEY = '@rider_referrals';
 
 export default function ReferScreen() {
   const router = useRouter();
@@ -23,6 +37,71 @@ export default function ReferScreen() {
   const [contactNumber, setContactNumber] = useState('');
   const [contactName, setContactName] = useState('');
   const [cityName, setCityName] = useState(driverProfile.city || '');
+  const [referrals, setReferrals] = useState<ReferralEntry[]>([]);
+
+  useEffect(() => {
+    if (!cityName && driverProfile.city) {
+      setCityName(driverProfile.city);
+    }
+  }, [driverProfile.city]);
+
+  useEffect(() => {
+    AsyncStorage.getItem(REFERRALS_STORAGE_KEY)
+      .then((raw) => {
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed)) setReferrals(parsed);
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  const referralCode = driverProfile.deId || driverProfile.id || '';
+
+  const handleReferNow = async () => {
+    const cleanPhone = contactNumber.replace(/\D/g, '');
+    if (cleanPhone.length < 10) {
+      Alert.alert('Invalid Number', "Please enter your friend's 10-digit mobile number.");
+      return;
+    }
+    if (!contactName.trim()) {
+      Alert.alert('Name Required', "Please enter your friend's name.");
+      return;
+    }
+    const targetCity = cityName.trim() || driverProfile.city || 'your city';
+    const codeText = referralCode ? ` Use my referral ID: ${referralCode}.` : '';
+    const message = `Hey ${contactName.trim()}, join MyQuro Rider in ${targetCity} and start earning on every delivery!${codeText}`;
+
+    try {
+      await Share.share({ message });
+      const newEntry: ReferralEntry = {
+        id: `ref_${Date.now()}`,
+        name: contactName.trim(),
+        phone: cleanPhone.slice(-10),
+        city: targetCity,
+        createdAt: new Date().toISOString(),
+        status: 'Invited',
+      };
+      const updated = [newEntry, ...referrals];
+      setReferrals(updated);
+      await AsyncStorage.setItem(REFERRALS_STORAGE_KEY, JSON.stringify(updated));
+      setContactNumber('');
+      setContactName('');
+    } catch {
+      // Share dismissed
+    }
+  };
+
+  const handleShareInviteLink = async () => {
+    const codeText = referralCode ? ` Use my referral ID: ${referralCode}.` : '';
+    try {
+      await Share.share({
+        message: `Join MyQuro Rider and start earning on every delivery!${codeText}`,
+      });
+    } catch {
+      // Ignored
+    }
+  };
 
   const handleBack = () => {
     if (router.canGoBack()) {
@@ -102,31 +181,23 @@ export default function ReferScreen() {
 
           {/* Input 3: Friend's city name */}
           <View style={styles.cityInputBox}>
-            <View style={styles.cityTextGroup}>
+            <View style={[styles.cityTextGroup, { flex: 1, paddingRight: 10 }]}>
               <Text style={styles.cityLabel}>Friend's city name</Text>
-              <Text style={styles.cityValueText}>{cityName}</Text>
+              <TextInput
+                style={styles.cityValueText}
+                placeholder="Enter friend's city"
+                placeholderTextColor="#666666"
+                value={cityName}
+                onChangeText={setCityName}
+              />
             </View>
             <Ionicons name="navigate" size={20} color="#F2CA50" />
           </View>
 
           {/* Refer Now CTA Button */}
-          <TouchableOpacity style={styles.referNowBtn} activeOpacity={0.85}>
+          <TouchableOpacity style={styles.referNowBtn} activeOpacity={0.85} onPress={handleReferNow}>
             <Text style={styles.referNowBtnText}>Refer Now</Text>
           </TouchableOpacity>
-
-          {/* Winner Live Notification Box */}
-          <View style={styles.winnerNotifBox}>
-            <View style={styles.bellIconCircle}>
-              <Ionicons name="notifications" size={16} color="#F2CA50" />
-            </View>
-
-            <View style={styles.winnerTextBlock}>
-              <Text style={styles.winnerText}>
-                <Text style={styles.winnerName}>SABIR HOSSAIN</Text> won{' '}
-                <Text style={styles.winnerBonus}>₹10700</Text> bonus · 20 minutes ago
-              </Text>
-            </View>
-          </View>
         </View>
 
         {/* SECTION 2: YOUR REFERRALS */}
@@ -138,34 +209,69 @@ export default function ReferScreen() {
 
         {/* EXPANDED STEPPER & MEGAPHONE CARD */}
         <View style={styles.stepperContainerCard}>
-          <Text style={styles.emptyTitleText}>No referrals to show</Text>
-          <Text style={styles.emptySubtext}>Refer in 3 simple steps</Text>
-
-          {/* STEPPER LIST WITH VERTICAL TIMELINE LINE */}
-          <View style={styles.stepperWrapper}>
-            {/* Connecting Vertical Gold Line */}
-            <View style={styles.verticalTimelineLine} />
-
-            {stepsList.map((step, index) => {
-              const isLast = index === stepsList.length - 1;
-
-              return (
-                <View key={step.number} style={styles.stepItemRow}>
-                  {/* Circle Number */}
-                  <View style={styles.stepNumberCircle}>
-                    <Text style={styles.stepNumberText}>{step.number}</Text>
+          {referrals.length > 0 ? (
+            <View style={{ gap: 10, marginBottom: 14 }}>
+              {referrals.map((refItem) => (
+                <View
+                  key={refItem.id}
+                  style={{
+                    flexDirection: 'row',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    paddingVertical: 10,
+                    borderBottomWidth: 1,
+                    borderBottomColor: '#26221C',
+                  }}
+                >
+                  <View style={{ flex: 1, paddingRight: 10 }}>
+                    <Text style={{ color: '#FFFFFF', fontSize: 15, fontWeight: '700' }} numberOfLines={1}>
+                      {refItem.name}
+                    </Text>
+                    <Text style={{ color: '#A6A6A6', fontSize: 12, marginTop: 2 }} numberOfLines={1}>
+                      {refItem.phone} • {refItem.city}
+                    </Text>
                   </View>
-
-                  {/* Step Text */}
-                  <Text style={styles.stepText}>{step.text}</Text>
+                  <View
+                    style={{
+                      backgroundColor: 'rgba(242, 202, 80, 0.14)',
+                      paddingHorizontal: 10,
+                      paddingVertical: 4,
+                      borderRadius: 10,
+                    }}
+                  >
+                    <Text style={{ color: '#F2CA50', fontSize: 12, fontWeight: '700' }}>{refItem.status}</Text>
+                  </View>
                 </View>
-              );
-            })}
-          </View>
+              ))}
+            </View>
+          ) : (
+            <>
+              <Text style={styles.emptyTitleText}>No referrals to show</Text>
+              <Text style={styles.emptySubtext}>Refer in 3 simple steps</Text>
+
+              {/* STEPPER LIST WITH VERTICAL TIMELINE LINE */}
+              <View style={styles.stepperWrapper}>
+                {/* Connecting Vertical Gold Line */}
+                <View style={styles.verticalTimelineLine} />
+
+                {stepsList.map((step) => (
+                  <View key={step.number} style={styles.stepItemRow}>
+                    {/* Circle Number */}
+                    <View style={styles.stepNumberCircle}>
+                      <Text style={styles.stepNumberText}>{step.number}</Text>
+                    </View>
+
+                    {/* Step Text */}
+                    <Text style={styles.stepText}>{step.text}</Text>
+                  </View>
+                ))}
+              </View>
+            </>
+          )}
 
           {/* Bottom Row: Refer & Earn Now Button + 3D Megaphone Image */}
           <View style={styles.stepperBottomRow}>
-            <TouchableOpacity style={styles.referEarnSmallBtn} activeOpacity={0.85}>
+            <TouchableOpacity style={styles.referEarnSmallBtn} activeOpacity={0.85} onPress={handleShareInviteLink}>
               <Text style={styles.referEarnSmallBtnText}>Refer & Earn now</Text>
             </TouchableOpacity>
 

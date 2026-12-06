@@ -2314,6 +2314,71 @@ router.get("/rider/dashboard", requireAuth, async (req: any, res) => {
   }
 });
 
+// GET /api/delivery/rider/earnings-history?weekOffset=0
+router.get("/rider/earnings-history", requireAuth, async (req: any, res) => {
+  try {
+    const user = req.user;
+    const rawOffset = Number(req.query.weekOffset ?? 0);
+    const weekOffset = Number.isFinite(rawOffset) && rawOffset <= 0 ? Math.trunc(rawOffset) : 0;
+
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const diffToMon = (today.getDay() + 6) % 7;
+    const weekStart = new Date(today);
+    weekStart.setDate(today.getDate() - diffToMon + weekOffset * 7);
+    const weekEnd = new Date(weekStart);
+    weekEnd.setDate(weekStart.getDate() + 7);
+
+    const rows = await db
+      .select({
+        id: orderDeliveries.id,
+        orderId: orderDeliveries.orderId,
+        deliveryFee: orderDeliveries.deliveryFee,
+        distanceKm: orderDeliveries.distanceKm,
+        deliveredAt: orderDeliveries.updatedAt,
+        restaurantName: restaurants.restaurantName,
+        restaurantAddress: restaurants.restaurantAddress,
+        orderAmount: orders.grandTotal,
+      })
+      .from(orderDeliveries)
+      .innerJoin(orders, eq(orderDeliveries.orderId, orders.id))
+      .leftJoin(restaurants, eq(orders.restaurantId, restaurants.id))
+      .where(
+        and(
+          eq(orderDeliveries.riderId, user.id),
+          eq(orderDeliveries.status, "delivered"),
+          sql`${orderDeliveries.updatedAt} >= ${weekStart}`,
+          sql`${orderDeliveries.updatedAt} < ${weekEnd}`
+        )
+      )
+      .orderBy(desc(orderDeliveries.updatedAt));
+
+    const weekEarnings = rows.reduce((sum, r) => sum + Number(r.deliveryFee || 0), 0);
+
+    return res.status(200).json({
+      success: true,
+      weekOffset,
+      weekStart: weekStart.toISOString(),
+      weekEnd: weekEnd.toISOString(),
+      weekEarnings: Math.round(weekEarnings * 100) / 100,
+      tripCount: rows.length,
+      trips: rows.map((r) => ({
+        id: r.orderId,
+        deliveryId: r.id,
+        restaurantName: r.restaurantName || "Delivery Trip",
+        restaurantAddress: r.restaurantAddress || "",
+        distanceKm: Number(r.distanceKm || 0),
+        riderEarning: Number(r.deliveryFee || 0),
+        orderAmount: Number(r.orderAmount || 0),
+        deliveredAt: r.deliveredAt,
+      })),
+    });
+  } catch (err) {
+    console.error("❌ GET rider earnings-history error:", err);
+    return res.status(500).json({ message: "Failed to fetch weekly earnings history" });
+  }
+});
+
 // In-memory duty session tracker: riderId -> { currentSessionStart: number | null, todayLoggedSeconds: number, lastDate: string, sessions: any[] }
 const riderDutyStore = new Map<string, { currentSessionStart: number | null, todayLoggedSeconds: number, lastDate: string, sessions: any[] }>();
 
