@@ -9,6 +9,7 @@ import { IncomingRequestModal } from '@/components/IncomingRequestModal';
 import { BACKEND_URL } from '@/config';
 import { initBackendKeepAlive } from '@/utils/backendKeepAlive';
 import { ensureRiderNotificationChannels } from '@/services/pushNotifications';
+import '@/services/backgroundLocation';
 import {
   useFonts,
   Urbanist_400Regular,

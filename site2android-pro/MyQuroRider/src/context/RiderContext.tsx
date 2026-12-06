@@ -10,6 +10,11 @@ import {
   subscribeRiderNotifications,
   unregisterRiderPushToken,
 } from '../services/pushNotifications';
+import {
+  ACTIVE_ORDER_STORAGE_KEY,
+  startBackgroundLocationTracking,
+  stopBackgroundLocationTracking,
+} from '../services/backgroundLocation';
 
 export type TripStatus = 'NAVIGATING_TO_PICKUP' | 'ARRIVED_AT_PICKUP' | 'TRIP_IN_PROGRESS' | 'COMPLETED';
 
@@ -223,9 +228,21 @@ export const RiderProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     };
   }, [sessionToken, driverProfile?.id]);
 
+  // Persist activeTrip?.id so background location task can include orderId
+  useEffect(() => {
+    if (activeTrip?.id) {
+      AsyncStorage.setItem(ACTIVE_ORDER_STORAGE_KEY, String(activeTrip.id)).catch(() => {});
+    } else {
+      AsyncStorage.removeItem(ACTIVE_ORDER_STORAGE_KEY).catch(() => {});
+    }
+  }, [activeTrip?.id]);
+
   // Periodic background location streaming
   useEffect(() => {
-    if (!sessionToken || !isOnline) return;
+    if (!sessionToken || !isOnline) {
+      void stopBackgroundLocationTracking();
+      return;
+    }
 
     let locationSubscription: any = null;
 
@@ -233,6 +250,8 @@ export const RiderProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       try {
         let { status } = await Location.requestForegroundPermissionsAsync();
         if (status !== 'granted') return;
+
+        void startBackgroundLocationTracking();
 
         locationSubscription = await Location.watchPositionAsync(
           {
@@ -256,6 +275,7 @@ export const RiderProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       if (locationSubscription) {
         locationSubscription.remove();
       }
+      void stopBackgroundLocationTracking();
     };
   }, [sessionToken, isOnline, activeTrip?.id]);
 

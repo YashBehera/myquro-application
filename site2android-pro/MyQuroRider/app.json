@@ -10,7 +10,12 @@
     "userInterfaceStyle": "dark",
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.myquro.rider"
+      "bundleIdentifier": "com.myquro.rider",
+      "infoPlist": {
+        "UIBackgroundModes": [
+          "location"
+        ]
+      }
     },
     "android": {
       "package": "com.myquro.rider",
@@ -50,7 +55,9 @@
       [
         "expo-location",
         {
-          "locationAlwaysAndWhenInUsePermission": "Allow MyQuro Rider to access your location to show live pickup and dropoff routes."
+          "locationAlwaysAndWhenInUsePermission": "Allow MyQuro Rider to access your location to show live pickup and dropoff routes.",
+          "isAndroidBackgroundLocationEnabled": true,
+          "isAndroidForegroundServiceEnabled": true
         }
       ],
       "expo-font",
