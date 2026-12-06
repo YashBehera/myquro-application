@@ -180,7 +180,56 @@ export const CartScreen: React.FC<CartScreenProps> = ({
     return cartItems.reduce((sum, item) => sum + item.price * item.quantity, 0);
   }, [cartItems]);
 
-  const packagingFee = cartItems.length > 0 ? 20 : 0;
+  const [restaurantPkgConfig, setRestaurantPkgConfig] = useState<{
+    type: 'zero' | 'fixed' | 'item';
+    amount: number;
+  } | null>(null);
+
+  useEffect(() => {
+    if (!restaurantId) {
+      setRestaurantPkgConfig(null);
+      return;
+    }
+    let mounted = true;
+    fetch(`${BACKEND_URL}/api/restaurants/${restaurantId}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        const rest = data?.restaurant || data;
+        if (mounted && rest) {
+          const t = rest.packagingChargeType;
+          setRestaurantPkgConfig({
+            type: t === 'fixed' || t === 'item' ? t : 'zero',
+            amount: Number(rest.packagingChargeAmount || 0),
+          });
+        }
+      })
+      .catch(() => {});
+    return () => {
+      mounted = false;
+    };
+  }, [restaurantId]);
+
+  const packagingFee = useMemo(() => {
+    if (cartItems.length === 0) return 0;
+    const pkgType =
+      restaurantPkgConfig?.type ||
+      ((cartRestaurant as any)?.packagingChargeType as 'zero' | 'fixed' | 'item' | undefined) ||
+      'zero';
+    const pkgAmount =
+      restaurantPkgConfig?.amount ??
+      Number((cartRestaurant as any)?.packagingChargeAmount || 0);
+
+    if (pkgType === 'fixed') return Math.max(0, pkgAmount);
+    if (pkgType === 'item') {
+      if (itemTotal <= 0) return 0;
+      if (itemTotal <= 50) return 5;
+      if (itemTotal <= 150) return 7;
+      if (itemTotal <= 300) return 10;
+      if (itemTotal <= 500) return 15;
+      return 20;
+    }
+    return 0;
+  }, [cartItems.length, itemTotal, restaurantPkgConfig, cartRestaurant]);
   const { deliveryFee, platformFee, smallOrderFee } = useMemo(
     () =>
       calculateOrderFees({
@@ -481,7 +530,6 @@ export const CartScreen: React.FC<CartScreenProps> = ({
                     <Text style={[styles.itemPriceText, isDarkMode && styles.textWhite]}>
                       ₹{item.price * item.quantity}
                     </Text>
-                    <Text style={styles.savedPillText}>You saved ₹15</Text>
                   </View>
 
                   {/* Quantity adjusts */}

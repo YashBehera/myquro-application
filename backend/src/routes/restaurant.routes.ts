@@ -336,7 +336,9 @@ router.patch("/:id", requireAuth, async (req: any, res) => {
       email,
       website,
       cuisine,
-      defaultGstPercentage
+      defaultGstPercentage,
+      packagingChargeType,
+      packagingChargeAmount
     } = req.body;
     const user = req.user;
     const updatedAt = new Date();
@@ -374,6 +376,8 @@ router.patch("/:id", requireAuth, async (req: any, res) => {
         ...(website !== undefined && { website }),
         ...(cuisine !== undefined && { cuisine }),
         ...(defaultGstPercentage !== undefined && { defaultGstPercentage }),
+        ...(packagingChargeType !== undefined && { packagingChargeType }),
+        ...(packagingChargeAmount !== undefined && { packagingChargeAmount: Number(packagingChargeAmount) || 0 }),
         updatedAt,
       })
       .where(eq(restaurants.id, restaurantId))

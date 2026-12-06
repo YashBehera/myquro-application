@@ -66,6 +66,8 @@ export const restaurants = pgTable(
     snoozeReason: text("snooze_reason"),
     lastHeartbeatAt: timestamp("last_heartbeat_at"),
     defaultPrepTimeMinutes: integer("default_prep_time_minutes").default(20).notNull(),
+    packagingChargeType: text("packaging_charge_type").default("zero").notNull(),
+    packagingChargeAmount: integer("packaging_charge_amount").default(0).notNull(),
     companyId: text("company_id"),
     latitude: real("latitude"),
     longitude: real("longitude"),

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
@@ -12,12 +12,14 @@ import {
   StatusBar,
   Modal,
   Alert,
+  ActivityIndicator,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
+import { apiClient } from '../services/apiClient';
 
 const ALL_SUGGESTED_CUISINES = [
   // Popular & Common
@@ -157,29 +159,56 @@ export default function MenuSetupScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
 
+  const [restaurantId, setRestaurantId] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+
   // Form State
   const [posOption, setPosOption] = useState<'no' | 'yes' | null>('no');
   const [selectedPosProvider, setSelectedPosProvider] = useState<string>('PetPooja');
   const [customPosName, setCustomPosName] = useState<string>('');
 
   const [foodType, setFoodType] = useState<'veg' | 'both' | null>('both');
-  const [cuisines, setCuisines] = useState<string[]>(['Chinese', 'North Indian']);
+  const [cuisines, setCuisines] = useState<string[]>([]);
 
   // Cuisine Modal & Search State
   const [isCuisineModalVisible, setIsCuisineModalVisible] = useState(false);
   const [cuisineSearchQuery, setCuisineSearchQuery] = useState('');
 
   // Cost for Two State
-  const [costForTwo, setCostForTwo] = useState('350');
+  const [costForTwo, setCostForTwo] = useState('');
 
   // Menu Uploads State
   const [menuPhotos, setMenuPhotos] = useState<string[]>([]);
 
-  // Packaging Charges State (Default: 'item' / 'fixed' / 'zero')
-  const [packagingType, setPackagingType] = useState<'zero' | 'fixed' | 'item'>(
-    'item'
-  );
-  const [fixedPackagingAmount, setFixedPackagingAmount] = useState('15');
+  // Packaging Charges State
+  const [packagingType, setPackagingType] = useState<'zero' | 'fixed' | 'item'>('zero');
+  const [fixedPackagingAmount, setFixedPackagingAmount] = useState('0');
+
+  useEffect(() => {
+    let mounted = true;
+    (async () => {
+      try {
+        const res = await apiClient.get('/restaurants/my-restaurant');
+        const rest = res.data?.restaurant || res.data;
+        if (!mounted || !rest) return;
+        if (rest.id) setRestaurantId(rest.id);
+        if (Array.isArray(rest.cuisine) && rest.cuisine.length > 0) {
+          setCuisines(rest.cuisine);
+        }
+        if (rest.packagingChargeType && ['zero', 'fixed', 'item'].includes(rest.packagingChargeType)) {
+          setPackagingType(rest.packagingChargeType);
+        }
+        if (rest.packagingChargeAmount !== undefined && rest.packagingChargeAmount !== null) {
+          setFixedPackagingAmount(String(rest.packagingChargeAmount));
+        }
+      } catch (e) {
+        console.warn('Failed to load menu setup:', e);
+      }
+    })();
+    return () => {
+      mounted = false;
+    };
+  }, []);
 
   // Validation Errors
   const [errors, setErrors] = useState<{ [key: string]: string }>({});
@@ -269,14 +298,6 @@ export default function MenuSetupScreen() {
       newErrors.cuisines = 'Please add at least one cuisine you serve';
     }
 
-    if (!costForTwo.trim()) {
-      newErrors.cost = 'Please enter approximate cost for two';
-    }
-
-    if (menuPhotos.length === 0) {
-      newErrors.menuPhotos = 'Please upload at least one menu card photo or file';
-    }
-
     if (!packagingType) {
       newErrors.packaging = 'Please select your packaging charge model';
     } else if (packagingType === 'fixed' && !fixedPackagingAmount.trim()) {
@@ -287,14 +308,29 @@ export default function MenuSetupScreen() {
     return Object.keys(newErrors).length === 0;
   };
 
-  const handleProceed = () => {
-    if (validateForm()) {
-      // Proceed to Step 4 (Partner Contract) on onboarding steps timeline
-      router.push({
-        pathname: '/onboarding-steps',
-        params: { step: '4' },
-      });
+  const handleProceed = async () => {
+    if (!validateForm()) return;
+    if (restaurantId) {
+      setSaving(true);
+      try {
+        await apiClient.put(`/restaurants/${restaurantId}`, {
+          cuisine: cuisines,
+          packagingChargeType: packagingType,
+          packagingChargeAmount: packagingType === 'fixed' ? Number(fixedPackagingAmount) || 0 : 0,
+        });
+      } catch (e) {
+        console.warn('Error saving menu setup:', e);
+        Alert.alert('Save Failed', 'Could not save menu setup to server. Please try again.');
+        setSaving(false);
+        return;
+      } finally {
+        setSaving(false);
+      }
     }
+    router.push({
+      pathname: '/onboarding-steps',
+      params: { step: '4' },
+    });
   };
 
   return (

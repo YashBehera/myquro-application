@@ -14,6 +14,7 @@ import {
   Animated,
   Platform,
   TextInput,
+  Linking,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -442,30 +443,6 @@ export default function RestaurantDashboard() {
             <View style={[styles.statusDot, isOnline ? styles.dotOnline : styles.dotOffline]} />
             <Text style={styles.statusText}>{isOnline ? 'Online' : 'Offline'}</Text>
           </TouchableOpacity>
-
-          <TouchableOpacity
-            onPress={handleToggleAutoAccept}
-            activeOpacity={0.8}
-            style={[
-              styles.autoAcceptPill, 
-              autoAcceptEnabled ? styles.autoAcceptPillActive : styles.autoAcceptPillInactive
-            ]}
-          >
-            <Ionicons 
-              name="flash" 
-              size={12} 
-              color={autoAcceptEnabled ? "#1A1300" : "#A6A6A6"} 
-              style={{ marginRight: 4 }} 
-            />
-            <Text 
-              style={[
-                styles.autoAcceptPillText, 
-                autoAcceptEnabled ? styles.autoAcceptTextActive : styles.autoAcceptTextInactive
-              ]}
-            >
-              {autoAcceptEnabled ? 'Auto-Accept' : 'Manual'}
-            </Text>
-          </TouchableOpacity>
         </View>
 
         {/* Right Controls: HELP & SETTINGS */}
@@ -817,10 +794,14 @@ export default function RestaurantDashboard() {
                   </View>
 
                   {order.cookingInstruction ? (
-                    <View style={{ backgroundColor: '#1C1A14', padding: 8, borderRadius: 8, marginVertical: 6, borderWidth: 1, borderColor: '#332A15' }}>
-                      <Text style={{ fontSize: 11, color: '#DEA430', fontFamily: 'Urbanist-Bold' }}>
-                        🍳 Chef Note: <Text style={{ color: '#DDD', fontFamily: 'Urbanist-Regular' }}>{order.cookingInstruction}</Text>
-                      </Text>
+                    <View style={styles.chefNoteCard}>
+                      <View style={styles.chefNoteIconWrap}>
+                        <Ionicons name="restaurant-outline" size={14} color="#F2CA50" />
+                      </View>
+                      <View style={{ flex: 1, minWidth: 0 }}>
+                        <Text style={styles.chefNoteLabel}>CHEF NOTE</Text>
+                        <Text style={styles.chefNoteText}>{order.cookingInstruction}</Text>
+                      </View>
                     </View>
                   ) : null}
 
@@ -845,32 +826,50 @@ export default function RestaurantDashboard() {
                                   ? 'checkmark-circle'
                                   : 'bicycle'
                               }
-                              size={13}
-                              color="#000000"
+                              size={16}
+                              color="#F2CA50"
                             />
                           </View>
-                          <View style={{ flex: 1 }}>
-                            <Text style={styles.deliveryRiderTitle}>
-                              Delivery Partner <Text style={styles.deliveryRiderHighlight}>{order.riderName}</Text>{' '}
-                              {order.deliveryStatus === 'arrived_at_store'
-                                ? 'has arrived at restaurant'
-                                : order.deliveryStatus === 'picked_up' || order.status === 'Picked up'
-                                ? 'picked up order • Out for delivery'
-                                : order.status === 'Ready'
-                                ? 'is assigned • Awaiting food handover'
-                                : 'is assigned • On the way to store'}
+                          <View style={{ flex: 1, minWidth: 0 }}>
+                            <Text style={styles.deliveryPartnerLabel}>DELIVERY PARTNER</Text>
+                            <Text style={styles.deliveryRiderTitle} numberOfLines={2}>
+                              <Text style={styles.deliveryRiderHighlight}>{order.riderName}</Text>
+                              {'  •  '}
+                              <Text style={styles.deliveryRiderStatusText}>
+                                {order.deliveryStatus === 'arrived_at_store'
+                                  ? 'Arrived at store'
+                                  : order.deliveryStatus === 'picked_up' || order.status === 'Picked up'
+                                  ? 'Out for delivery'
+                                  : order.status === 'Ready'
+                                  ? 'Awaiting handover'
+                                  : 'On the way to store'}
+                              </Text>
                             </Text>
-                            {order.riderPhone ? (
-                              <Text style={styles.deliveryRiderPhone}>📞 {order.riderPhone}</Text>
-                            ) : null}
                           </View>
+                          {order.riderPhone ? (
+                            <TouchableOpacity
+                              style={styles.deliveryCallBtn}
+                              activeOpacity={0.8}
+                              onPress={() => Linking.openURL(`tel:${order.riderPhone!.replace(/\s+/g, '')}`)}
+                            >
+                              <Ionicons name="call" size={14} color="#F2CA50" />
+                            </TouchableOpacity>
+                          ) : null}
                         </View>
                       ) : (
                         <View style={[styles.deliveryStatusBadge, styles.deliverySearchingBadge]}>
-                          <Ionicons name="sync-outline" size={14} color="#F2CA50" />
-                          <Text style={styles.deliverySearchingText}>
-                            Delivery Partner is being assigned...
-                          </Text>
+                          <View style={styles.riderAvatarMini}>
+                            <Ionicons name="radio-outline" size={16} color="#F2CA50" />
+                          </View>
+                          <View style={{ flex: 1, minWidth: 0 }}>
+                            <Text style={styles.deliveryPartnerLabel}>DELIVERY PARTNER</Text>
+                            <Text style={styles.deliverySearchingText} numberOfLines={1}>
+                              Finding nearby rider...
+                            </Text>
+                          </View>
+                          <View style={styles.dispatchingPill}>
+                            <Text style={styles.dispatchingPillText}>DISPATCHING</Text>
+                          </View>
                         </View>
                       )}
                     </View>
@@ -980,11 +979,11 @@ export default function RestaurantDashboard() {
 
                           {/* Mark as Ready Button */}
                           <TouchableOpacity
-                            activeOpacity={0.8}
+                            activeOpacity={0.85}
                             style={styles.prepareBtn}
                             onPress={() => updateOrderStatus(order.id, 'Ready')}
                           >
-                            <Ionicons name="checkmark-circle-outline" size={16} color="#FFFFFF" style={{ marginRight: 6 }} />
+                            <Ionicons name="checkmark-circle" size={17} color="#0E0C0A" style={{ marginRight: 6 }} />
                             <Text style={styles.prepareBtnText}>Mark as Ready</Text>
                           </TouchableOpacity>
                         </View>
@@ -998,19 +997,21 @@ export default function RestaurantDashboard() {
                           style={styles.readyBtn}
                           onPress={() => {
                             setVerifyingHandoverOrder(order);
-                            setHandoverOtpInput(order.handoverOtp || '4892');
+                            setHandoverOtpInput(order.handoverOtp || '');
                           }}
                         >
                           <Ionicons name="key-outline" size={16} color="#0E0C0A" style={{ marginRight: 6 }} />
                           <Text style={styles.readyBtnText}>Verify OTP & Complete Pickup</Text>
                         </TouchableOpacity>
 
-                        <View style={styles.dashboardCardOtpBanner}>
-                          <Ionicons name="shield-checkmark" size={13} color="#E8C547" />
-                          <Text style={styles.dashboardCardOtpText}>
-                            Pickup Handover OTP: <Text style={styles.dashboardCardOtpVal}>{order.handoverOtp || '4892'}</Text>
-                          </Text>
-                        </View>
+                        {order.handoverOtp ? (
+                          <View style={styles.dashboardCardOtpBanner}>
+                            <Ionicons name="shield-checkmark" size={13} color="#F2CA50" />
+                            <Text style={styles.dashboardCardOtpText}>
+                              Pickup Handover OTP: <Text style={styles.dashboardCardOtpVal}>{order.handoverOtp}</Text>
+                            </Text>
+                          </View>
+                        ) : null}
                       </View>
                     )}
 
@@ -1836,7 +1837,7 @@ export default function RestaurantDashboard() {
 
             <View style={styles.handoverOtpDisplayCard}>
               <Text style={styles.handoverOtpDisplayLabel}>Expected 4-Digit Handover Code</Text>
-              <Text style={styles.handoverOtpDisplayVal}>{verifyingHandoverOrder?.handoverOtp || '4892'}</Text>
+              <Text style={styles.handoverOtpDisplayVal}>{verifyingHandoverOrder?.handoverOtp || '----'}</Text>
               <Text style={styles.handoverOtpDisplayHint}>Ask the delivery partner or customer for this code</Text>
             </View>
 
@@ -1865,7 +1866,7 @@ export default function RestaurantDashboard() {
                 activeOpacity={0.88}
                 onPress={async () => {
                   if (verifyingHandoverOrder) {
-                    const code = handoverOtpInput.trim() || verifyingHandoverOrder.handoverOtp || '4892';
+                    const code = handoverOtpInput.trim() || verifyingHandoverOrder.handoverOtp || '';
                     const success = await verifyHandover(verifyingHandoverOrder.id, code);
                     if (success) {
                       setVerifyingHandoverOrder(null);
@@ -2425,28 +2426,59 @@ const styles = StyleSheet.create({
     fontSize: 11,
   },
   deliveryAssignedBadge: {
-    backgroundColor: 'rgba(16, 185, 129, 0.08)',
-    borderColor: 'rgba(16, 185, 129, 0.3)',
+    backgroundColor: '#141210',
+    borderColor: '#2E2923',
+    borderRadius: 14,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    gap: 10,
   },
   riderAvatarMini: {
-    width: 22,
-    height: 22,
-    borderRadius: 11,
-    backgroundColor: '#10B981',
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: '#1F1C17',
+    borderWidth: 1,
+    borderColor: 'rgba(242, 202, 80, 0.35)',
     alignItems: 'center',
     justifyContent: 'center',
+    flexShrink: 0,
+  },
+  deliveryPartnerLabel: {
+    fontSize: 9.5,
+    fontFamily: 'Urbanist-Bold',
+    fontWeight: '700',
+    color: '#8D8D8D',
+    letterSpacing: 0.8,
+    marginBottom: 2,
   },
   deliveryRiderTitle: {
-    fontSize: 12,
+    fontSize: 13,
     fontFamily: 'Urbanist-SemiBold',
     fontWeight: '600',
-    color: '#E0E0E0',
-    lineHeight: 16,
+    color: '#EAE1D4',
+    lineHeight: 17,
   },
   deliveryRiderHighlight: {
     fontFamily: 'Urbanist-Bold',
-    fontWeight: '800',
-    color: '#10B981',
+    fontWeight: '700',
+    color: '#FFFFFF',
+  },
+  deliveryRiderStatusText: {
+    fontFamily: 'Urbanist-SemiBold',
+    fontSize: 12,
+    color: '#F2CA50',
+  },
+  deliveryCallBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: '#1F1C17',
+    borderWidth: 1,
+    borderColor: 'rgba(242, 202, 80, 0.4)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
   },
   deliveryRiderPhone: {
     fontSize: 11,
@@ -2454,16 +2486,74 @@ const styles = StyleSheet.create({
     color: '#94A3B8',
     marginTop: 1,
   },
-  deliverySearchingBadge: {
-    backgroundColor: 'rgba(242, 202, 80, 0.08)',
+  chefNoteCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#141210',
+    borderWidth: 1,
+    borderColor: '#2E2923',
+    borderLeftWidth: 3,
+    borderLeftColor: '#F2CA50',
+    borderRadius: 12,
+    paddingVertical: 9,
+    paddingHorizontal: 11,
+    marginVertical: 6,
+    gap: 10,
+  },
+  chefNoteIconWrap: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    backgroundColor: '#1F1C17',
+    borderWidth: 1,
     borderColor: 'rgba(242, 202, 80, 0.3)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+  },
+  chefNoteLabel: {
+    fontSize: 9.5,
+    fontFamily: 'Urbanist-Bold',
+    fontWeight: '700',
+    color: '#F2CA50',
+    letterSpacing: 0.8,
+    marginBottom: 1,
+  },
+  chefNoteText: {
+    fontSize: 12.5,
+    fontFamily: 'Urbanist-Medium',
+    color: '#EAE1D4',
+    lineHeight: 17,
+  },
+  deliverySearchingBadge: {
+    backgroundColor: '#141210',
+    borderColor: '#2E2923',
+    borderRadius: 14,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    gap: 10,
   },
   deliverySearchingText: {
-    fontSize: 12,
+    fontSize: 13,
     fontFamily: 'Urbanist-SemiBold',
     fontWeight: '600',
+    color: '#EAE1D4',
+  },
+  dispatchingPill: {
+    backgroundColor: 'rgba(242, 202, 80, 0.12)',
+    borderWidth: 1,
+    borderColor: 'rgba(242, 202, 80, 0.35)',
+    borderRadius: 8,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    flexShrink: 0,
+  },
+  dispatchingPillText: {
+    fontSize: 9.5,
+    fontFamily: 'Urbanist-Bold',
+    fontWeight: '700',
     color: '#F2CA50',
-    flex: 1,
+    letterSpacing: 0.6,
   },
   totalRow: {
     flexDirection: 'row',
@@ -2598,30 +2688,31 @@ const styles = StyleSheet.create({
 
   prepareBtn: {
     flex: 1,
-    backgroundColor: '#1E6FBF',
+    backgroundColor: '#F2CA50',
     borderRadius: 12,
-    paddingVertical: 11,
+    paddingVertical: 12,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
   },
   prepareBtnText: {
     fontFamily: 'Urbanist-Bold',
-    fontSize: 13,
-    color: '#FFFFFF',
+    fontWeight: '700',
+    fontSize: 13.5,
+    color: '#0E0C0A',
   },
   readyBtn: {
     flex: 1,
     backgroundColor: '#F2CA50',
     borderRadius: 12,
-    paddingVertical: 11,
+    paddingVertical: 12,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
   },
   readyBtnText: {
     fontFamily: 'Urbanist-Bold',
-    fontSize: 13,
+    fontSize: 13.5,
     color: '#0E0C0A',
   },
   completedBadge: {
@@ -2629,16 +2720,16 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'rgba(22, 163, 74, 0.08)',
+    backgroundColor: '#141210',
     borderRadius: 12,
-    paddingVertical: 10,
+    paddingVertical: 11,
     borderWidth: 1,
-    borderColor: 'rgba(22, 163, 74, 0.25)',
+    borderColor: '#26221C',
   },
   completedBadgeText: {
     fontFamily: 'Urbanist-Bold',
-    fontSize: 12,
-    color: '#16A34A',
+    fontSize: 12.5,
+    color: '#10B981',
     marginLeft: 6,
   },
 

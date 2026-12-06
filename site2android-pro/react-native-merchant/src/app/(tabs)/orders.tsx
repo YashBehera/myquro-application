@@ -11,6 +11,7 @@ import {
   Modal,
   TextInput,
   Image,
+  Linking,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -50,10 +51,10 @@ export default function LiveOrdersTabScreen() {
   const formatPlacedTime = (timestamp: string) => {
     try {
       const d = new Date(timestamp);
-      if (isNaN(d.getTime())) return '11:03 AM';
+      if (isNaN(d.getTime())) return '';
       return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: true });
     } catch {
-      return '11:03 AM';
+      return '';
     }
   };
 
@@ -73,9 +74,15 @@ export default function LiveOrdersTabScreen() {
         {/* Header Bar */}
         <View style={styles.headerBar}>
           <View style={styles.headerTitleContainer}>
-            <Text style={styles.headerTitle}>Live Kitchen Queue</Text>
-            <Text style={styles.headerSubtitle}>
-              Real-time orders, preparation timers & dispatch
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <Text style={styles.headerTitle} numberOfLines={1}>Live Kitchen Queue</Text>
+              <View style={styles.liveDotPill}>
+                <View style={styles.liveDot} />
+                <Text style={styles.liveDotText}>LIVE</Text>
+              </View>
+            </View>
+            <Text style={styles.headerSubtitle} numberOfLines={1}>
+              Real-time orders, prep timers & dispatch
             </Text>
           </View>
           <TouchableOpacity
@@ -83,7 +90,7 @@ export default function LiveOrdersTabScreen() {
             style={styles.historyBtn}
             activeOpacity={0.75}
           >
-            <Ionicons name="time-outline" size={17} color="#F2CA50" style={{ marginRight: 5 }} />
+            <Ionicons name="time-outline" size={16} color="#F2CA50" style={{ marginRight: 5 }} />
             <Text style={styles.historyBtnText}>History</Text>
           </TouchableOpacity>
         </View>
@@ -186,10 +193,13 @@ export default function LiveOrdersTabScreen() {
                     {/* Cooking Instruction (if present) */}
                     {order.cookingInstruction ? (
                       <View style={styles.cookingInstructionBox}>
-                        <Ionicons name="chatbubble-ellipses-outline" size={13} color="#F2CA50" style={{ marginRight: 6 }} />
-                        <Text style={styles.cookingInstructionText} numberOfLines={2}>
-                          {order.cookingInstruction}
-                        </Text>
+                        <View style={styles.chefNoteIconWrap}>
+                          <Ionicons name="restaurant-outline" size={14} color="#F2CA50" />
+                        </View>
+                        <View style={{ flex: 1, minWidth: 0 }}>
+                          <Text style={styles.chefNoteLabel}>CHEF NOTE</Text>
+                          <Text style={styles.cookingInstructionText}>{order.cookingInstruction}</Text>
+                        </View>
                       </View>
                     ) : null}
 
@@ -199,44 +209,57 @@ export default function LiveOrdersTabScreen() {
                         <View style={styles.riderIconBox}>
                           <Ionicons
                             name={
-                              order.deliveryStatus === 'arrived_at_store'
+                              order.status === 'New' || !order.riderName || order.deliveryStatus === 'unassigned' || order.deliveryStatus === 'offered'
+                                ? 'radio-outline'
+                                : order.deliveryStatus === 'arrived_at_store'
                                 ? 'location'
                                 : order.deliveryStatus === 'picked_up' || order.status === 'Picked up'
                                 ? 'checkmark-circle'
                                 : 'bicycle'
                             }
-                            size={19}
-                            color={order.deliveryStatus === 'arrived_at_store' ? '#10B981' : '#8E97A6'}
+                            size={17}
+                            color="#F2CA50"
                           />
                         </View>
                         <View style={styles.riderTextColumn}>
-                          {order.status === 'New' || !order.riderName || order.deliveryStatus === 'unassigned' || order.deliveryStatus === 'offered' ? (
-                            <>
-                              <Text style={styles.riderPrimaryText}>
-                                Delivery rider is yet to be assigned
-                              </Text>
-                              <Text style={styles.riderSecondaryText}>
-                                Accept to dispatch
-                              </Text>
-                            </>
+                          <Text style={styles.deliveryPartnerLabel}>DELIVERY PARTNER</Text>
+                          {order.status === 'New' ? (
+                            <Text style={styles.riderPrimaryText}>
+                              Awaiting acceptance <Text style={styles.riderSecondaryInline}>• Accept to dispatch</Text>
+                            </Text>
+                          ) : !order.riderName || order.deliveryStatus === 'unassigned' || order.deliveryStatus === 'offered' ? (
+                            <Text style={styles.riderPrimaryText}>Finding nearby rider...</Text>
                           ) : (
-                            <>
-                              <Text style={styles.riderPrimaryText}>
-                                Delivery Partner <Text style={styles.riderNameHighlight}>{order.riderName}</Text>
-                              </Text>
-                              <Text style={styles.riderSecondaryText}>
+                            <Text style={styles.riderPrimaryText} numberOfLines={2}>
+                              <Text style={styles.riderNameHighlight}>{order.riderName}</Text>
+                              {'  •  '}
+                              <Text style={styles.riderStatusAccent}>
                                 {order.deliveryStatus === 'arrived_at_store'
-                                  ? '🟢 Arrived at Restaurant (Waiting for Food)'
+                                  ? 'Arrived at store'
                                   : order.deliveryStatus === 'picked_up' || order.status === 'Picked up'
-                                  ? 'Picked up order • Out for delivery'
+                                  ? 'Out for delivery'
                                   : order.status === 'Ready'
-                                  ? 'Assigned • Awaiting food pickup'
-                                  : `On the way • ETA ${order.etaMinutes || 4} mins`}
+                                  ? 'Awaiting handover'
+                                  : order.etaMinutes
+                                  ? `On the way (${order.etaMinutes}m)`
+                                  : 'On the way to store'}
                               </Text>
-                            </>
+                            </Text>
                           )}
                         </View>
-                        <Ionicons name="chevron-forward" size={17} color="#7E8492" />
+                        {order.status !== 'New' && (!order.riderName || order.deliveryStatus === 'unassigned' || order.deliveryStatus === 'offered') ? (
+                          <View style={styles.dispatchingPill}>
+                            <Text style={styles.dispatchingPillText}>DISPATCHING</Text>
+                          </View>
+                        ) : order.riderPhone ? (
+                          <TouchableOpacity
+                            style={styles.deliveryCallBtn}
+                            activeOpacity={0.8}
+                            onPress={() => Linking.openURL(`tel:${order.riderPhone!.replace(/\s+/g, '')}`)}
+                          >
+                            <Ionicons name="call" size={14} color="#F2CA50" />
+                          </TouchableOpacity>
+                        ) : null}
                       </View>
                     )}
 
@@ -251,7 +274,7 @@ export default function LiveOrdersTabScreen() {
                                 order.status === 'New'
                                   ? '#F2CA50'
                                   : order.status === 'Preparing'
-                                  ? '#3B82F6'
+                                  ? '#F2CA50'
                                   : '#10B981',
                             },
                           ]}
@@ -261,11 +284,14 @@ export default function LiveOrdersTabScreen() {
                             styles.statusPill,
                             {
                               backgroundColor:
-                                order.status === 'New'
-                                  ? '#242013'
-                                  : order.status === 'Preparing'
-                                  ? '#131F33'
-                                  : '#12291E',
+                                order.status === 'Ready'
+                                  ? 'rgba(16, 185, 129, 0.14)'
+                                  : 'rgba(242, 202, 80, 0.14)',
+                              borderWidth: 1,
+                              borderColor:
+                                order.status === 'Ready'
+                                  ? 'rgba(16, 185, 129, 0.3)'
+                                  : 'rgba(242, 202, 80, 0.3)',
                             },
                           ]}
                         >
@@ -273,12 +299,7 @@ export default function LiveOrdersTabScreen() {
                             style={[
                               styles.statusPillText,
                               {
-                                color:
-                                  order.status === 'New'
-                                    ? '#F2CA50'
-                                    : order.status === 'Preparing'
-                                    ? '#3B82F6'
-                                    : '#10B981',
+                                color: order.status === 'Ready' ? '#10B981' : '#F2CA50',
                               },
                             ]}
                           >
@@ -333,18 +354,18 @@ export default function LiveOrdersTabScreen() {
                       </View>
                     </View>
 
-                    {/* Prominent Swiggy Handover OTP Pill on Card */}
-                    {(order.status === 'Ready' || order.status === 'Preparing') && (
+                    {/* Prominent Handover OTP Pill on Card */}
+                    {(order.status === 'Ready' || order.status === 'Preparing') && order.handoverOtp ? (
                       <View style={styles.cardOtpBanner}>
                         <View style={styles.cardOtpLeft}>
                           <Ionicons name="shield-checkmark" size={15} color="#F2CA50" />
                           <Text style={styles.cardOtpLabel}>Pickup Handover OTP:</Text>
                         </View>
                         <View style={styles.cardOtpPill}>
-                          <Text style={styles.cardOtpCode}>{order.handoverOtp || '4892'}</Text>
+                          <Text style={styles.cardOtpCode}>{order.handoverOtp}</Text>
                         </View>
                       </View>
-                    )}
+                    ) : null}
                   </View>
                 );
               })}
@@ -388,7 +409,7 @@ export default function LiveOrdersTabScreen() {
 
             <View style={styles.expectedOtpCard}>
               <Text style={styles.expectedOtpLabel}>Required 4-Digit Handover Code</Text>
-              <Text style={styles.expectedOtpNumber}>{verifyingOrder?.handoverOtp || '4892'}</Text>
+              <Text style={styles.expectedOtpNumber}>{verifyingOrder?.handoverOtp || '----'}</Text>
               <Text style={styles.expectedOtpHint}>Ask the delivery partner or customer for this code</Text>
             </View>
 
@@ -419,7 +440,7 @@ export default function LiveOrdersTabScreen() {
                 activeOpacity={0.85}
                 onPress={async () => {
                   if (verifyingOrder) {
-                    const code = otpInput.trim() || verifyingOrder.handoverOtp || '4892';
+                    const code = otpInput.trim() || verifyingOrder.handoverOtp || '';
                     const success = await verifyHandover(verifyingOrder.id, code);
                     if (success) {
                       setVerifyingOrder(null);
@@ -443,7 +464,7 @@ export default function LiveOrdersTabScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#0D0E11',
+    backgroundColor: '#0E0C0A',
   },
   safeArea: {
     flex: 1,
@@ -455,38 +476,65 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingTop: 10,
     paddingBottom: 14,
-    backgroundColor: '#0D0E11',
+    backgroundColor: '#0E0C0A',
   },
   headerTitleContainer: {
     flex: 1,
+    minWidth: 0,
+    paddingRight: 10,
   },
   headerTitle: {
     fontFamily: 'Urbanist-Bold',
-    fontSize: 24,
+    fontSize: 22,
     fontWeight: '800',
     color: '#FFFFFF',
     letterSpacing: -0.3,
   },
+  liveDotPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(16, 185, 129, 0.14)',
+    borderWidth: 1,
+    borderColor: 'rgba(16, 185, 129, 0.3)',
+    borderRadius: 10,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    gap: 4,
+  },
+  liveDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: '#10B981',
+  },
+  liveDotText: {
+    fontFamily: 'Urbanist-Bold',
+    fontSize: 9.5,
+    fontWeight: '700',
+    color: '#10B981',
+    letterSpacing: 0.6,
+  },
   headerSubtitle: {
     fontFamily: 'Urbanist-Medium',
-    fontSize: 13,
+    fontSize: 12.5,
     fontWeight: '500',
-    color: '#7E8492',
+    color: '#A6A6A6',
     marginTop: 3,
   },
   historyBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#151410',
+    backgroundColor: '#191715',
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: '#73571A',
-    paddingHorizontal: 14,
+    borderColor: '#F2CA50',
+    paddingHorizontal: 12,
     paddingVertical: 8,
+    flexShrink: 0,
   },
   historyBtnText: {
     fontFamily: 'Urbanist-Bold',
-    fontSize: 13.5,
+    fontSize: 13,
     fontWeight: '700',
     color: '#F2CA50',
   },
@@ -494,28 +542,31 @@ const styles = StyleSheet.create({
   /* Filter Tabs */
   filterTabsRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     paddingHorizontal: 16,
     paddingBottom: 12,
     gap: 8,
   },
   filterTab: {
-    paddingHorizontal: 16,
-    paddingVertical: 9,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
     borderRadius: 16,
   },
   filterTabActive: {
     borderWidth: 1.5,
     borderColor: '#F2CA50',
-    backgroundColor: '#161510',
+    backgroundColor: 'rgba(242, 202, 80, 0.12)',
   },
   filterTabInactive: {
-    backgroundColor: '#17181D',
+    backgroundColor: '#191715',
+    borderWidth: 1,
+    borderColor: '#2E2923',
   },
   filterTabText: {
     fontFamily: 'Urbanist-SemiBold',
-    fontSize: 13.5,
+    fontSize: 13,
     fontWeight: '600',
-    color: '#7E8492',
+    color: '#A6A6A6',
   },
   filterTabTextActive: {
     fontFamily: 'Urbanist-Bold',
@@ -531,10 +582,10 @@ const styles = StyleSheet.create({
     paddingTop: 2,
   },
   orderCard: {
-    backgroundColor: '#131418',
-    borderRadius: 22,
+    backgroundColor: '#191715',
+    borderRadius: 20,
     borderWidth: 1,
-    borderColor: '#20232A',
+    borderColor: '#2E2923',
     padding: 16,
     marginBottom: 16,
   },
@@ -552,75 +603,85 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     flex: 1,
+    minWidth: 0,
     marginRight: 10,
   },
   bagIconBox: {
-    width: 50,
-    height: 50,
+    width: 46,
+    height: 46,
     borderRadius: 14,
-    backgroundColor: '#2A1619',
+    backgroundColor: '#1F1C17',
+    borderWidth: 1,
+    borderColor: '#2E2923',
     alignItems: 'center',
     justifyContent: 'center',
   },
   orderTitleColumn: {
     marginLeft: 12,
     flex: 1,
+    minWidth: 0,
   },
   shortTokenText: {
-    fontFamily: 'Urbanist-SemiBold',
-    fontSize: 13,
-    fontWeight: '600',
-    color: '#7E8492',
+    fontFamily: 'Urbanist-Bold',
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#F2CA50',
     marginBottom: 1,
   },
   orderIdMainText: {
     fontFamily: 'Urbanist-Bold',
-    fontSize: 16.5,
+    fontSize: 15.5,
     fontWeight: '700',
     color: '#FFFFFF',
     letterSpacing: 0.2,
   },
   customerSubText: {
     fontFamily: 'Urbanist-Regular',
-    fontSize: 13,
-    color: '#7E8492',
+    fontSize: 12.5,
+    color: '#A6A6A6',
     marginTop: 2,
   },
 
   headerRightGroup: {
     alignItems: 'flex-end',
+    flexShrink: 0,
   },
   timeBadgeContainer: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#2C1417',
+    backgroundColor: '#1F1C17',
+    borderWidth: 1,
+    borderColor: '#2E2923',
     paddingHorizontal: 10,
     paddingVertical: 5,
     borderRadius: 10,
   },
   timeBadgeContainerDelayed: {
-    backgroundColor: '#321519',
+    backgroundColor: 'rgba(239, 68, 68, 0.14)',
+    borderColor: 'rgba(239, 68, 68, 0.35)',
   },
   timeBadgeText: {
     fontFamily: 'Urbanist-Bold',
-    fontSize: 12,
+    fontSize: 11.5,
     fontWeight: '700',
-    color: '#EF4444',
+    color: '#F2CA50',
   },
   placedTimeText: {
     fontFamily: 'Urbanist-Regular',
     fontSize: 11.5,
-    color: '#7E8492',
+    color: '#8D8D8D',
     marginTop: 5,
     textAlign: 'right',
   },
 
   /* Items Section */
   itemsSectionLabel: {
-    fontFamily: 'Urbanist-SemiBold',
-    fontSize: 13.5,
-    fontWeight: '600',
-    color: '#7E8492',
+    fontFamily: 'Urbanist-Bold',
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#8D8D8D',
+    letterSpacing: 0.8,
+    textTransform: 'uppercase',
     marginTop: 16,
     marginBottom: 8,
   },
@@ -630,19 +691,22 @@ const styles = StyleSheet.create({
   itemCardRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#1A1C22',
+    backgroundColor: '#11100E',
+    borderWidth: 1,
+    borderColor: '#26221C',
     borderRadius: 14,
     padding: 10,
   },
   itemThumbImage: {
-    width: 48,
-    height: 48,
+    width: 46,
+    height: 46,
     borderRadius: 10,
-    backgroundColor: '#22252C',
+    backgroundColor: '#191715',
   },
   itemInfoColumn: {
     marginLeft: 12,
     flex: 1,
+    minWidth: 0,
   },
   itemNameLine: {
     flexDirection: 'row',
@@ -650,7 +714,7 @@ const styles = StyleSheet.create({
   },
   itemQtyMultiplier: {
     fontFamily: 'Urbanist-Bold',
-    fontSize: 15,
+    fontSize: 14.5,
     fontWeight: '700',
     color: '#F2CA50',
     marginRight: 8,
@@ -673,57 +737,126 @@ const styles = StyleSheet.create({
   cookingInstructionBox: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#1E1B13',
-    borderRadius: 10,
-    padding: 8,
-    marginTop: 8,
+    backgroundColor: '#141210',
+    borderRadius: 12,
+    paddingVertical: 9,
+    paddingHorizontal: 11,
+    marginTop: 10,
     borderWidth: 1,
-    borderColor: '#4A3B18',
+    borderColor: '#2E2923',
+    borderLeftWidth: 3,
+    borderLeftColor: '#F2CA50',
+    gap: 10,
+  },
+  chefNoteIconWrap: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    backgroundColor: '#1F1C17',
+    borderWidth: 1,
+    borderColor: 'rgba(242, 202, 80, 0.3)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+  },
+  chefNoteLabel: {
+    fontFamily: 'Urbanist-Bold',
+    fontSize: 9.5,
+    fontWeight: '700',
+    color: '#F2CA50',
+    letterSpacing: 0.8,
+    marginBottom: 1,
   },
   cookingInstructionText: {
     fontFamily: 'Urbanist-Medium',
-    fontSize: 12,
+    fontSize: 12.5,
     color: '#EAE1D4',
-    flex: 1,
+    lineHeight: 17,
   },
 
   /* Delivery / Rider Assignment Card */
   deliveryRiderCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#1A1C22',
+    backgroundColor: '#141210',
+    borderWidth: 1,
+    borderColor: '#2E2923',
     borderRadius: 14,
-    padding: 12,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
     marginTop: 10,
+    gap: 10,
   },
   riderIconBox: {
-    width: 38,
-    height: 38,
-    borderRadius: 10,
-    backgroundColor: '#242730',
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: '#1F1C17',
+    borderWidth: 1,
+    borderColor: 'rgba(242, 202, 80, 0.35)',
     alignItems: 'center',
     justifyContent: 'center',
+    flexShrink: 0,
   },
   riderTextColumn: {
-    marginLeft: 12,
     flex: 1,
+    minWidth: 0,
+  },
+  deliveryPartnerLabel: {
+    fontFamily: 'Urbanist-Bold',
+    fontSize: 9.5,
+    fontWeight: '700',
+    color: '#8D8D8D',
+    letterSpacing: 0.8,
+    marginBottom: 2,
   },
   riderPrimaryText: {
     fontFamily: 'Urbanist-SemiBold',
-    fontSize: 13.5,
+    fontSize: 13,
     fontWeight: '600',
-    color: '#FFFFFF',
+    color: '#EAE1D4',
   },
   riderNameHighlight: {
     fontFamily: 'Urbanist-Bold',
-    fontWeight: '800',
-    color: '#10B981',
+    fontWeight: '700',
+    color: '#FFFFFF',
   },
-  riderSecondaryText: {
+  riderStatusAccent: {
+    fontFamily: 'Urbanist-SemiBold',
+    fontSize: 12,
+    color: '#F2CA50',
+  },
+  riderSecondaryInline: {
     fontFamily: 'Urbanist-Regular',
-    fontSize: 11.5,
-    color: '#7E8492',
-    marginTop: 2,
+    fontSize: 12,
+    color: '#8D8D8D',
+  },
+  dispatchingPill: {
+    backgroundColor: 'rgba(242, 202, 80, 0.12)',
+    borderWidth: 1,
+    borderColor: 'rgba(242, 202, 80, 0.35)',
+    borderRadius: 8,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    flexShrink: 0,
+  },
+  dispatchingPillText: {
+    fontFamily: 'Urbanist-Bold',
+    fontSize: 9.5,
+    fontWeight: '700',
+    color: '#F2CA50',
+    letterSpacing: 0.6,
+  },
+  deliveryCallBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: '#1F1C17',
+    borderWidth: 1,
+    borderColor: 'rgba(242, 202, 80, 0.4)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
   },
 
   /* Footer Action Row */

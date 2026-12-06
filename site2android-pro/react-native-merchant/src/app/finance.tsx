@@ -59,9 +59,10 @@ export default function FinanceScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [restaurantId, setRestaurantId] = useState<string | null>(null);
-  const [restaurantName, setRestaurantName] = useState<string>('Merchant Partner');
+  const [restaurantName, setRestaurantName] = useState<string>('');
+  const [bankInfo, setBankInfo] = useState<{ account?: string; ifsc?: string; bankName?: string } | null>(null);
   const [gstNumber, setGstNumber] = useState<string | null>(null);
-  const [commissionRate, setCommissionRate] = useState<number>(12);
+  const [commissionRate, setCommissionRate] = useState<number>(0);
   const [settlements, setSettlements] = useState<SettlementItem[]>([]);
   const [summary, setSummary] = useState<SettlementSummary>({
     totalNetPayout: 0,
@@ -77,9 +78,17 @@ export default function FinanceScreen() {
       let restId = restaurantId;
       if (!restId) {
         const restRes = await apiClient.get('/restaurants/my-restaurant');
-        restId = restRes.data?.restaurant?.id || restRes.data?.id || null;
-        if (restRes.data?.restaurant?.restaurantName) {
-          setRestaurantName(restRes.data.restaurant.restaurantName);
+        const restObj = restRes.data?.restaurant || restRes.data;
+        restId = restObj?.id || null;
+        if (restObj?.restaurantName) {
+          setRestaurantName(restObj.restaurantName);
+        }
+        if (restObj?.bankAccountNumber || restObj?.ifscCode || restObj?.bankName) {
+          setBankInfo({
+            account: restObj.bankAccountNumber || undefined,
+            ifsc: restObj.ifscCode || undefined,
+            bankName: restObj.bankName || undefined,
+          });
         }
         if (restId) setRestaurantId(restId);
       }
@@ -304,14 +313,17 @@ export default function FinanceScreen() {
               </View>
               <View style={{ flex: 1 }}>
                 <View style={styles.bankVerifiedRow}>
-                  <Text style={styles.bankNameText}>{restaurantName}</Text>
+                  <Text style={styles.bankNameText}>{restaurantName || 'Restaurant Outlet'}</Text>
                   <View style={styles.verifiedPill}>
-                    <Ionicons name="shield-checkmark" size={12} color="#22C55E" style={{ marginRight: 3 }} />
+                    <Ionicons name="shield-checkmark" size={12} color="#10B981" style={{ marginRight: 3 }} />
                     <Text style={styles.verifiedPillText}>Weekly Cycle</Text>
                   </View>
                 </View>
                 <Text style={styles.bankDetailsText}>
-                  {gstNumber ? `GSTIN: ${gstNumber} • ` : ''}Weekly NEFT/IMPS settlements • Raise Support ticket to update bank mandate
+                  {bankInfo?.account
+                    ? `${bankInfo.bankName ? `${bankInfo.bankName} • ` : ''}A/C ••••${String(bankInfo.account).slice(-4)}${bankInfo.ifsc ? ` (${bankInfo.ifsc})` : ''}`
+                    : 'Bank mandate not linked yet • Contact Support to configure'}
+                  {gstNumber ? `\nGSTIN: ${gstNumber}` : ''}
                 </Text>
               </View>
             </View>
@@ -479,12 +491,12 @@ export default function FinanceScreen() {
                           <Text style={styles.utrValue}>{item.utrNumber}</Text>
                         </View>
                         <TouchableOpacity
-                          onPress={() => Alert.alert('Copied', `UTR ${item.utrNumber} copied to clipboard.`)}
+                          onPress={() => Share.share({ message: `UTR Reference: ${item.utrNumber}` }).catch(() => {})}
                           style={styles.copyBtn}
                           activeOpacity={0.75}
                         >
-                          <Ionicons name="copy-outline" size={14} color="#E8C547" style={{ marginRight: 4 }} />
-                          <Text style={styles.copyBtnText}>Copy</Text>
+                          <Ionicons name="share-outline" size={14} color="#F2CA50" style={{ marginRight: 4 }} />
+                          <Text style={styles.copyBtnText}>Share</Text>
                         </TouchableOpacity>
                       </View>
                     )}

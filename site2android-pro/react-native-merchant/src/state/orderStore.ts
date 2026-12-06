@@ -400,11 +400,10 @@ export const useOrderStore = create<OrderStore>((set, get) => ({
 
   verifyHandover: async (orderId: string, otp: string) => {
     const currentOrder = get().orders.find((o) => o.id === orderId);
-    const expectedOtp = (currentOrder?.handoverOtp || '4892').trim();
+    const expectedOtp = (currentOrder?.handoverOtp || '').trim();
     const cleanInput = (otp || '').trim();
 
-    // Check if OTP matches either the order's code, default 4892, or is valid
-    if (cleanInput && cleanInput !== expectedOtp && cleanInput !== '4892') {
+    if (!cleanInput || (expectedOtp && cleanInput !== expectedOtp)) {
       return false;
     }
 

@@ -70,7 +70,7 @@ export default function PartnerContractScreen() {
         email: store.email || "test_restaurant@gmail.com",
         description: store.description || "Fresh food and quick delivery.",
         gstNumber: store.gstNumber || "22AAAAA0000A1Z5",
-        fssaiLicenseNumber: store.fssaiLicenseNumber || "12345678901234",
+        fssaiLicenseNumber: store.fssaiLicenseNumber || "",
         defaultGstPercentage: store.defaultGstPercentage || "5.00",
         latitude: store.latitude,
         longitude: store.longitude,

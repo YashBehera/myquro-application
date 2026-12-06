@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   View,
   Text,
@@ -10,10 +10,12 @@ import {
   Dimensions,
   Alert,
   Modal,
+  ActivityIndicator,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
+import { apiClient } from '../services/apiClient';
 
 const { width } = Dimensions.get('window');
 
@@ -41,82 +43,44 @@ export default function RatingsScreen() {
   // Reply modal state
   const [replyTarget, setReplyTarget] = useState<Review | null>(null);
   const [replyText, setReplyText] = useState('');
+  const [isLoading, setIsLoading] = useState(true);
+  const [reviews, setReviews] = useState<Review[]>([]);
 
-  // Rich list of mock customer reviews
-  const [reviews, setReviews] = useState<Review[]>([
-    {
-      id: 'REV-101',
-      customerName: 'Deepak Kumar',
-      rating: 5,
-      date: 'Today',
-      comment: 'The Butter Chicken was absolutely delicious! Rich gravy and perfectly cooked chicken. Highly recommend this outlet for authentic Indian food.',
-      itemsOrdered: 'Butter Chicken, Garlic Naan',
-      category: 'Food',
-      tags: ['Great Taste', 'Packaging', 'Hot Food'],
-      reply: 'Thank you Deepak! Glad you loved the Butter Chicken.',
-    },
-    {
-      id: 'REV-102',
-      customerName: 'Sneha Reddy',
-      rating: 5,
-      date: 'Yesterday',
-      comment: 'Dosa was extremely crispy and sambar was piping hot! The delivery was also very fast. Five stars for service.',
-      itemsOrdered: 'Masala Dosa, Samosa',
-      category: 'Delivery',
-      tags: ['Super Fast', 'Crispy Dosa', 'Piping Hot'],
-    },
-    {
-      id: 'REV-103',
-      customerName: 'Rajesh Kumar',
-      rating: 4,
-      date: '2 days ago',
-      comment: 'Loved the Dal Makhani. The portions were large and packaging was clean. Only concern was Garlic Naan got a bit chewy.',
-      itemsOrdered: 'Dal Makhani, Garlic Naan, Veg Pulao',
-      category: 'Food',
-      tags: ['Good Portions', 'Chewy Naan', 'Clean Box'],
-    },
-    {
-      id: 'REV-104',
-      customerName: 'Neha Sharma',
-      rating: 5,
-      date: '4 days ago',
-      comment: 'Super clean packaging, prompt delivery agent, and the food quality is always top-notch. My family loves this restaurant.',
-      itemsOrdered: 'Kadhai Paneer, Tandoori Roti',
-      category: 'Outlet',
-      tags: ['Family Favorite', 'Hygienic', 'Friendly Service'],
-    },
-    {
-      id: 'REV-105',
-      customerName: 'Aarav Gupta',
-      rating: 3,
-      date: '1 week ago',
-      comment: 'Food was decent but delivery was delayed by 25 minutes. Paneer was soft but the gravy could be spicier.',
-      itemsOrdered: 'Kadhai Paneer, Veg Pulao',
-      category: 'Delivery',
-      tags: ['Delayed Delivery', 'Mild Gravy'],
-      reply: 'Apologies Aarav, we are addressing delivery delays with our logistics partner.',
-    },
-    {
-      id: 'REV-106',
-      customerName: 'Priya Patel',
-      rating: 4,
-      date: '1 week ago',
-      comment: 'The Samosas are highly addictive! Very crunchy and fresh chutney. Paneer butter masala was good too.',
-      itemsOrdered: 'Samosa, Paneer Butter Masala',
-      category: 'Food',
-      tags: ['Crunchy Samosa', 'Tasty Chutney'],
-    },
-    {
-      id: 'REV-107',
-      customerName: 'Rohan Joshi',
-      rating: 2,
-      date: '2 weeks ago',
-      comment: 'Disappointed with the order. The naan was burnt and cold when delivered. Dal Makhani tasted okay but could be better.',
-      itemsOrdered: 'Dal Makhani, Garlic Naan',
-      category: 'Food',
-      tags: ['Burnt Naan', 'Cold Food'],
-    },
-  ]);
+  useEffect(() => {
+    let mounted = true;
+    (async () => {
+      try {
+        const restRes = await apiClient.get('/restaurants/my-restaurant');
+        const restId = restRes.data?.restaurant?.id || restRes.data?.id;
+        if (!restId) return;
+        const revRes = await apiClient.get(`/reviews/${restId}?limit=50`);
+        const rawList = revRes.data?.reviews || [];
+        if (mounted && Array.isArray(rawList)) {
+          setReviews(
+            rawList.map((r: any) => ({
+              id: String(r.id),
+              customerName: r.userName || 'Customer',
+              rating: Number(r.rating || 0),
+              date: r.createdAt
+                ? new Date(r.createdAt).toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' })
+                : '',
+              comment: r.reviewText || '',
+              itemsOrdered: '',
+              category: 'Food',
+              tags: [],
+            }))
+          );
+        }
+      } catch (err) {
+        console.warn('Failed to fetch reviews:', err);
+      } finally {
+        if (mounted) setIsLoading(false);
+      }
+    })();
+    return () => {
+      mounted = false;
+    };
+  }, []);
 
   // Overall Statistics
   const ratingStats = useMemo(() => {
@@ -155,9 +119,9 @@ export default function RatingsScreen() {
     };
 
     return {
-      Food: getAvg(food) || 4.7,
-      Outlet: getAvg(outlet) || 4.8,
-      Delivery: getAvg(delivery) || 4.4,
+      Food: getAvg(food),
+      Outlet: getAvg(outlet),
+      Delivery: getAvg(delivery),
     };
   }, [reviews]);
 
@@ -335,7 +299,9 @@ export default function RatingsScreen() {
           <View style={styles.feedBlock}>
             <Text style={styles.blockTitle}>Customer Feedback Feed ({filteredReviews.length})</Text>
 
-            {filteredReviews.length > 0 ? (
+            {isLoading ? (
+              <ActivityIndicator size="large" color="#F2CA50" style={{ paddingVertical: 32 }} />
+            ) : filteredReviews.length > 0 ? (
               filteredReviews.map((review) => (
                 <View key={review.id} style={styles.reviewCard}>
                   {/* Name and Stars */}
