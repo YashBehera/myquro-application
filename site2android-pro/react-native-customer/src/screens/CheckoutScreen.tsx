@@ -131,6 +131,7 @@ export interface SimFoodItem {
   variantId?: string | null;
   restaurantId?: string;
   restaurantName?: string;
+  isAvailable?: boolean;
 }
 
 export interface SimCartItem {

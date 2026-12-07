@@ -67,6 +67,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useViewModel } from '../state/MainViewModel';
 import { Restaurant } from '../types';
 import { BACKEND_URL } from '../config';
+import { io } from 'socket.io-client';
 import { CheckoutScreen, SimFoodItem, SimCartItem } from './CheckoutScreen';
 import { RestaurantRepository } from '../data/RestaurantRepository';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -628,6 +629,7 @@ export const RestaurantDetailScreen: React.FC<RestaurantDetailScreenProps> = ({
                   mrp: Math.round(price * 1.25),
                   bestseller: item.bestseller || item.rating >= 4.4,
                   variants: variantsList,
+                  isAvailable: item.isAvailable !== false && item.is_available !== false,
                 });
               });
             });
@@ -668,6 +670,7 @@ export const RestaurantDetailScreen: React.FC<RestaurantDetailScreenProps> = ({
                   mrp: Math.round(price * 1.25),
                   bestseller: item.bestseller || item.rating >= 4.4,
                   variants: variantsList,
+                  isAvailable: item.isAvailable !== false && item.is_available !== false,
                 });
               });
             });
@@ -723,6 +726,70 @@ export const RestaurantDetailScreen: React.FC<RestaurantDetailScreenProps> = ({
     };
 
     fetchMenu();
+
+    // Real-time menu & stock sync (WebSocket + 8s silent poll fallback)
+    let socket: any = null;
+    AsyncStorage.getItem('sessionToken')
+      .then((token) => {
+        if (!token || !restaurantId) return;
+        socket = io(BACKEND_URL, {
+          transports: ['websocket'],
+          auth: { sessionToken: token },
+        });
+        socket.on('connect', () => {
+          socket.emit('join-restaurant', restaurantId);
+        });
+        socket.on('menu-item-availability', (payload: any) => {
+          if (!payload?.itemId) return;
+          setFoodItems((prev) =>
+            prev.map((fi) =>
+              String(fi.id) === String(payload.itemId)
+                ? { ...fi, isAvailable: Boolean(payload.isAvailable) }
+                : fi
+            )
+          );
+        });
+      })
+      .catch(() => {});
+
+    const pollInterval = setInterval(async () => {
+      try {
+        const res = await fetch(`${BACKEND_URL}/api/menus/${restaurantId}/menu`);
+        if (!res.ok) return;
+        const data = await res.json();
+        if (data.categories && data.categories.length > 0) {
+          const mapped: SimFoodItem[] = [];
+          data.categories.forEach((cat: any) => {
+            (cat.items || []).forEach((item: any) => {
+              const variantsList = item.variants || [];
+              const price = variantsList.length > 0 ? variantsList[0].price / 100 : (item.price || 199);
+              mapped.push({
+                id: item.id,
+                name: item.name,
+                price,
+                rating: Number(item.rating || 0) > 0 ? Number(Number(item.rating).toFixed(1)) : 0,
+                ratingCount: Number(item.ratingCount || item.rating_count || 0),
+                category: cat.name,
+                isVeg: parseIsVeg(item),
+                isEatRight: parseIsEatRight(item),
+                image: item.imageURL || 'https://images.unsplash.com/photo-1546069901-ba9599a7e63c?w=600&auto=format&fit=crop&q=80',
+                description: item.description || 'Prepared with authentic hand-ground spices and fresh artisanal ingredients.',
+                mrp: Math.round(price * 1.25),
+                bestseller: item.bestseller || item.rating >= 4.4,
+                variants: variantsList,
+                isAvailable: item.isAvailable !== false && item.is_available !== false,
+              });
+            });
+          });
+          setFoodItems(mapped);
+        }
+      } catch {}
+    }, 8000);
+
+    return () => {
+      clearInterval(pollInterval);
+      if (socket) socket.disconnect();
+    };
   }, [restaurantId]);
 
   // Cart operations
@@ -772,6 +839,10 @@ export const RestaurantDetailScreen: React.FC<RestaurantDetailScreenProps> = ({
 
   // Trigger Customization Modal on ADD click (Figma Node 3027:1105)
   const handleOpenCustomization = (item: SimFoodItem) => {
+    if (item.isAvailable === false) {
+      notifyCustomer(`${item.name} is currently out of stock.`);
+      return;
+    }
     if (isOrderingBlocked) {
       notifyCustomer(serviceability.reason || `This restaurant cannot deliver to your location.`);
       return;
@@ -784,6 +855,10 @@ export const RestaurantDetailScreen: React.FC<RestaurantDetailScreenProps> = ({
   };
 
   const handleAddItemDirect = (item: SimFoodItem) => {
+    if (item.isAvailable === false) {
+      notifyCustomer(`${item.name} is currently out of stock.`);
+      return;
+    }
     if (isOrderingBlocked) {
       notifyCustomer(serviceability.reason || `This restaurant cannot deliver to your location.`);
       return;
@@ -1767,7 +1842,18 @@ export const RestaurantDetailScreen: React.FC<RestaurantDetailScreenProps> = ({
                           />
 
                           <View style={styles.foodItemAddContainer}>
-                            {qty === 0 ? (
+                            {item.isAvailable === false ? (
+                              <View
+                                style={[
+                                  styles.foodItemAddBtn,
+                                  { backgroundColor: '#1F1C17', borderColor: '#3A3228' },
+                                ]}
+                              >
+                                <Text style={[styles.foodItemAddText, { color: '#EF4444', fontSize: 10 }]}>
+                                  OUT OF STOCK
+                                </Text>
+                              </View>
+                            ) : qty === 0 ? (
                               <TouchableOpacity
                                 style={styles.foodItemAddBtn}
                                 activeOpacity={0.85}

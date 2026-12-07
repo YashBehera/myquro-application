@@ -795,6 +795,90 @@ export async function runWatchdogTick() {
         });
       }
     }
+
+    // 6. Auto-Busy Protection: If 2+ active preparing orders for a restaurant are overdue simultaneously, enable Busy Mode
+    const activePreparing = await db
+      .select({
+        id: orders.id,
+        restaurantId: orders.restaurantId,
+        prepTimeMinutes: orders.prepTimeMinutes,
+        extendedPrepMinutes: orders.extendedPrepMinutes,
+        acknowledgedAt: orders.acknowledgedAt,
+        createdAt: orders.createdAt,
+      })
+      .from(orders)
+      .where(and(eq(orders.status, "preparing"), isNull(orders.tableId)));
+
+    const overdueCountByRest = new Map<string, number>();
+    for (const ord of activePreparing) {
+      const startMs = new Date(ord.acknowledgedAt || ord.createdAt).getTime();
+      const totalPrepMs = ((Number(ord.prepTimeMinutes) || 20) + (Number(ord.extendedPrepMinutes) || 0)) * 60 * 1000;
+      if (now.getTime() - startMs > totalPrepMs) {
+        overdueCountByRest.set(ord.restaurantId, (overdueCountByRest.get(ord.restaurantId) || 0) + 1);
+      }
+    }
+
+    for (const [restId, overdueCount] of overdueCountByRest.entries()) {
+      if (overdueCount >= 2) {
+        const [restRow] = await db
+          .select({ id: restaurants.id, isBusyMode: restaurants.isBusyMode })
+          .from(restaurants)
+          .where(eq(restaurants.id, restId))
+          .limit(1);
+        if (restRow && !restRow.isBusyMode) {
+          await db
+            .update(restaurants)
+            .set({ isBusyMode: true, updatedAt: now })
+            .where(eq(restaurants.id, restId));
+          emitToRestaurant(restId, "restaurant-auto-busy", {
+            restaurantId: restId,
+            overdueCount,
+            message: `${overdueCount} active orders are overdue. Busy Mode enabled automatically to prevent kitchen overload.`,
+          });
+        }
+      }
+    }
+
+    // 7. Stuck Ready Rider No-Show Re-dispatch: if order has been ready >10m and rider is still in 'assigned' (not arrived), release & re-queue
+    const readyNoShowCutoff = new Date(now.getTime() - 10 * 60 * 1000);
+    const stuckReadyDeliveries = await db
+      .select({
+        deliveryId: orderDeliveries.id,
+        orderId: orderDeliveries.orderId,
+        riderId: orderDeliveries.riderId,
+        restaurantId: orders.restaurantId,
+      })
+      .from(orderDeliveries)
+      .innerJoin(orders, eq(orderDeliveries.orderId, orders.id))
+      .where(
+        and(
+          eq(orders.status, "ready"),
+          eq(orderDeliveries.status, "assigned"),
+          isNull(orders.tableId),
+          lte(orders.updatedAt, readyNoShowCutoff),
+          lte(orderDeliveries.updatedAt, readyNoShowCutoff)
+        )
+      );
+
+    for (const stuck of stuckReadyDeliveries) {
+      await db.delete(orderDeliveries).where(eq(orderDeliveries.id, stuck.deliveryId));
+      if (stuck.riderId) {
+        await db
+          .update(deliveryRiders)
+          .set({ status: "available", updatedAt: now })
+          .where(eq(deliveryRiders.id, stuck.riderId));
+      }
+      invalidateDispatchCache();
+      emitToRestaurant(stuck.restaurantId, "rider-reassigned", {
+        orderId: stuck.orderId,
+        message: "Assigned rider did not arrive at store in time. Re-dispatching to nearest available rider.",
+      });
+      emitToOrder(stuck.orderId, "order-sla-update", {
+        orderId: stuck.orderId,
+        phase: "RIDER_REASSIGNED",
+        message: "Reassigning a faster nearby delivery partner for your ready order.",
+      });
+    }
   } catch (err) {
     console.error("❌ [Watchdog] Tick error:", err);
   } finally {

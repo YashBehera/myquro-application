@@ -29,6 +29,7 @@ import { nanoid } from "nanoid";
 
 
 import { analyticsCache } from "../lib/analytics-cache.js";
+import { emitToRestaurant } from "../lib/socket.js";
 
 const router = Router();
 
@@ -388,6 +389,10 @@ router.patch("/:id", requireAuth, async (req: any, res) => {
     }
 
     // ✅ 4. SUCCESS RESPONSE
+    emitToRestaurant(restaurantId, "restaurant-updated", {
+      restaurantId,
+      restaurant: updatedRestaurant,
+    });
     res.status(200).json({ restaurant: updatedRestaurant });
   } catch (error) {
     console.error("UPDATE RESTAURANT ERROR:", error);
@@ -965,6 +970,13 @@ router.patch("/:id/menu/items/:itemId/availability", async (req: any, res) => {
       })
       .where(eq(menuItems.id, itemId))
       .returning();
+
+    emitToRestaurant(req.params.id, "menu-item-availability", {
+      restaurantId: req.params.id,
+      itemId,
+      isAvailable,
+      pauseReason,
+    });
 
     res.status(200).json({
       success: true,

@@ -2943,6 +2943,9 @@ router.patch("/:orderId/extend-prep", async (req: any, res) => {
     emitToRestaurant(existing[0].restaurantId, "order-prep-extended", payload);
     emitToRestaurant(existing[0].restaurantId, "order-updated", { orderId, prepTimeMinutes: basePrep, extendedPrepMinutes: newExtended });
     orderCache.invalidate(existing[0].restaurantId);
+    if (!existing[0].tableId) {
+      invalidateDispatchCache();
+    }
 
     res.status(200).json({ success: true, ...payload, order: updated[0] });
   } catch (error) {

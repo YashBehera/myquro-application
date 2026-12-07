@@ -341,6 +341,22 @@ export default function RestaurantDashboard() {
     };
   }, []);
 
+  const notifiedOverdueRef = useRef<Set<string>>(new Set());
+
+  useEffect(() => {
+    const preparingOrders = orders.filter((o) => o.status === 'Preparing');
+    for (const ord of preparingOrders) {
+      const startTime = ord.acceptedTime ? new Date(ord.acceptedTime).getTime() : new Date(ord.timestamp).getTime();
+      const totalPrepMins = (ord.prepTimeMinutes || 20) + (ord.extendedPrepMinutes || 0);
+      const remainingSecs = totalPrepMins * 60 - Math.floor((nowMs - startTime) / 1000);
+      const key = `${ord.id}:${totalPrepMins}`;
+      if (remainingSecs <= 0 && !notifiedOverdueRef.current.has(key)) {
+        notifiedOverdueRef.current.add(key);
+        soundService.playSingleChime();
+      }
+    }
+  }, [nowMs, orders]);
+
   const handleToggleAutoAccept = async () => {
     const nextVal = !autoAcceptEnabled;
     setAutoAcceptEnabled(nextVal);
@@ -598,29 +614,6 @@ export default function RestaurantDashboard() {
             </TouchableOpacity>
           </View>
         )}
-
-        {/* 1B. VOLUME & KITCHEN ALARM AUDIBILITY CARD (SWIGGY PARTNER STYLE) */}
-        <View style={styles.volumeAudibilityCard}>
-          <View style={styles.volumeAudibilityLeft}>
-            <View style={styles.volumeIconCircle}>
-              <Ionicons name="volume-high" size={16} color="#F2CA50" />
-            </View>
-            <View style={{ marginLeft: 10, flex: 1 }}>
-              <Text style={styles.volumeAudibilityTitle}>Kitchen Alarm Active 🔔</Text>
-              <Text style={styles.volumeAudibilitySubtitle}>
-                Keep phone volume at 80%–100% to hear high-pitch order sirens
-              </Text>
-            </View>
-          </View>
-          <TouchableOpacity
-            style={styles.testToneChip}
-            onPress={() => soundService.playSingleChime()}
-            activeOpacity={0.8}
-          >
-            <Ionicons name="play" size={11} color="#1A1300" style={{ marginRight: 3 }} />
-            <Text style={styles.testToneChipText}>Test Bell</Text>
-          </TouchableOpacity>
-        </View>
 
         {/* 2. TODAY'S PROGRESS CARD */}
         <View style={styles.progressCard}>
@@ -975,6 +968,16 @@ export default function RestaurantDashboard() {
                                 ]} 
                               />
                             </View>
+
+                            {isOverdue ? (
+                              <Text style={styles.prepOverdueHint}>
+                                Prep time overdue — mark Ready or tap +5m / +10m to update customer &amp; rider.
+                              </Text>
+                            ) : remainingSecs <= 120 ? (
+                              <Text style={styles.prepSoonHint}>
+                                Less than 2 mins left — food almost ready?
+                              </Text>
+                            ) : null}
                           </View>
 
                           {/* Mark as Ready Button */}
@@ -2684,6 +2687,18 @@ const styles = StyleSheet.create({
     height: '100%',
     backgroundColor: '#F2CA50',
     borderRadius: 2,
+  },
+  prepOverdueHint: {
+    marginTop: 8,
+    fontSize: 11.5,
+    fontFamily: 'Urbanist-SemiBold',
+    color: '#EF4444',
+  },
+  prepSoonHint: {
+    marginTop: 8,
+    fontSize: 11.5,
+    fontFamily: 'Urbanist-Medium',
+    color: '#F2CA50',
   },
 
   prepareBtn: {
