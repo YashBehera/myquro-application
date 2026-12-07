@@ -561,6 +561,35 @@ router.post("/make-order", optionalAuth, async (req: any, res) => {
       });
     }
 
+    // Verify all ordered menu items are currently in stock
+    const orderedMenuIds = Array.from(
+      new Set(
+        regularItems
+          .map((i: any) => String(i.menuItemId || "").trim())
+          .filter(Boolean)
+      )
+    );
+    if (orderedMenuIds.length > 0) {
+      const dbMenuRows = await db
+        .select({
+          id: menuItems.id,
+          name: menuItems.name,
+          isAvailable: menuItems.isAvailable,
+          isActive: menuItems.isActive,
+        })
+        .from(menuItems)
+        .where(inArray(menuItems.id, orderedMenuIds));
+
+      const outOfStock = dbMenuRows.filter((m) => !m.isAvailable || !m.isActive);
+      if (outOfStock.length > 0) {
+        return res.status(400).json({
+          message: `${outOfStock.map((m) => m.name).join(", ")} ${outOfStock.length === 1 ? "is" : "are"} currently out of stock.`,
+          code: "ITEMS_OUT_OF_STOCK",
+          outOfStockItems: outOfStock.map((m) => ({ id: m.id, name: m.name })),
+        });
+      }
+    }
+
     const isAutoAccept = Boolean(targetRestaurant.autoAcceptOrders);
     const basePrep = targetRestaurant.defaultPrepTimeMinutes || 20;
     const busyBuffer = targetRestaurant.isBusyMode ? 15 : 0;

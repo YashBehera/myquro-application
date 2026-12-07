@@ -27,6 +27,8 @@ import { BACKEND_URL } from '../config';
 import {
   checkCustomerServiceability,
   calculateOrderFees,
+  isKitchenOffline,
+  formatOfflineReopenMessage,
   MAX_DELIVERY_RADIUS_KM,
   ABSOLUTE_MAX_CITY_RADIUS_KM,
 } from '../utils/serviceability';
@@ -184,10 +186,12 @@ export const CartScreen: React.FC<CartScreenProps> = ({
     type: 'zero' | 'fixed' | 'item';
     amount: number;
   } | null>(null);
+  const [freshRestaurantStatus, setFreshRestaurantStatus] = useState<any>(null);
 
   useEffect(() => {
     if (!restaurantId) {
       setRestaurantPkgConfig(null);
+      setFreshRestaurantStatus(null);
       return;
     }
     let mounted = true;
@@ -196,6 +200,7 @@ export const CartScreen: React.FC<CartScreenProps> = ({
       .then((data) => {
         const rest = data?.restaurant || data;
         if (mounted && rest) {
+          setFreshRestaurantStatus(rest);
           const t = rest.packagingChargeType;
           setRestaurantPkgConfig({
             type: t === 'fixed' || t === 'item' ? t : 'zero',
@@ -208,6 +213,13 @@ export const CartScreen: React.FC<CartScreenProps> = ({
       mounted = false;
     };
   }, [restaurantId]);
+
+  const effectiveRestaurant = freshRestaurantStatus || cartRestaurant;
+  const isCartKitchenOffline = useMemo(
+    () => (effectiveRestaurant ? isKitchenOffline(effectiveRestaurant) : false),
+    [effectiveRestaurant]
+  );
+  const isCartKitchenBusy = Boolean(effectiveRestaurant?.isBusyMode);
 
   const packagingFee = useMemo(() => {
     if (cartItems.length === 0) return 0;
@@ -279,13 +291,59 @@ export const CartScreen: React.FC<CartScreenProps> = ({
     const currentRestId = restaurantId || '';
     const currentRestName = restaurantName || 'Merchant Partner';
     const currentAmount = toPay;
-    
-    setConfirmRestaurantId(currentRestId);
-    setConfirmRestaurantName(currentRestName);
-    setConfirmAmount(currentAmount);
-    
+
     setLoading(true);
     try {
+      // Pre-flight check: ensure restaurant is still open and all cart items are in stock before opening Razorpay
+      if (currentRestId) {
+        const [restRes, menuRes] = await Promise.all([
+          fetch(`${BACKEND_URL}/api/restaurants/${currentRestId}`).catch(() => null),
+          fetch(`${BACKEND_URL}/api/menus/${currentRestId}/menu`).catch(() => null),
+        ]);
+        if (restRes?.ok) {
+          const rJson = await restRes.json().catch(() => null);
+          const restObj = rJson?.restaurant || rJson;
+          if (restObj) {
+            setFreshRestaurantStatus(restObj);
+            if (isKitchenOffline(restObj)) {
+              setLoading(false);
+              notifyCustomer(
+                formatOfflineReopenMessage(restObj) ||
+                  'This restaurant is currently offline and not accepting orders.'
+              );
+              return;
+            }
+          }
+        }
+        if (menuRes?.ok) {
+          const mJson = await menuRes.json().catch(() => null);
+          const availMap = new Map<string, { isAvailable: boolean; name: string }>();
+          (mJson?.categories || []).forEach((cat: any) => {
+            (cat.items || []).forEach((mi: any) => {
+              availMap.set(String(mi.id), {
+                isAvailable: mi.isAvailable !== false && mi.is_available !== false,
+                name: mi.name || 'Item',
+              });
+            });
+          });
+          const unavailable = cartItems.filter((ci) => {
+            const info = availMap.get(String(ci.id));
+            return info && !info.isAvailable;
+          });
+          if (unavailable.length > 0) {
+            setLoading(false);
+            notifyCustomer(
+              `${unavailable.map((u) => u.name).join(', ')} went out of stock. Please remove it from your cart.`
+            );
+            return;
+          }
+        }
+      }
+
+      setConfirmRestaurantId(currentRestId);
+      setConfirmRestaurantName(currentRestName);
+      setConfirmAmount(currentAmount);
+
       const token = authState?.type === 'Authenticated' ? authState.sessionToken : undefined;
       const order = await createRazorpayOrderOnBackend({
         amountPaise: Math.round(toPay * 100),
@@ -436,6 +494,48 @@ export const CartScreen: React.FC<CartScreenProps> = ({
             <Text style={styles.changeBtnText}>Change</Text>
           </TouchableOpacity>
         </View>
+
+        {/* ─── KITCHEN OFFLINE / BUSY MODE NOTICE ─── */}
+        {isCartKitchenOffline ? (
+          <View
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              backgroundColor: 'rgba(239, 68, 68, 0.12)',
+              borderWidth: 1,
+              borderColor: 'rgba(239, 68, 68, 0.35)',
+              borderRadius: 12,
+              padding: 12,
+              marginBottom: 12,
+              gap: 8,
+            }}
+          >
+            <AlertTriangle size={18} color="#EF4444" />
+            <Text style={{ flex: 1, color: '#EF4444', fontSize: 12.5, fontWeight: '600' }}>
+              {formatOfflineReopenMessage(effectiveRestaurant) ||
+                'This restaurant is currently offline and not accepting orders.'}
+            </Text>
+          </View>
+        ) : isCartKitchenBusy ? (
+          <View
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              backgroundColor: 'rgba(245, 158, 11, 0.12)',
+              borderWidth: 1,
+              borderColor: 'rgba(245, 158, 11, 0.35)',
+              borderRadius: 12,
+              padding: 12,
+              marginBottom: 12,
+              gap: 8,
+            }}
+          >
+            <Clock size={18} color="#F59E0B" />
+            <Text style={{ flex: 1, color: '#F59E0B', fontSize: 12.5, fontWeight: '600' }}>
+              Kitchen is currently busy — preparation may take ~15 extra minutes.
+            </Text>
+          </View>
+        ) : null}
 
         {/* ─── 3. PROMO OFFER PILL ─── */}
         {appliedOffer && (

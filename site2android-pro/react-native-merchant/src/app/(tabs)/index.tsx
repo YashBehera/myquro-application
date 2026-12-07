@@ -21,6 +21,7 @@ import { Ionicons } from '@expo/vector-icons';
 import Svg, { Path } from 'react-native-svg';
 import { useRouter } from 'expo-router';
 import { useKeepAwake } from 'expo-keep-awake';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useOrderStore, Order } from '../../state/orderStore';
 import { useComplaintStore } from '../../state/complaintStore';
 import { apiClient } from '../../services/apiClient';
@@ -98,14 +99,34 @@ export default function RestaurantDashboard() {
 
   const [autoAcceptEnabled, setAutoAcceptEnabled] = useState(true);
   const [nowMs, setNowMs] = useState(Date.now());
+  const [onlineSecondsToday, setOnlineSecondsToday] = useState(0);
 
-  // 1-second live clock for kitchen prep countdowns
+  useEffect(() => {
+    const todayKey = `@merchant_online_secs_${new Date().toISOString().slice(0, 10)}`;
+    AsyncStorage.getItem(todayKey)
+      .then((val) => {
+        if (val) setOnlineSecondsToday(Number(val) || 0);
+      })
+      .catch(() => {});
+  }, []);
+
+  // 1-second live clock for kitchen prep countdowns & online time
   useEffect(() => {
     const timer = setInterval(() => {
       setNowMs(Date.now());
+      if (isOnline) {
+        setOnlineSecondsToday((prev) => {
+          const next = prev + 1;
+          if (next % 15 === 0) {
+            const todayKey = `@merchant_online_secs_${new Date().toISOString().slice(0, 10)}`;
+            AsyncStorage.setItem(todayKey, String(next)).catch(() => {});
+          }
+          return next;
+        });
+      }
     }, 1000);
     return () => clearInterval(timer);
-  }, []);
+  }, [isOnline]);
 
   const { complaints, loadComplaints, getActiveComplaintsCount } = useComplaintStore();
 
@@ -646,7 +667,9 @@ export default function RestaurantDashboard() {
 
             {/* Metric 2: Online Time */}
             <TouchableOpacity style={styles.progressMetricCol} activeOpacity={0.85}>
-              <Text style={styles.progressValueText}>0h 0m</Text>
+              <Text style={styles.progressValueText}>
+                {Math.floor(onlineSecondsToday / 3600)}h {Math.floor((onlineSecondsToday % 3600) / 60)}m
+              </Text>
               <View style={styles.metricLabelRow}>
                 <Ionicons name="time-outline" size={13} color="#A6A6A6" style={{ marginRight: 3 }} />
                 <Text style={styles.metricLabelText}>Online time</Text>

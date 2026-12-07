@@ -53,6 +53,8 @@ import {
   calculateOrderFees,
   MAX_DELIVERY_RADIUS_KM,
   ABSOLUTE_MAX_CITY_RADIUS_KM,
+  isKitchenOffline,
+  formatOfflineReopenMessage,
 } from '../utils/serviceability';
 import Svg, { Path } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -850,16 +852,57 @@ export const CheckoutScreen: React.FC<CheckoutScreenProps> = ({
       return;
     }
 
-    const normalizedMethod = String(activePaymentMethod || '').trim().toLowerCase();
-    const isCod = normalizedMethod === 'cash' || normalizedMethod === 'cod' || normalizedMethod.includes('cash');
-    if (isCod) {
-      setRazorpayProof(null);
-      setShowPaymentLoader(true);
-      return;
-    }
-
     setIsProcessingPayment(true);
     try {
+      // Pre-flight check: verify kitchen is still open & all cart items are in stock before payment/COD placement
+      if (activeRestaurantId) {
+        const [restRes, menuRes] = await Promise.all([
+          fetch(`${BACKEND_URL}/api/restaurants/${activeRestaurantId}`).catch(() => null),
+          fetch(`${BACKEND_URL}/api/menus/${activeRestaurantId}/menu`).catch(() => null),
+        ]);
+        if (restRes?.ok) {
+          const rJson = await restRes.json().catch(() => null);
+          const restObj = rJson?.restaurant || rJson;
+          if (restObj && isKitchenOffline(restObj)) {
+            setIsProcessingPayment(false);
+            notifyCustomer(
+              formatOfflineReopenMessage(restObj) ||
+                'This restaurant is currently offline and not accepting orders.'
+            );
+            return;
+          }
+        }
+        if (menuRes?.ok) {
+          const mJson = await menuRes.json().catch(() => null);
+          const availMap = new Map<string, boolean>();
+          (mJson?.categories || []).forEach((cat: any) => {
+            (cat.items || []).forEach((mi: any) => {
+              availMap.set(String(mi.id), mi.isAvailable !== false && mi.is_available !== false);
+            });
+          });
+          const outOfStock = safeCart.filter((ci) => {
+            const avail = availMap.get(String(ci.foodItem.id));
+            return avail === false;
+          });
+          if (outOfStock.length > 0) {
+            setIsProcessingPayment(false);
+            notifyCustomer(
+              `${outOfStock.map((o) => o.foodItem.name).join(', ')} went out of stock. Please remove it from your cart.`
+            );
+            return;
+          }
+        }
+      }
+
+      const normalizedMethod = String(activePaymentMethod || '').trim().toLowerCase();
+      const isCod = normalizedMethod === 'cash' || normalizedMethod === 'cod' || normalizedMethod.includes('cash');
+      if (isCod) {
+        setIsProcessingPayment(false);
+        setRazorpayProof(null);
+        setShowPaymentLoader(true);
+        return;
+      }
+
       const token = authState?.type === 'Authenticated' ? authState.sessionToken : undefined;
       const order = await createRazorpayOrderOnBackend({
         amountPaise: Math.round(finalTotal * 100),
