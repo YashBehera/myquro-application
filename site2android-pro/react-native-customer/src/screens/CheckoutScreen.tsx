@@ -874,15 +874,19 @@ export const CheckoutScreen: React.FC<CheckoutScreenProps> = ({
         }
         if (menuRes?.ok) {
           const mJson = await menuRes.json().catch(() => null);
-          const availMap = new Map<string, boolean>();
+          const availMap = new Map<string, { isAvailable: boolean; unitPrice: number | null }>();
           (mJson?.categories || []).forEach((cat: any) => {
             (cat.items || []).forEach((mi: any) => {
-              availMap.set(String(mi.id), mi.isAvailable !== false && mi.is_available !== false);
+              const firstVarPrice = mi.variants?.[0]?.price ? Number(mi.variants[0].price) / 100 : null;
+              availMap.set(String(mi.id), {
+                isAvailable: mi.isAvailable !== false && mi.is_available !== false,
+                unitPrice: firstVarPrice,
+              });
             });
           });
           const outOfStock = safeCart.filter((ci) => {
-            const avail = availMap.get(String(ci.foodItem.id));
-            return avail === false;
+            const info = availMap.get(String(ci.foodItem.id));
+            return info && !info.isAvailable;
           });
           if (outOfStock.length > 0) {
             setIsProcessingPayment(false);
@@ -897,6 +901,11 @@ export const CheckoutScreen: React.FC<CheckoutScreenProps> = ({
       const normalizedMethod = String(activePaymentMethod || '').trim().toLowerCase();
       const isCod = normalizedMethod === 'cash' || normalizedMethod === 'cod' || normalizedMethod.includes('cash');
       if (isCod) {
+        if (finalTotal > 1500) {
+          setIsProcessingPayment(false);
+          notifyCustomer('Cash on Delivery is available up to ₹1,500. Please pay online via UPI or Card.');
+          return;
+        }
         setIsProcessingPayment(false);
         setRazorpayProof(null);
         setShowPaymentLoader(true);

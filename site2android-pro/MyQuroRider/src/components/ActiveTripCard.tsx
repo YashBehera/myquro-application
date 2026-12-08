@@ -27,8 +27,21 @@ import * as Location from 'expo-location';
 import { BACKEND_URL, OLA_MAPS_API_KEY } from '../config';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import QRCode from 'react-native-qrcode-svg';
+import * as ImagePicker from 'expo-image-picker';
 
 const SCREEN_HEIGHT = Dimensions.get('window').height;
+
+// Haversine distance in km for dropoff geofence check
+function getDistanceKm(lat1: number, lon1: number, lat2: number, lon2: number): number {
+  const toRad = (d: number) => (d * Math.PI) / 180;
+  const R = 6371;
+  const dLat = toRad(lat2 - lat1);
+  const dLon = toRad(lon2 - lon1);
+  const a =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) * Math.sin(dLon / 2);
+  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
 
 // Decode Ola Maps Directions API precision-5 polyline format
 function decodePolyline(str: string, precision = 5): [number, number][] {
@@ -213,7 +226,7 @@ function buildActiveTripMapHtml(
 export const ActiveTripCard: React.FC = () => {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { activeTrip, advanceTripStatus, cancelActiveTrip, sessionToken } = useRider();
+  const { activeTrip, advanceTripStatus, cancelActiveTrip, clearActiveTrip, sessionToken } = useRider();
 
   const [riderLocation, setRiderLocation] = useState<{ latitude: number; longitude: number }>({
     latitude: activeTrip?.pickupCoords?.latitude || 0,
@@ -503,6 +516,158 @@ export const ActiveTripCard: React.FC = () => {
   const [enteredAmount2, setEnteredAmount2] = useState('');
   const [showEarningsScreen, setShowEarningsScreen] = useState(false);
   const [verifyingHandover, setVerifyingHandover] = useState(false);
+  const [showIssueModal, setShowIssueModal] = useState(false);
+  const [issueSubmitting, setIssueSubmitting] = useState(false);
+  const [unreachableWaitSecs, setUnreachableWaitSecs] = useState<number | null>(null);
+  const [issuePhotoUri, setIssuePhotoUri] = useState<string | null>(null);
+  const [showDoorUpiModal, setShowDoorUpiModal] = useState(false);
+  const [doorUpiPayload, setDoorUpiPayload] = useState<{
+    mode: string;
+    imageUrl?: string;
+    upiUri?: string;
+    vpa?: string;
+    amountRupees?: number;
+  } | null>(null);
+  const [loadingDoorUpi, setLoadingDoorUpi] = useState(false);
+
+  const pickIssuePhoto = async () => {
+    try {
+      const perm = await ImagePicker.requestCameraPermissionsAsync();
+      const result = perm.granted
+        ? await ImagePicker.launchCameraAsync({ quality: 0.5, base64: false })
+        : await ImagePicker.launchImageLibraryAsync({ quality: 0.5, base64: false });
+      if (!result.canceled && result.assets?.[0]?.uri) {
+        setIssuePhotoUri(result.assets[0].uri);
+      }
+    } catch {
+      Alert.alert('Camera Unavailable', 'Could not open camera or photo library.');
+    }
+  };
+
+  const handleDoorUpiQr = async () => {
+    if (!activeTrip?.id || loadingDoorUpi) return;
+    setLoadingDoorUpi(true);
+    try {
+      const res = await fetch(`${BACKEND_URL}/api/delivery/door-upi-qr`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(sessionToken ? { Authorization: `Bearer ${sessionToken}` } : {}),
+        },
+        body: JSON.stringify({ orderId: activeTrip.id }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (res.ok && json.success) {
+        setDoorUpiPayload(json);
+        setShowDoorUpiModal(true);
+      } else {
+        Alert.alert('UPI QR Error', json.message || 'Could not generate UPI QR.');
+      }
+    } catch {
+      Alert.alert('Network Error', 'Could not reach server to generate UPI QR.');
+    } finally {
+      setLoadingDoorUpi(false);
+    }
+  };
+
+  const handleSosEmergency = () => {
+    Alert.alert(
+      'Emergency SOS',
+      'Trigger high-priority SOS alert to MyQuro Safety Ops or dial 112?',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Alert Support',
+          onPress: async () => {
+            try {
+              await fetch(`${BACKEND_URL}/api/delivery/rider/support-ticket`, {
+                method: 'POST',
+                headers: {
+                  'Content-Type': 'application/json',
+                  ...(sessionToken ? { Authorization: `Bearer ${sessionToken}` } : {}),
+                },
+                body: JSON.stringify({
+                  category: 'sos_emergency',
+                  subject: `SOS Alert on Order #${String(activeTrip?.id || '').slice(-6)}`,
+                  description: 'Rider triggered in-app SOS emergency alert during active delivery.',
+                  orderId: activeTrip?.id,
+                }),
+              });
+              Alert.alert('SOS Alert Sent', 'Safety Ops has been alerted with your live GPS.');
+            } catch {
+              Alert.alert('SOS Failed', 'Could not reach server. Please dial 112 directly.');
+            }
+          },
+        },
+        {
+          text: 'Call 112',
+          style: 'destructive',
+          onPress: () => Linking.openURL('tel:112'),
+        },
+      ]
+    );
+  };
+
+  useEffect(() => {
+    if (unreachableWaitSecs === null || unreachableWaitSecs <= 0) return;
+    const t = setInterval(() => {
+      setUnreachableWaitSecs((prev) => (prev !== null && prev > 0 ? prev - 1 : 0));
+    }, 1000);
+    return () => clearInterval(t);
+  }, [unreachableWaitSecs]);
+
+  const submitDeliveryIssue = async (
+    issueType: 'store_closed' | 'customer_unreachable' | 'cod_refused' | 'vehicle_breakdown',
+    notesText?: string
+  ) => {
+    if (!activeTrip?.id || issueSubmitting) return;
+    setIssueSubmitting(true);
+    try {
+      const res = await fetch(`${BACKEND_URL}/api/delivery/report-issue`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(sessionToken ? { Authorization: `Bearer ${sessionToken}` } : {}),
+        },
+        body: JSON.stringify({
+          orderId: activeTrip.id,
+          issueType,
+          notes: [notesText, issuePhotoUri ? `PhotoProof:${issuePhotoUri}` : null].filter(Boolean).join(' | ') || undefined,
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (res.ok) {
+        setShowIssueModal(false);
+        setUnreachableWaitSecs(null);
+        clearActiveTrip();
+        showAlertModal({
+          type: 'success_online',
+          title: 'Issue Recorded',
+          subtitle: json.message || 'Trip updated safely.',
+          primaryButtonText: 'Okay',
+          onPrimaryPress: hideAlertModal,
+        });
+      } else {
+        showAlertModal({
+          type: 'error',
+          title: 'Failed to Report Issue',
+          subtitle: json.message || 'Please try again.',
+          primaryButtonText: 'Okay',
+          onPrimaryPress: hideAlertModal,
+        });
+      }
+    } catch {
+      showAlertModal({
+        type: 'error',
+        title: 'Network Error',
+        subtitle: 'Could not reach server. Please try again.',
+        primaryButtonText: 'Okay',
+        onPrimaryPress: hideAlertModal,
+      });
+    } finally {
+      setIssueSubmitting(false);
+    }
+  };
 
   useEffect(() => {
     setHasReachedDelivery(false);
@@ -757,7 +922,39 @@ export const ActiveTripCard: React.FC = () => {
               <Text style={styles.goToHomepageBtnText}>Go to homepage</Text>
             </TouchableOpacity>
           </View>
-        </SafeAreaView>
+          {/* DOORSTEP UPI QR MODAL FOR COD ORDERS */}
+      <Modal
+        visible={showDoorUpiModal}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setShowDoorUpiModal(false)}
+      >
+        <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.82)', justifyContent: 'center', alignItems: 'center', padding: 24 }}>
+          <View style={{ width: '100%', backgroundColor: '#141210', borderRadius: 24, borderWidth: 1, borderColor: '#2E2923', padding: 22, alignItems: 'center', gap: 14 }}>
+            <Text style={{ color: '#FFFFFF', fontSize: 18, fontWeight: '700' }}>Doorstep UPI Payment</Text>
+            <Text style={{ color: '#F2CA50', fontSize: 22, fontWeight: '800' }}>
+              ₹{doorUpiPayload?.amountRupees || activeTrip.fareAmount || 0}
+            </Text>
+            <View style={{ backgroundColor: '#FFFFFF', padding: 14, borderRadius: 16 }}>
+              {doorUpiPayload?.imageUrl ? (
+                <Image source={{ uri: doorUpiPayload.imageUrl }} style={{ width: 200, height: 200 }} />
+              ) : doorUpiPayload?.upiUri ? (
+                <QRCode value={doorUpiPayload.upiUri} size={190} />
+              ) : null}
+            </View>
+            <Text style={{ color: '#A6A6A6', fontSize: 12, textAlign: 'center' }}>
+              Ask the customer to scan this verified QR using any UPI app (GPay / PhonePe / Paytm).
+            </Text>
+            <TouchableOpacity
+              onPress={() => setShowDoorUpiModal(false)}
+              style={{ width: '100%', backgroundColor: '#F2CA50', borderRadius: 14, paddingVertical: 13, alignItems: 'center' }}
+            >
+              <Text style={{ color: '#0E0C0A', fontWeight: '800', fontSize: 14 }}>Done</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+    </SafeAreaView>
       </View>
     );
   }
@@ -1329,7 +1526,39 @@ export const ActiveTripCard: React.FC = () => {
                 </View>
               </ScrollView>
             ) : null}
-          </SafeAreaView>
+            {/* DOORSTEP UPI QR MODAL FOR COD ORDERS */}
+      <Modal
+        visible={showDoorUpiModal}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setShowDoorUpiModal(false)}
+      >
+        <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.82)', justifyContent: 'center', alignItems: 'center', padding: 24 }}>
+          <View style={{ width: '100%', backgroundColor: '#141210', borderRadius: 24, borderWidth: 1, borderColor: '#2E2923', padding: 22, alignItems: 'center', gap: 14 }}>
+            <Text style={{ color: '#FFFFFF', fontSize: 18, fontWeight: '700' }}>Doorstep UPI Payment</Text>
+            <Text style={{ color: '#F2CA50', fontSize: 22, fontWeight: '800' }}>
+              ₹{doorUpiPayload?.amountRupees || activeTrip.fareAmount || 0}
+            </Text>
+            <View style={{ backgroundColor: '#FFFFFF', padding: 14, borderRadius: 16 }}>
+              {doorUpiPayload?.imageUrl ? (
+                <Image source={{ uri: doorUpiPayload.imageUrl }} style={{ width: 200, height: 200 }} />
+              ) : doorUpiPayload?.upiUri ? (
+                <QRCode value={doorUpiPayload.upiUri} size={190} />
+              ) : null}
+            </View>
+            <Text style={{ color: '#A6A6A6', fontSize: 12, textAlign: 'center' }}>
+              Ask the customer to scan this verified QR using any UPI app (GPay / PhonePe / Paytm).
+            </Text>
+            <TouchableOpacity
+              onPress={() => setShowDoorUpiModal(false)}
+              style={{ width: '100%', backgroundColor: '#F2CA50', borderRadius: 14, paddingVertical: 13, alignItems: 'center' }}
+            >
+              <Text style={{ color: '#0E0C0A', fontWeight: '800', fontSize: 14 }}>Done</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+    </SafeAreaView>
         </Modal>
       </View>
     );
@@ -1456,7 +1685,39 @@ export const ActiveTripCard: React.FC = () => {
                 {renderKey(',')}
               </View>
             </View>
-          </SafeAreaView>
+            {/* DOORSTEP UPI QR MODAL FOR COD ORDERS */}
+      <Modal
+        visible={showDoorUpiModal}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setShowDoorUpiModal(false)}
+      >
+        <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.82)', justifyContent: 'center', alignItems: 'center', padding: 24 }}>
+          <View style={{ width: '100%', backgroundColor: '#141210', borderRadius: 24, borderWidth: 1, borderColor: '#2E2923', padding: 22, alignItems: 'center', gap: 14 }}>
+            <Text style={{ color: '#FFFFFF', fontSize: 18, fontWeight: '700' }}>Doorstep UPI Payment</Text>
+            <Text style={{ color: '#F2CA50', fontSize: 22, fontWeight: '800' }}>
+              ₹{doorUpiPayload?.amountRupees || activeTrip.fareAmount || 0}
+            </Text>
+            <View style={{ backgroundColor: '#FFFFFF', padding: 14, borderRadius: 16 }}>
+              {doorUpiPayload?.imageUrl ? (
+                <Image source={{ uri: doorUpiPayload.imageUrl }} style={{ width: 200, height: 200 }} />
+              ) : doorUpiPayload?.upiUri ? (
+                <QRCode value={doorUpiPayload.upiUri} size={190} />
+              ) : null}
+            </View>
+            <Text style={{ color: '#A6A6A6', fontSize: 12, textAlign: 'center' }}>
+              Ask the customer to scan this verified QR using any UPI app (GPay / PhonePe / Paytm).
+            </Text>
+            <TouchableOpacity
+              onPress={() => setShowDoorUpiModal(false)}
+              style={{ width: '100%', backgroundColor: '#F2CA50', borderRadius: 14, paddingVertical: 13, alignItems: 'center' }}
+            >
+              <Text style={{ color: '#0E0C0A', fontWeight: '800', fontSize: 14 }}>Done</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+    </SafeAreaView>
         </Modal>
 
         <Modal
@@ -1897,7 +2158,7 @@ export const ActiveTripCard: React.FC = () => {
             ]}
             activeOpacity={(verified1 && verified2) ? 0.9 : 1}
             disabled={!(verified1 && verified2)}
-            onPress={advanceTripStatus}
+            onPress={() => advanceTripStatus()}
           >
             <Text style={[
               styles.startTripCTAText,
@@ -1950,11 +2211,15 @@ export const ActiveTripCard: React.FC = () => {
           </Text>
         </View>
 
-        {/* Right Buttons: Notifications & Help */}
+        {/* Right Buttons: SOS, Notifications & Help */}
         <View style={styles.rightGroup}>
-          <TouchableOpacity style={styles.circleBtn} activeOpacity={0.8}>
-            <Ionicons name="notifications-outline" size={20} color="#FFFFFF" />
-            <View style={styles.bellIndicatorDot} />
+          <TouchableOpacity
+            style={[styles.helpPill, { backgroundColor: 'rgba(239, 68, 68, 0.9)', borderColor: '#FCA5A5' }]}
+            activeOpacity={0.8}
+            onPress={handleSosEmergency}
+          >
+            <Ionicons name="warning" size={13} color="#FFFFFF" />
+            <Text style={[styles.helpText, { fontWeight: '800' }]}>SOS</Text>
           </TouchableOpacity>
 
           <TouchableOpacity
@@ -2034,6 +2299,28 @@ export const ActiveTripCard: React.FC = () => {
           activeOpacity={0.85} 
           onPress={() => {
             if (activeTrip.status === 'TRIP_IN_PROGRESS') {
+              const rLat = riderLocRef.current.latitude;
+              const rLng = riderLocRef.current.longitude;
+              const dLat = activeTrip.dropoffCoords?.latitude;
+              const dLng = activeTrip.dropoffCoords?.longitude;
+              if (rLat && rLng && dLat && dLng) {
+                const distKm = getDistanceKm(rLat, rLng, dLat, dLng);
+                if (distKm > 0.35) {
+                  showAlertModal({
+                    type: 'warning',
+                    title: 'Too Far From Dropoff',
+                    subtitle: `You are ${Math.round(distKm * 1000)}m away from the customer's pin. Move within 350m or report a delivery issue.`,
+                    primaryButtonText: 'Report Issue',
+                    onPrimaryPress: () => {
+                      hideAlertModal();
+                      setShowIssueModal(true);
+                    },
+                    secondaryButtonText: 'Okay',
+                    onSecondaryPress: hideAlertModal,
+                  });
+                  return;
+                }
+              }
               setHasReachedDelivery(true);
             } else {
               advanceTripStatus();
@@ -2043,11 +2330,163 @@ export const ActiveTripCard: React.FC = () => {
           <Text style={styles.actionBtnText}>{getBtnText()}</Text>
         </TouchableOpacity>
 
-        {/* Cancel option at bottom */}
-        <TouchableOpacity style={styles.cancelTripBtn} activeOpacity={0.8} onPress={cancelActiveTrip}>
-          <Text style={styles.cancelTripText}>Cancel Order / Trip</Text>
-        </TouchableOpacity>
+        {/* Report Issue, Door UPI QR (COD) & Cancel options at bottom */}
+        {activeTrip.status === 'TRIP_IN_PROGRESS' && activeTrip.paymentMode === 'COD' && (
+          <TouchableOpacity
+            onPress={handleDoorUpiQr}
+            disabled={loadingDoorUpi}
+            style={{
+              marginTop: 8,
+              backgroundColor: 'rgba(16, 185, 129, 0.14)',
+              borderWidth: 1,
+              borderColor: 'rgba(16, 185, 129, 0.45)',
+              borderRadius: 12,
+              paddingVertical: 10,
+              alignItems: 'center',
+              flexDirection: 'row',
+              justifyContent: 'center',
+              gap: 6,
+            }}
+          >
+            <Ionicons name="qr-code-outline" size={16} color="#34D399" />
+            <Text style={{ color: '#34D399', fontWeight: '700', fontSize: 13 }}>
+              {loadingDoorUpi ? 'Generating UPI QR...' : 'Customer Wants to Pay COD via UPI QR'}
+            </Text>
+          </TouchableOpacity>
+        )}
+        {/* Report Issue & Cancel options at bottom */}
+        <View style={{ flexDirection: 'row', justifyContent: 'center', gap: 18 }}>
+          <TouchableOpacity
+            style={styles.cancelTripBtn}
+            activeOpacity={0.8}
+            onPress={() => setShowIssueModal(true)}
+          >
+            <Text style={[styles.cancelTripText, { color: '#F2CA50' }]}>Report Issue</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={styles.cancelTripBtn} activeOpacity={0.8} onPress={cancelActiveTrip}>
+            <Text style={styles.cancelTripText}>Cancel Order / Trip</Text>
+          </TouchableOpacity>
+        </View>
       </View>
+
+      {/* DELIVERY ISSUE / UNREACHABLE / COD REFUSAL MODAL */}
+      <Modal
+        visible={showIssueModal}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setShowIssueModal(false)}
+      >
+        <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.78)', justifyContent: 'flex-end' }}>
+          <View
+            style={{
+              backgroundColor: '#141210',
+              borderTopLeftRadius: 24,
+              borderTopRightRadius: 24,
+              borderWidth: 1,
+              borderColor: '#2E2923',
+              padding: 20,
+              paddingBottom: Math.max(insets.bottom, 16) + 12,
+              gap: 10,
+            }}
+          >
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
+              <Text style={{ color: '#FFFFFF', fontSize: 17, fontWeight: '700' }}>Report Delivery Issue</Text>
+              <TouchableOpacity onPress={() => setShowIssueModal(false)}>
+                <Ionicons name="close" size={22} color="#A6A6A6" />
+              </TouchableOpacity>
+            </View>
+
+            <TouchableOpacity
+              onPress={pickIssuePhoto}
+              style={{
+                backgroundColor: '#191715',
+                borderWidth: 1,
+                borderColor: issuePhotoUri ? '#34D399' : '#2E2923',
+                borderRadius: 12,
+                paddingVertical: 10,
+                paddingHorizontal: 14,
+                flexDirection: 'row',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+              }}
+            >
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                <Ionicons name="camera-outline" size={18} color={issuePhotoUri ? '#34D399' : '#F2CA50'} />
+                <Text style={{ color: issuePhotoUri ? '#34D399' : '#FFFFFF', fontWeight: '600', fontSize: 13 }}>
+                  {issuePhotoUri ? 'Photo Proof Attached' : 'Attach Photo Proof (Shutter / Gate)'}
+                </Text>
+              </View>
+              {issuePhotoUri ? <Ionicons name="checkmark-circle" size={18} color="#34D399" /> : null}
+            </TouchableOpacity>
+
+            {unreachableWaitSecs !== null ? (
+              <View style={{ backgroundColor: '#191715', borderWidth: 1, borderColor: '#F2CA50', borderRadius: 14, padding: 14, gap: 10 }}>
+                <Text style={{ color: '#F2CA50', fontWeight: '700', fontSize: 14 }}>
+                  {unreachableWaitSecs > 0
+                    ? `Waiting for customer: ${Math.floor(unreachableWaitSecs / 60)}:${String(unreachableWaitSecs % 60).padStart(2, '0')}`
+                    : '5-minute wait complete'}
+                </Text>
+                <Text style={{ color: '#A6A6A6', fontSize: 12 }}>
+                  Call the customer once more. After 5 minutes you can close the trip without penalty.
+                </Text>
+                <TouchableOpacity
+                  disabled={unreachableWaitSecs > 0 || issueSubmitting}
+                  onPress={() => submitDeliveryIssue('customer_unreachable', 'Customer unreachable after 5m wait')}
+                  style={{
+                    backgroundColor: unreachableWaitSecs > 0 ? '#2E2923' : '#F2CA50',
+                    borderRadius: 12,
+                    paddingVertical: 12,
+                    alignItems: 'center',
+                  }}
+                >
+                  <Text style={{ color: unreachableWaitSecs > 0 ? '#8D8D8D' : '#0E0C0A', fontWeight: '700' }}>
+                    {unreachableWaitSecs > 0 ? 'Wait Timer Active...' : 'Confirm Customer Unreachable'}
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            ) : (
+              <>
+                <TouchableOpacity
+                  onPress={() => setUnreachableWaitSecs(300)}
+                  style={{ backgroundColor: '#191715', borderWidth: 1, borderColor: '#2E2923', borderRadius: 14, padding: 14 }}
+                >
+                  <Text style={{ color: '#FFFFFF', fontWeight: '700', fontSize: 14 }}>Customer Not Picking Call (5m Timer)</Text>
+                  <Text style={{ color: '#8D8D8D', fontSize: 12, marginTop: 2 }}>Start 5-minute wait timer before closing delivery</Text>
+                </TouchableOpacity>
+
+                {activeTrip.paymentMode === 'COD' && (
+                  <TouchableOpacity
+                    disabled={issueSubmitting}
+                    onPress={() => submitDeliveryIssue('cod_refused', 'Customer refused COD order at door')}
+                    style={{ backgroundColor: '#191715', borderWidth: 1, borderColor: '#2E2923', borderRadius: 14, padding: 14 }}
+                  >
+                    <Text style={{ color: '#FFFFFF', fontWeight: '700', fontSize: 14 }}>Customer Refused COD Order</Text>
+                    <Text style={{ color: '#8D8D8D', fontSize: 12, marginTop: 2 }}>Close without charging floating cash liability</Text>
+                  </TouchableOpacity>
+                )}
+
+                <TouchableOpacity
+                  disabled={issueSubmitting}
+                  onPress={() => submitDeliveryIssue('store_closed', 'Restaurant closed or refused handover')}
+                  style={{ backgroundColor: '#191715', borderWidth: 1, borderColor: '#2E2923', borderRadius: 14, padding: 14 }}
+                >
+                  <Text style={{ color: '#FFFFFF', fontWeight: '700', fontSize: 14 }}>Restaurant Closed / Refused Handover</Text>
+                  <Text style={{ color: '#8D8D8D', fontSize: 12, marginTop: 2 }}>Cancel order with customer refund and release trip</Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  disabled={issueSubmitting}
+                  onPress={() => submitDeliveryIssue('vehicle_breakdown', 'Rider vehicle breakdown / emergency')}
+                  style={{ backgroundColor: '#191715', borderWidth: 1, borderColor: '#2E2923', borderRadius: 14, padding: 14 }}
+                >
+                  <Text style={{ color: '#EF4444', fontWeight: '700', fontSize: 14 }}>Vehicle Breakdown / Emergency</Text>
+                  <Text style={{ color: '#8D8D8D', fontSize: 12, marginTop: 2 }}>Alert dispatch & support for rescue handover</Text>
+                </TouchableOpacity>
+              </>
+            )}
+          </View>
+        </View>
+      </Modal>
 
       {/* REUSABLE CUSTOM ALERT UI MODAL */}
       <CustomAlertModal

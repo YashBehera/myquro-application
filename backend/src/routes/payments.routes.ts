@@ -14,7 +14,10 @@ import {
   createRazorpayOrder,
   isRazorpayConfigured,
   verifyRazorpaySignature,
+  verifyRazorpayWebhookSignature,
+  refundRazorpayPayment,
 } from "../lib/razorpay.js";
+import { emitToOrder } from "../lib/socket.js";
 
 const router = Router();
 
@@ -505,6 +508,99 @@ router.post("/order/:orderId/pay", requireAuth, async (req: any, res) => {
   } catch (error) {
     console.error("Order payment processing error:", error);
     return res.status(500).json({ error: "Failed to process order payment" });
+  }
+});
+
+// POST /api/payments/razorpay/webhook
+// Reconciles orphaned Razorpay payments (app killed during UPI redirect) & tracks refund status
+router.post("/razorpay/webhook", async (req: any, res) => {
+  try {
+    const signature = String(req.headers["x-razorpay-signature"] || "");
+    const rawBody: Buffer | string = req.rawBody || JSON.stringify(req.body || {});
+    if (
+      process.env.RAZORPAY_WEBHOOK_SECRET &&
+      !verifyRazorpayWebhookSignature(rawBody, signature)
+    ) {
+      return res.status(400).json({ message: "Invalid Razorpay webhook signature" });
+    }
+
+    const event = String(req.body?.event || "");
+    const payload = req.body?.payload || {};
+
+    if (event === "payment.captured") {
+      const paymentEntity = payload?.payment?.entity;
+      const rzpPaymentId = String(paymentEntity?.id || "");
+      const amountPaise = Number(paymentEntity?.amount || 0);
+      const notes = paymentEntity?.notes || {};
+      const noteOrderId = notes?.orderId ? String(notes.orderId) : null;
+
+      if (rzpPaymentId) {
+        const existingPay = await db
+          .select({ id: payments.id })
+          .from(payments)
+          .where(eq(payments.referenceNumber, rzpPaymentId))
+          .limit(1);
+
+        if (existingPay.length === 0 && !noteOrderId) {
+          // Orphaned payment (e.g., app crashed or network dropped after UPI capture before make-order)
+          // Schedule a short 20s grace check so in-flight make-order calls finish first
+          setTimeout(async () => {
+            try {
+              const recheck = await db
+                .select({ id: payments.id })
+                .from(payments)
+                .where(eq(payments.referenceNumber, rzpPaymentId))
+                .limit(1);
+              if (recheck.length === 0 && isRazorpayConfigured()) {
+                const refund = await refundRazorpayPayment(rzpPaymentId, amountPaise, {
+                  reason: "orphan_payment_auto_refund",
+                });
+                console.log(
+                  `[RazorpayWebhook] Auto-refunded orphaned payment ${rzpPaymentId} -> ${refund.refundId}`
+                );
+              }
+            } catch (err) {
+              console.error("[RazorpayWebhook] Orphan auto-refund error:", err);
+            }
+          }, 20_000);
+        }
+      }
+    } else if (event === "refund.processed" || event === "refund.failed") {
+      const refundEntity = payload?.refund?.entity;
+      const rzpRefundId = String(refundEntity?.id || "");
+      const rzpPaymentId = String(refundEntity?.payment_id || "");
+      const noteOrderId = refundEntity?.notes?.orderId
+        ? String(refundEntity.notes.orderId)
+        : null;
+      const nextStatus = event === "refund.processed" ? "refunded" : "failed";
+
+      if (rzpRefundId) {
+        await db
+          .update(payments)
+          .set({ status: nextStatus, updatedAt: new Date() })
+          .where(eq(payments.referenceNumber, rzpRefundId));
+      } else if (rzpPaymentId) {
+        await db
+          .update(payments)
+          .set({ status: nextStatus, updatedAt: new Date() })
+          .where(and(eq(payments.referenceNumber, rzpPaymentId), eq(payments.isRefund, true)));
+      }
+
+      if (noteOrderId) {
+        emitToOrder(noteOrderId, "refund-status-update", {
+          orderId: noteOrderId,
+          refundId: rzpRefundId,
+          paymentId: rzpPaymentId,
+          status: nextStatus,
+          reason: refundEntity?.notes?.reason || null,
+        });
+      }
+    }
+
+    return res.status(200).json({ received: true });
+  } catch (error) {
+    console.error("RAZORPAY WEBHOOK ERROR:", error);
+    return res.status(500).json({ message: "Webhook processing failed" });
   }
 });
 

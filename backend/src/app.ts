@@ -74,7 +74,14 @@ app.use(
   })
 );
 
-app.use(express.json({ limit: "50mb" }));
+app.use(
+  express.json({
+    limit: "50mb",
+    verify: (req: any, _res, buf) => {
+      req.rawBody = buf;
+    },
+  })
+);
 app.use(express.urlencoded({ extended: true, limit: "50mb" }));
 app.set("trust proxy", true);
 
@@ -99,9 +106,18 @@ app.get("/health", (_req, res) => {
   res.json({
     ok: true,
     timestamp: new Date().toISOString(),
+    serverTime: new Date().toISOString(),
+    epochMs: Date.now(),
     environment: process.env.NODE_ENV || 'development',
     websocket: 'enabled',
     version: '1.0.0'
+  });
+});
+
+app.get("/api/time", (_req, res) => {
+  res.json({
+    serverTime: new Date().toISOString(),
+    epochMs: Date.now(),
   });
 });
 

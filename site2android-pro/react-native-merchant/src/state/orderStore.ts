@@ -3,6 +3,8 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { apiClient } from '../services/apiClient';
 
 export interface OrderItem {
+  id?: string;
+  menuItemId?: string;
   name: string;
   qty: number;
   price: number;
@@ -55,6 +57,7 @@ interface OrderStore {
   verifyHandover: (orderId: string, otp: string) => Promise<boolean>;
   rejectOrder: (orderId: string, reason: string) => Promise<void>;
   rejectWithOutOfStockItems: (orderId: string, itemIds: string[], reason: string, turnOffHours?: number) => Promise<void>;
+  partialRejectOrderItems: (orderId: string, orderItemIds: string[], menuItemIds: string[], reason: string) => Promise<{ success: boolean; message?: string }>;
   acknowledgeOrder: (orderId: string) => Promise<void>;
   extendPrepTime: (orderId: string, extraMinutes: number) => Promise<void>;
   merchantCancelOrder: (orderId: string, reason: string, details?: string) => Promise<void>;
@@ -158,6 +161,8 @@ export const useOrderStore = create<OrderStore>((set, get) => ({
             const addonsText = extrasList.length > 0 ? extrasList.join(', ') : undefined;
 
             return {
+              id: bi.id ? String(bi.id) : undefined,
+              menuItemId: bi.menuItemId ? String(bi.menuItemId) : undefined,
               name: `${baseName}${suffix}`,
               qty: bi.quantity || 1,
               price: rawPrice > 1000 ? Math.round(rawPrice / 100) : (rawPrice > 0 ? rawPrice : 0),
@@ -535,6 +540,20 @@ export const useOrderStore = create<OrderStore>((set, get) => ({
       await apiClient.patch(`/orders/${orderId}/merchant-cancel`, { reason, details });
     } catch (e) {
       console.warn('Error cancelling order by merchant:', e);
+    }
+  },
+
+  partialRejectOrderItems: async (orderId: string, orderItemIds: string[], menuItemIds: string[], reason: string) => {
+    try {
+      const resp = await apiClient.post(`/orders/${orderId}/partial-reject`, {
+        orderItemIds,
+        menuItemIds,
+        reason,
+      });
+      await get().loadOrders();
+      return { success: true, message: resp.data?.message || 'Item removed and partial refund initiated.' };
+    } catch (e: any) {
+      return { success: false, message: e?.response?.data?.message || e?.message || 'Failed to partially reject item.' };
     }
   },
 

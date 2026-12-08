@@ -94,6 +94,8 @@ export default function RestaurantDashboard() {
     verifyHandover,
     rejectOrder,
     rejectWithOutOfStockItems,
+    partialRejectOrderItems,
+    merchantCancelOrder,
     extendPrepTime,
   } = useOrderStore();
 
@@ -1012,6 +1014,77 @@ export default function RestaurantDashboard() {
                             <Ionicons name="checkmark-circle" size={17} color="#0E0C0A" style={{ marginRight: 6 }} />
                             <Text style={styles.prepareBtnText}>Mark as Ready</Text>
                           </TouchableOpacity>
+
+                          {/* Partial Out-of-Stock / Emergency Cancel Row */}
+                          <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>
+                            {order.items.length > 1 && (
+                              <TouchableOpacity
+                                activeOpacity={0.8}
+                                style={{
+                                  flex: 1,
+                                  paddingVertical: 8,
+                                  paddingHorizontal: 10,
+                                  borderRadius: 10,
+                                  backgroundColor: 'rgba(245, 158, 11, 0.14)',
+                                  borderWidth: 1,
+                                  borderColor: 'rgba(245, 158, 11, 0.35)',
+                                  alignItems: 'center',
+                                }}
+                                onPress={() => {
+                                  Alert.alert(
+                                    'Remove Out-of-Stock Item',
+                                    'Select an item that ran out of stock to remove it and auto-refund the customer while keeping the rest of the order:',
+                                    [
+                                      ...order.items.slice(0, 4).map((it) => ({
+                                        text: `${it.qty}x ${it.name}`,
+                                        onPress: async () => {
+                                          const res = await partialRejectOrderItems(
+                                            order.id,
+                                            it.id ? [it.id] : [],
+                                            it.menuItemId ? [it.menuItemId] : [],
+                                            `${it.name} out of stock`
+                                          );
+                                          Alert.alert(res.success ? 'Partial Refund Initiated' : 'Notice', res.message || '');
+                                        },
+                                      })),
+                                      { text: 'Cancel', style: 'cancel' },
+                                    ]
+                                  );
+                                }}
+                              >
+                                <Text style={{ color: '#FBBF24', fontSize: 12, fontWeight: '700' }}>Item Out of Stock</Text>
+                              </TouchableOpacity>
+                            )}
+                            <TouchableOpacity
+                              activeOpacity={0.8}
+                              style={{
+                                flex: 1,
+                                paddingVertical: 8,
+                                paddingHorizontal: 10,
+                                borderRadius: 10,
+                                backgroundColor: 'rgba(239, 68, 68, 0.12)',
+                                borderWidth: 1,
+                                borderColor: 'rgba(239, 68, 68, 0.32)',
+                                alignItems: 'center',
+                              }}
+                              onPress={() => {
+                                Alert.alert(
+                                  'Emergency Cancel Order',
+                                  'Cancelling after accepting will refund the customer and may incur a late-cancellation penalty. Continue?',
+                                  [
+                                    { text: 'Keep Order', style: 'cancel' },
+                                    {
+                                      text: 'Cancel Order',
+                                      style: 'destructive',
+                                      onPress: () => merchantCancelOrder(order.id, 'kitchen_emergency', 'Cancelled by kitchen during preparation'),
+                                    },
+                                  ]
+                                );
+                              }}
+                            >
+                              <Text style={{ color: '#F87171', fontSize: 12, fontWeight: '700' }}>Emergency Cancel</Text>
+                            </TouchableOpacity>
+                          </View>
                         </View>
                       );
                     })()}

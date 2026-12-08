@@ -59,7 +59,7 @@ import {
   calculateGST,
   calculateGrandTotal,
 } from "../lib/billing.js";
-import { isRazorpayConfigured, verifyRazorpaySignature } from "../lib/razorpay.js";
+import { isRazorpayConfigured, verifyRazorpaySignature, refundRazorpayPayment } from "../lib/razorpay.js";
 
 import {
   isRestaurantOwnerOrManager,
@@ -428,6 +428,31 @@ router.post("/make-order", optionalAuth, async (req: any, res) => {
         }
       }
 
+      // Live stock & scheduled-pause verification for delivery orders
+      if (!tableSessionId && variant.menuItemId && variant.menuItemId !== 'default_item') {
+        const [menuRow] = await db
+          .select({
+            id: menuItems.id,
+            name: menuItems.name,
+            isAvailable: menuItems.isAvailable,
+            pausedUntil: menuItems.pausedUntil,
+          })
+          .from(menuItems)
+          .where(eq(menuItems.id, variant.menuItemId))
+          .limit(1);
+        if (menuRow) {
+          const isTempPaused = Boolean(menuRow.pausedUntil && new Date(menuRow.pausedUntil) > new Date());
+          if (!menuRow.isAvailable || isTempPaused) {
+            finalizeIdempotency(null);
+            return res.status(409).json({
+              message: `"${menuRow.name}" is currently unavailable or out of stock. Please remove it from your cart.`,
+              code: "ITEM_OUT_OF_STOCK",
+              menuItemId: menuRow.id,
+            });
+          }
+        }
+      }
+
       resolvedVariantMap.set(vKey, variant);
     }
 
@@ -520,6 +545,7 @@ router.post("/make-order", optionalAuth, async (req: any, res) => {
             isBusyMode: restaurants.isBusyMode,
             defaultPrepTimeMinutes: restaurants.defaultPrepTimeMinutes,
             isOpen: restaurants.isOpen,
+            lastHeartbeatAt: restaurants.lastHeartbeatAt,
             latitude: restaurants.latitude,
             longitude: restaurants.longitude,
           })
@@ -590,7 +616,10 @@ router.post("/make-order", optionalAuth, async (req: any, res) => {
       }
     }
 
-    const isAutoAccept = Boolean(targetRestaurant.autoAcceptOrders);
+    const heartbeatFresh = targetRestaurant.lastHeartbeatAt
+      ? Date.now() - new Date(targetRestaurant.lastHeartbeatAt).getTime() <= 3 * 60 * 1000
+      : false;
+    const isAutoAccept = Boolean(targetRestaurant.autoAcceptOrders) && heartbeatFresh;
     const basePrep = targetRestaurant.defaultPrepTimeMinutes || 20;
     const busyBuffer = targetRestaurant.isBusyMode ? 15 : 0;
     const computedPrepMinutes = basePrep + busyBuffer;
@@ -636,6 +665,51 @@ router.post("/make-order", optionalAuth, async (req: any, res) => {
       });
 
       if (matchedOffer) {
+        const promoUserId = user?.id || explicitUserId;
+        // Single-use / per-user redemption check
+        if (promoUserId && matchedOffer.maxRedemptionsPerUser && matchedOffer.maxRedemptionsPerUser > 0) {
+          const priorUses = await db
+            .select({ id: orders.id })
+            .from(orders)
+            .where(
+              and(
+                eq(orders.placedByUserId, promoUserId),
+                sql`COALESCE(${orders.notes}, '') ILIKE ${`%"couponCode":"${matchedOffer.code}"%`}`,
+                sql`${orders.status} <> 'cancelled'`
+              )
+            );
+          if (priorUses.length >= matchedOffer.maxRedemptionsPerUser) {
+            finalizeIdempotency(null);
+            return res.status(409).json({
+              message: `Coupon ${matchedOffer.code} has already been redeemed the maximum number of times on your account.`,
+              code: "COUPON_USAGE_LIMIT_REACHED",
+            });
+          }
+        }
+
+        // Atomic total-redemptions lock so concurrent sessions cannot double-redeem limited promos
+        if (matchedOffer.totalRedemptionsAllowed && matchedOffer.totalRedemptionsAllowed > 0) {
+          const claimed = await db
+            .update(offers)
+            .set({
+              currentRedemptionsCount: sql`COALESCE(${offers.currentRedemptionsCount}, 0) + 1`,
+            })
+            .where(
+              and(
+                eq(offers.id, matchedOffer.id),
+                sql`COALESCE(${offers.currentRedemptionsCount}, 0) < ${matchedOffer.totalRedemptionsAllowed}`
+              )
+            )
+            .returning({ id: offers.id });
+          if (claimed.length === 0) {
+            finalizeIdempotency(null);
+            return res.status(409).json({
+              message: `Coupon ${matchedOffer.code} has reached its total redemption limit.`,
+              code: "COUPON_EXHAUSTED",
+            });
+          }
+        }
+
         const minOrderRupees = Number(matchedOffer.minOrderValue || 0);
         if (subtotalRupees >= minOrderRupees) {
           const val = Number(matchedOffer.discountValue || 0);
@@ -699,6 +773,41 @@ router.post("/make-order", optionalAuth, async (req: any, res) => {
 
     const taxableBase = calculateTaxableBase(gstBase);
     const grandTotal = calculateGrandTotal(subtotal, gst, discount) + extraFeesPaise;
+
+    // Enforce COD max order cap (₹1,500) + Repeat COD-refuser block on delivery orders
+    const MAX_COD_ORDER_RUPEES = Number(process.env.MAX_COD_ORDER_RUPEES || 1500);
+    const pmLower = String(paymentMethod || "").trim().toLowerCase();
+    const isCodOrderPayment = pmLower === "cod" || pmLower === "cash" || pmLower.includes("cash on delivery");
+    if (isDeliveryOrder && isCodOrderPayment) {
+      if (grandTotal > MAX_COD_ORDER_RUPEES * 100) {
+        finalizeIdempotency(null);
+        return res.status(400).json({
+          message: `Cash on Delivery is available up to ₹${MAX_COD_ORDER_RUPEES}. Please pay online via UPI or Card.`,
+          code: "COD_LIMIT_EXCEEDED",
+        });
+      }
+      const codCheckUserId = user?.id || explicitUserId;
+      if (codCheckUserId) {
+        const cutoff90d = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000);
+        const codRefusals = await db
+          .select({ id: orders.id })
+          .from(orders)
+          .where(
+            and(
+              eq(orders.placedByUserId, codCheckUserId),
+              eq(orders.cancellationReason, "customer_refused_cod"),
+              sql`${orders.createdAt} >= ${cutoff90d}`
+            )
+          );
+        if (codRefusals.length >= 2) {
+          finalizeIdempotency(null);
+          return res.status(403).json({
+            message: "Cash on Delivery is disabled on this account due to repeated COD refusals at delivery. Please pay online via UPI or Card.",
+            code: "COD_DISABLED_REPEAT_REFUSAL",
+          });
+        }
+      }
+    }
 
     // For individual KOT/orders, delivery checkout records the verified coupon discount; dine-in keeps session discount separate
     const orderGst = calculateGST(gstBase, gstRate);
@@ -1454,10 +1563,17 @@ router.patch("/:orderId/cancel", requireAuth, async (req: any, res) => {
         });
       }
 
+      const { acceptCancellationFee } = req.body || {};
       if (orderRow.status !== "placed") {
-        return res.status(400).json({
-          message: "Kitchen has already accepted this order. It cannot be cancelled now.",
-        });
+        if (!acceptCancellationFee) {
+          const totalPaise = Number((orderRow as any).totalAmount || 0);
+          const feePaise = Math.min(15000, Math.max(3000, Math.round(totalPaise * 0.30)));
+          return res.status(400).json({
+            message: `Kitchen has already accepted this order. Cancelling now incurs a ₹${Math.round(feePaise / 100)} cancellation fee.`,
+            code: "TIERED_CANCELLATION_FEE_REQUIRED",
+            cancellationFeePaise: feePaise,
+          });
+        }
       }
     }
 
@@ -3169,6 +3285,203 @@ router.post("/:id/verify-handover", optionalAuth, async (req: any, res) => {
     });
   } catch (error) {
     console.error("VERIFY HANDOVER ERROR:", error);
+    return res.status(500).json({ message: "Internal server error" });
+  }
+});
+
+// PATCH /:orderId/address — 60-second post-order address edit window (within 2 km)
+router.patch("/:orderId/address", requireAuth, async (req: any, res) => {
+  try {
+    const user = req.user;
+    const { orderId } = req.params;
+    const { deliveryAddress, deliveryLat, deliveryLng } = req.body || {};
+    if (!deliveryAddress || typeof deliveryAddress !== "string") {
+      return res.status(400).json({ message: "deliveryAddress is required" });
+    }
+
+    const [orderRow] = await db.select().from(orders).where(eq(orders.id, orderId)).limit(1);
+    if (!orderRow) {
+      return res.status(404).json({ message: "Order not found" });
+    }
+    if (orderRow.placedByUserId !== user.id) {
+      return res.status(403).json({ message: "Not authorized to edit this order address" });
+    }
+    if (orderRow.status !== "placed") {
+      return res.status(400).json({ message: "Address can only be edited before kitchen accepts the order" });
+    }
+    const ageMs = Date.now() - new Date(orderRow.createdAt).getTime();
+    if (ageMs > 60_000) {
+      return res.status(400).json({ message: "60-second post-order address edit window has expired" });
+    }
+
+    // Parse existing delivery JSON in notes if present
+    let updatedNotes = orderRow.notes || "";
+    try {
+      const parsed = JSON.parse(updatedNotes);
+      if (parsed && typeof parsed === "object") {
+        if (
+          typeof deliveryLat === "number" &&
+          typeof deliveryLng === "number" &&
+          typeof parsed.deliveryLat === "number" &&
+          typeof parsed.deliveryLng === "number"
+        ) {
+          const dLat = ((deliveryLat - parsed.deliveryLat) * Math.PI) / 180;
+          const dLng = ((deliveryLng - parsed.deliveryLng) * Math.PI) / 180;
+          const a =
+            Math.sin(dLat / 2) ** 2 +
+            Math.cos((parsed.deliveryLat * Math.PI) / 180) *
+              Math.cos((deliveryLat * Math.PI) / 180) *
+              Math.sin(dLng / 2) ** 2;
+          const distKm = 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+          if (distKm > 2) {
+            return res.status(400).json({
+              message: "New address is too far (>2 km) from original pin. Please cancel and re-order.",
+            });
+          }
+        }
+        parsed.deliveryAddress = deliveryAddress.trim();
+        if (typeof deliveryLat === "number") parsed.deliveryLat = deliveryLat;
+        if (typeof deliveryLng === "number") parsed.deliveryLng = deliveryLng;
+        updatedNotes = JSON.stringify(parsed);
+      }
+    } catch {
+      updatedNotes = JSON.stringify({
+        deliveryAddress: deliveryAddress.trim(),
+        ...(typeof deliveryLat === "number" ? { deliveryLat } : {}),
+        ...(typeof deliveryLng === "number" ? { deliveryLng } : {}),
+      });
+    }
+
+    await db
+      .update(orders)
+      .set({ notes: updatedNotes, updatedAt: new Date() })
+      .where(eq(orders.id, orderId));
+
+    emitToOrder(orderId, "order-status-update", {
+      orderId,
+      deliveryAddress: deliveryAddress.trim(),
+      updatedAt: new Date().toISOString(),
+    });
+    emitToRestaurant(orderRow.restaurantId, "order-updated", {
+      orderId,
+      deliveryAddress: deliveryAddress.trim(),
+    });
+
+    return res.status(200).json({
+      success: true,
+      message: "Delivery address updated",
+      deliveryAddress: deliveryAddress.trim(),
+    });
+  } catch (error) {
+    console.error("ADDRESS UPDATE ERROR:", error);
+    return res.status(500).json({ message: "Internal server error" });
+  }
+});
+
+// POST /:orderId/partial-reject — Merchant removes out-of-stock item(s) & auto-refunds item amount while keeping rest of order alive
+router.post("/:orderId/partial-reject", optionalAuth, async (req: any, res) => {
+  try {
+    const { orderId } = req.params;
+    const { orderItemIds, menuItemIds, reason } = req.body || {};
+
+    const [orderRow] = await db.select().from(orders).where(eq(orders.id, orderId)).limit(1);
+    if (!orderRow) {
+      return res.status(404).json({ message: "Order not found" });
+    }
+
+    const currentItems = await db
+      .select()
+      .from(orderItems)
+      .where(eq(orderItems.orderId, orderId));
+
+    const targetOrderItemIds = new Set<string>(
+      Array.isArray(orderItemIds) ? orderItemIds.map(String) : []
+    );
+    const targetMenuItemIds = new Set<string>(
+      Array.isArray(menuItemIds) ? menuItemIds.map(String) : []
+    );
+
+    const itemsToRemove = currentItems.filter(
+      (it: any) =>
+        targetOrderItemIds.has(String(it.id)) ||
+        (it.menuItemId && targetMenuItemIds.has(String(it.menuItemId)))
+    );
+
+    if (itemsToRemove.length === 0) {
+      return res.status(400).json({ message: "No matching items found on this order" });
+    }
+    if (itemsToRemove.length >= currentItems.length) {
+      return res.status(400).json({
+        message: "All items would be removed. Use full order rejection instead.",
+      });
+    }
+
+    let removedPaise = 0;
+    const removedMenuIds: string[] = [];
+    for (const it of itemsToRemove) {
+      const unitP = Number((it as any).unitPrice || (it as any).price || 0);
+      const qty = Math.max(1, Number((it as any).quantity || 1));
+      removedPaise += unitP * qty;
+      if ((it as any).menuItemId) removedMenuIds.push(String((it as any).menuItemId));
+      await db.delete(orderItems).where(eq(orderItems.id, it.id));
+    }
+
+    if (removedMenuIds.length > 0) {
+      await db
+        .update(menuItems)
+        .set({
+          isAvailable: false,
+          pauseReason: reason || "Out of stock during prep",
+          updatedAt: new Date(),
+        })
+        .where(inArray(menuItems.id, removedMenuIds));
+    }
+
+    const newTotal = Math.max(0, Number((orderRow as any).grandTotal || 0) - removedPaise);
+    await db
+      .update(orders)
+      .set({ grandTotal: newTotal, updatedAt: new Date() })
+      .where(eq(orders.id, orderId));
+
+    // Trigger partial Razorpay refund if online-paid
+    let refundReference: string | null = null;
+    const gatewayPayId = (orderRow as any).gatewayPaymentId || null;
+    if (gatewayPayId && removedPaise > 0 && isRazorpayConfigured()) {
+      try {
+        const ref = await refundRazorpayPayment(String(gatewayPayId), removedPaise, {
+          orderId,
+          reason: reason || "partial_item_out_of_stock",
+        });
+        refundReference = ref.refundId;
+      } catch (e) {
+        console.warn("[PartialReject] Razorpay partial refund failed:", e);
+      }
+    }
+
+    emitToOrder(orderId, "order-status-update", {
+      orderId,
+      partialReject: true,
+      removedAmountPaise: removedPaise,
+      refundReference,
+      reason: reason || "Item out of stock — partial refund initiated",
+      updatedAt: new Date().toISOString(),
+    });
+    emitToRestaurant(orderRow.restaurantId, "order-updated", {
+      orderId,
+      partialReject: true,
+    });
+
+    return res.status(200).json({
+      success: true,
+      removedAmountPaise: removedPaise,
+      newTotalPaise: newTotal,
+      refundReference,
+      message: refundReference
+        ? `Removed ${itemsToRemove.length} item(s) and initiated ₹${Math.round(removedPaise / 100)} partial refund.`
+        : `Removed ${itemsToRemove.length} item(s) and adjusted order total by ₹${Math.round(removedPaise / 100)}.`,
+    });
+  } catch (error) {
+    console.error("PARTIAL REJECT ERROR:", error);
     return res.status(500).json({ message: "Internal server error" });
   }
 });

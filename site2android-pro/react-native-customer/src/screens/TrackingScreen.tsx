@@ -37,6 +37,7 @@ import {
   Alert,
   PanResponder,
   BackHandler,
+  AppState,
 } from 'react-native';
 
 if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
@@ -1316,10 +1317,24 @@ export const TrackingScreen: React.FC<TrackingScreenProps> = ({ orderId, onBack 
   const [slaWarningNotice, setSlaWarningNotice] = useState<string | null>(null);
   const socketRef = useRef<any>(null);
 
-  // Live ticker updating every 1s for real-time ETA countdown matching restaurant app
+  // Live ticker updating every 1s for real-time ETA countdown synced with server clock
+  const serverOffsetMsRef = useRef(0);
   const [tickNow, setTickNow] = useState(() => Date.now());
+  const [showEditAddressModal, setShowEditAddressModal] = useState(false);
+  const [editAddressText, setEditAddressText] = useState('');
+  const [savingAddress, setSavingAddress] = useState(false);
+
   useEffect(() => {
-    const ticker = setInterval(() => setTickNow(Date.now()), 1000);
+    fetch(`${BACKEND_URL}/api/time`)
+      .then((r) => r.json())
+      .then((d) => {
+        if (typeof d?.epochMs === 'number') {
+          serverOffsetMsRef.current = d.epochMs - Date.now();
+          setTickNow(Date.now() + serverOffsetMsRef.current);
+        }
+      })
+      .catch(() => {});
+    const ticker = setInterval(() => setTickNow(Date.now() + serverOffsetMsRef.current), 1000);
     return () => clearInterval(ticker);
   }, []);
 
@@ -1970,7 +1985,7 @@ export const TrackingScreen: React.FC<TrackingScreenProps> = ({ orderId, onBack 
         // Food is cooking, rider is on the way
         return {
           title: 'Partner is on the way',
-          description: `${partnerName} is on the way to ${restaurantName} • Food prep: ${totalKitchenPrepTime} mins (~${activePrepMins} mins left)`,
+          description: `${partnerName} is on the way to ${restaurantName}`,
           badge: 'ON THE WAY',
         };
       }
@@ -1990,7 +2005,7 @@ export const TrackingScreen: React.FC<TrackingScreenProps> = ({ orderId, onBack 
         const partnerName = riderDisplayName || 'Delivery partner';
         return {
           title: 'Partner is on the way',
-          description: `${partnerName} is on the way to ${restaurantName} • Food prep: ${totalKitchenPrepTime} mins (~${activePrepMins} mins left)`,
+          description: `${partnerName} is on the way to ${restaurantName}`,
           badge: 'ON THE WAY',
         };
       }
@@ -2234,7 +2249,15 @@ export const TrackingScreen: React.FC<TrackingScreenProps> = ({ orderId, onBack 
     const interval = setInterval(() => {
       fetchInitialData();
     }, 15000);
-    return () => clearInterval(interval);
+    const appStateSub = AppState.addEventListener('change', (nextState) => {
+      if (nextState === 'active') {
+        fetchInitialData();
+      }
+    });
+    return () => {
+      clearInterval(interval);
+      appStateSub.remove();
+    };
   }, [orderId]);
 
   useEffect(() => {
@@ -2251,6 +2274,7 @@ export const TrackingScreen: React.FC<TrackingScreenProps> = ({ orderId, onBack 
     });
     socket.on('reconnect', () => {
       socket.emit('join-order', orderId);
+      fetchInitialData();
     });
 
     socket.on('delivery-update', (data: any) => {
@@ -3190,6 +3214,30 @@ export const TrackingScreen: React.FC<TrackingScreenProps> = ({ orderId, onBack 
                             <Text style={styles.timelineAddressLine} numberOfLines={2}>
                               @ To Home | {deliveryAddress}
                             </Text>
+                            {orderDetail?.status === 'placed' &&
+                              orderDetail?.createdAt &&
+                              tickNow - new Date(orderDetail.createdAt).getTime() <= 60_000 && (
+                                <TouchableOpacity
+                                  onPress={() => {
+                                    setEditAddressText(deliveryAddress);
+                                    setShowEditAddressModal(true);
+                                  }}
+                                  style={{
+                                    alignSelf: 'flex-start',
+                                    marginTop: 4,
+                                    paddingHorizontal: 8,
+                                    paddingVertical: 3,
+                                    borderRadius: 8,
+                                    backgroundColor: 'rgba(242, 202, 80, 0.16)',
+                                    borderWidth: 1,
+                                    borderColor: 'rgba(242, 202, 80, 0.45)',
+                                  }}
+                                >
+                                  <Text style={{ color: '#F2CA50', fontSize: 11, fontWeight: '700' }}>
+                                    Edit Address ({Math.max(1, Math.ceil((60_000 - (tickNow - new Date(orderDetail.createdAt).getTime())) / 1000))}s)
+                                  </Text>
+                                </TouchableOpacity>
+                              )}
                           </View>
                         </View>
                       )}
@@ -3311,12 +3359,6 @@ export const TrackingScreen: React.FC<TrackingScreenProps> = ({ orderId, onBack 
                             {riderDisplayName || 'Delivery Partner'}
                           </Text>
                         </View>
-                        {isPreparing && (
-                          <View style={styles.kitchenPrepMiniPill}>
-                            <ChefHat size={12 * SCALE} color="#F5B800" style={{ marginRight: 4 }} />
-                            <Text style={styles.kitchenPrepMiniText}>Prep: {totalKitchenPrepTime}m (~{activePrepMins}m left)</Text>
-                          </View>
-                        )}
                       </View>
 
                       {/* Swiggy Handover / Delivery Pickup OTP Badge */}
@@ -3774,6 +3816,80 @@ export const TrackingScreen: React.FC<TrackingScreenProps> = ({ orderId, onBack 
             </TouchableOpacity>
           </View>
         </TouchableOpacity>
+      </Modal>
+
+      {/* 60-Second Post-Order Address Edit Modal */}
+      <Modal
+        visible={showEditAddressModal}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setShowEditAddressModal(false)}
+      >
+        <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.78)', justifyContent: 'center', padding: 24 }}>
+          <View style={{ backgroundColor: '#141210', borderRadius: 20, borderWidth: 1, borderColor: '#2E2923', padding: 20, gap: 12 }}>
+            <Text style={{ color: '#FFFFFF', fontSize: 17, fontWeight: '700' }}>Edit Delivery Address</Text>
+            <Text style={{ color: '#A6A6A6', fontSize: 12 }}>
+              You can update your drop address within 60 seconds of placing the order (within 2 km of original pin).
+            </Text>
+            <TextInput
+              value={editAddressText}
+              onChangeText={setEditAddressText}
+              placeholder="Enter updated delivery address"
+              placeholderTextColor="#666"
+              multiline
+              style={{
+                backgroundColor: '#1E1B18',
+                borderWidth: 1,
+                borderColor: '#3A332C',
+                borderRadius: 12,
+                color: '#FFFFFF',
+                padding: 12,
+                minHeight: 70,
+                textAlignVertical: 'top',
+              }}
+            />
+            <View style={{ flexDirection: 'row', gap: 10, marginTop: 4 }}>
+              <TouchableOpacity
+                onPress={() => setShowEditAddressModal(false)}
+                style={{ flex: 1, paddingVertical: 12, borderRadius: 12, backgroundColor: '#24201C', alignItems: 'center' }}
+              >
+                <Text style={{ color: '#A6A6A6', fontWeight: '700' }}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                disabled={savingAddress || !editAddressText.trim()}
+                onPress={async () => {
+                  if (!orderId || !editAddressText.trim()) return;
+                  setSavingAddress(true);
+                  try {
+                    const resp = await fetch(`${BACKEND_URL}/api/orders/${orderId}/address`, {
+                      method: 'PATCH',
+                      headers: {
+                        'Content-Type': 'application/json',
+                        ...(sessionToken ? { Authorization: `Bearer ${sessionToken}` } : {}),
+                      },
+                      body: JSON.stringify({ deliveryAddress: editAddressText.trim() }),
+                    });
+                    const json = await resp.json().catch(() => ({}));
+                    if (resp.ok) {
+                      setShowEditAddressModal(false);
+                      fetchInitialData();
+                      Alert.alert('Address Updated', 'Your delivery address has been updated.');
+                    } else {
+                      Alert.alert('Cannot Update Address', json.message || 'Edit window expired.');
+                    }
+                  } catch {
+                    Alert.alert('Network Error', 'Could not update address.');
+                  } finally {
+                    setSavingAddress(false);
+                  }
+                }}
+                style={{ flex: 1, paddingVertical: 12, borderRadius: 12, backgroundColor: '#F2CA50', alignItems: 'center' }}
+              >
+                <Text style={{ color: '#0E0C0A', fontWeight: '800' }}>{savingAddress ? 'Saving...' : 'Save'}</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
       </Modal>
     </View>
   );

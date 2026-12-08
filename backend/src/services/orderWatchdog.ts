@@ -879,6 +879,63 @@ export async function runWatchdogTick() {
         message: "Reassigning a faster nearby delivery partner for your ready order.",
       });
     }
+
+    // 8. In-Transit Timeout Watchdog: alert if rider picked up order >45m ago without completing delivery
+    const transitStuckCutoff = new Date(now.getTime() - 45 * 60 * 1000);
+    const stuckTransit = await db
+      .select({
+        orderId: orderDeliveries.orderId,
+        riderId: orderDeliveries.riderId,
+        restaurantId: orders.restaurantId,
+      })
+      .from(orderDeliveries)
+      .innerJoin(orders, eq(orderDeliveries.orderId, orders.id))
+      .where(
+        and(
+          inArray(orderDeliveries.status, ["picked_up", "out_for_delivery"]),
+          isNull(orders.tableId),
+          lte(orderDeliveries.updatedAt, transitStuckCutoff)
+        )
+      );
+
+    for (const tr of stuckTransit) {
+      if (warnedNoRiderOrders.has(`transit_${tr.orderId}`)) continue;
+      warnedNoRiderOrders.add(`transit_${tr.orderId}`);
+      emitToOrder(tr.orderId, "order-sla-update", {
+        orderId: tr.orderId,
+        phase: "RIDER_TRANSIT_DELAY",
+        message: "Your delivery is taking longer than expected. Our support team is checking with the delivery partner.",
+      });
+      emitToRestaurant(tr.restaurantId, "delivery-transit-alert", {
+        orderId: tr.orderId,
+        riderId: tr.riderId,
+        message: "Order has been in transit for over 45 minutes.",
+      });
+    }
+
+    // 9. Dead Tablet Heartbeat Auto-Offline: if an open restaurant has not pinged /heartbeat in >5 mins, mark offline
+    const staleHeartbeatCutoff = new Date(now.getTime() - 5 * 60 * 1000);
+    const staleOutlets = await db
+      .select({ id: restaurants.id })
+      .from(restaurants)
+      .where(
+        and(
+          eq(restaurants.isOpen, true),
+          sql`${restaurants.lastHeartbeatAt} IS NOT NULL`,
+          lte(restaurants.lastHeartbeatAt, staleHeartbeatCutoff)
+        )
+      );
+
+    for (const outlet of staleOutlets) {
+      await db
+        .update(restaurants)
+        .set({ isOpen: false, updatedAt: now })
+        .where(eq(restaurants.id, outlet.id));
+      emitToRestaurant(outlet.id, "restaurant-auto-offline", {
+        restaurantId: outlet.id,
+        message: "Outlet marked offline automatically after 5 minutes without a device heartbeat.",
+      });
+    }
   } catch (err) {
     console.error("❌ [Watchdog] Tick error:", err);
   } finally {

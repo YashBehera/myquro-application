@@ -82,8 +82,9 @@ export interface RiderContextType {
   declineIncomingRequest: () => Promise<void>;
   dismissIncomingRequest: () => void;
   activeTrip: TripOrder | null;
-  advanceTripStatus: () => Promise<void>;
+  advanceTripStatus: (deliveryOtp?: string) => Promise<void>;
   cancelActiveTrip: () => Promise<void>;
+  clearActiveTrip: () => void;
   todayEarnings: number;
   weeklyEarnings: number;
   walletBalance: number;
@@ -261,7 +262,14 @@ export const RiderProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           },
           (location) => {
             const { latitude, longitude } = location.coords;
-            streamLocation(latitude, longitude);
+            const isMocked = Boolean((location as any).mocked);
+            if (isMocked) {
+              Alert.alert(
+                'Mock GPS Detected',
+                'Disable mock location apps to stay online and receive deliveries.'
+              );
+            }
+            streamLocation(latitude, longitude, isMocked);
           }
         );
       } catch (e) {
@@ -531,8 +539,43 @@ export const RiderProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }
   };
 
-  const streamLocation = async (lat: number, lng: number) => {
+  const flushOfflineStatusQueue = async () => {
     if (!sessionToken) return;
+    try {
+      const raw = await AsyncStorage.getItem('@myquro_rider_offline_queue');
+      if (!raw) return;
+      const queue: any[] = JSON.parse(raw);
+      if (!Array.isArray(queue) || queue.length === 0) return;
+      const remaining: any[] = [];
+      for (const item of queue) {
+        try {
+          const resp = await fetch(`${BACKEND_URL}/api/delivery/status/update`, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': `Bearer ${sessionToken}`,
+            },
+            body: JSON.stringify(item),
+          });
+          if (!resp.ok) {
+            remaining.push(item);
+          }
+        } catch {
+          remaining.push(item);
+        }
+      }
+      if (remaining.length > 0) {
+        await AsyncStorage.setItem('@myquro_rider_offline_queue', JSON.stringify(remaining));
+      } else {
+        await AsyncStorage.removeItem('@myquro_rider_offline_queue');
+        fetchActiveTask(sessionToken);
+      }
+    } catch {}
+  };
+
+  const streamLocation = async (lat: number, lng: number, isMocked = false) => {
+    if (!sessionToken) return;
+    void flushOfflineStatusQueue();
     try {
       await fetch(`${BACKEND_URL}/api/delivery/location/update`, {
         method: 'POST',
@@ -544,6 +587,7 @@ export const RiderProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           latitude: lat,
           longitude: lng,
           orderId: activeTrip?.id,
+          isMocked,
         }),
       });
     } catch (err) {
@@ -721,7 +765,7 @@ export const RiderProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }
   };
 
-  const advanceTripStatus = async () => {
+  const advanceTripStatus = async (deliveryOtp?: string) => {
     if (!activeTrip) return;
 
     if (activeTrip.status === 'COMPLETED') {
@@ -743,6 +787,12 @@ export const RiderProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       nextStatus = 'delivered';
     }
 
+    const payload = {
+      orderId: activeTrip.id,
+      status: nextStatus,
+      ...(deliveryOtp ? { deliveryOtp } : {}),
+    };
+
     try {
       const res = await fetch(`${BACKEND_URL}/api/delivery/status/update`, {
         method: 'POST',
@@ -750,10 +800,7 @@ export const RiderProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           'Content-Type': 'application/json',
           'Authorization': `Bearer ${sessionToken}`,
         },
-        body: JSON.stringify({
-          orderId: activeTrip.id,
-          status: nextStatus,
-        }),
+        body: JSON.stringify(payload),
       });
       if (res.ok) {
         if (nextStatus === 'delivered') {
@@ -763,9 +810,26 @@ export const RiderProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         } else {
           fetchActiveTask(sessionToken);
         }
+      } else {
+        const errData = await res.json().catch(() => ({}));
+        if (errData?.code === 'DELIVERY_OTP_REQUIRED') {
+          Alert.alert('Delivery OTP Required', errData.message || 'Ask the customer for their 4-digit delivery OTP.');
+        } else if (errData?.message) {
+          Alert.alert('Update Failed', errData.message);
+        }
       }
     } catch (err) {
-      console.error('Update status error', err);
+      console.warn('Network error on status/update — queueing offline:', err);
+      try {
+        const raw = await AsyncStorage.getItem('@myquro_rider_offline_queue');
+        const queue = raw ? JSON.parse(raw) : [];
+        queue.push(payload);
+        await AsyncStorage.setItem('@myquro_rider_offline_queue', JSON.stringify(queue));
+        Alert.alert(
+          'Saved Offline',
+          'No internet connection. Your delivery status has been queued and will auto-sync as soon as signal returns.'
+        );
+      } catch {}
     }
   };
 
@@ -1150,6 +1214,7 @@ export const RiderProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         activeTrip,
         advanceTripStatus,
         cancelActiveTrip,
+        clearActiveTrip: () => setActiveTrip(null),
         todayEarnings,
         weeklyEarnings,
         walletBalance,

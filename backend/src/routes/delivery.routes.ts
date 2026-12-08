@@ -42,6 +42,7 @@ import {
 import { applyRiderPenalty, PENALTY_CONFIG } from "../services/penaltyEngine.js";
 import {
   createRazorpayOrder,
+  createRazorpayQrCode,
   isRazorpayConfigured,
   verifyRazorpaySignature,
 } from "../lib/razorpay.js";
@@ -56,6 +57,8 @@ const router = Router();
 // Store OTPs in memory for development (phone -> otp)
 const otpStore = new Map<string, { otp: string, expiresAt: number }>();
 const otpRateLimitStore = new Map<string, { count: number; windowStart: number; lastSentAt: number }>();
+// Track rider decline ping-pong: 3+ declines in 15 mins -> 5-minute offer cooldown
+const riderDeclineBurstMap = new Map<string, { timestamps: number[]; cooldownUntil: number }>();
 
 // POST /api/delivery/auth/send-otp
 router.post("/auth/send-otp", createRateLimiter({ windowMs: 15 * 60_000, max: 20, keyPrefix: "rider_auth_otp" }), async (req, res) => {
@@ -1346,10 +1349,25 @@ router.get("/offers", requireAuth, async (req: any, res) => {
     const unassignedOrders = await getUnassignedDispatchCandidates(2 * 60 * 60 * 1000);
 
     if (unassignedOrders.length > 0) {
+      // Ping-pong cooldown: if rider declined 3+ offers in 15m, pause new offers for 5m
+      const burstInfo = riderDeclineBurstMap.get(user.id);
+      if (burstInfo && burstInfo.cooldownUntil > Date.now()) {
+        return res.status(200).json({ offers: [], cooldownUntil: new Date(burstInfo.cooldownUntil).toISOString() });
+      }
+      const cashLimitExceeded = Number(rider.pendingSettlement || 0) >= DEFAULT_RIDER_CASH_LIMIT;
       for (const order of unassignedOrders) {
         // If rider declined this order recently, skip auto-assigning it to this rider
         if (declinedMap && declinedMap.has(order.id)) {
           continue;
+        }
+
+        // Block COD offers if rider has reached their floating cash limit
+        if (cashLimitExceeded) {
+          const meta = parseOrderNotesMeta(order.notes);
+          const pm = String(meta.paymentMethod || "").toLowerCase();
+          if (pm.includes("cod") || pm === "cash") {
+            continue;
+          }
         }
 
         const parsedCoords = parseDeliveryCoordinates(order.notes);
@@ -1374,7 +1392,9 @@ router.get("/offers", requireAuth, async (req: any, res) => {
             restLat,
             restLng
           );
-          if (pickupDist > MAX_RIDER_PICKUP_RADIUS_KM) {
+          const orderAgeMin = Math.max(0, (Date.now() - new Date(order.createdAt).getTime()) / 60_000);
+          const stagedMaxRadiusKm = orderAgeMin >= 4 ? Math.max(MAX_RIDER_PICKUP_RADIUS_KM, 9) : MAX_RIDER_PICKUP_RADIUS_KM;
+          if (pickupDist > stagedMaxRadiusKm) {
             continue;
           }
         }
@@ -1631,6 +1651,16 @@ router.post("/decline", requireAuth, async (req: any, res) => {
     }
     riderDeclinedOrders.get(user.id)!.set(orderId, Date.now());
 
+    // Track ping-pong decline bursts (3+ declines in 15 mins => 5-minute cooldown)
+    const nowDeclineMs = Date.now();
+    const prevBurst = riderDeclineBurstMap.get(user.id) || { timestamps: [], cooldownUntil: 0 };
+    const recentTs = prevBurst.timestamps.filter((t) => nowDeclineMs - t <= 15 * 60_000);
+    recentTs.push(nowDeclineMs);
+    riderDeclineBurstMap.set(user.id, {
+      timestamps: recentTs,
+      cooldownUntil: recentTs.length >= 3 ? nowDeclineMs + 5 * 60_000 : prevBurst.cooldownUntil,
+    });
+
     // Atomically delete only this rider's pre-pickup delivery offer/assignment before applying rejection/penalty
     const existingList = await db
       .select()
@@ -1802,6 +1832,184 @@ router.post("/decline", requireAuth, async (req: any, res) => {
   }
 });
 
+// POST /api/delivery/report-issue — Handle store_closed, customer_unreachable, cod_refused, vehicle_breakdown
+router.post("/report-issue", requireAuth, async (req: any, res) => {
+  try {
+    const user = req.user;
+    const { orderId, issueType, notes: issueNotes } = req.body || {};
+    const validTypes = ["store_closed", "customer_unreachable", "cod_refused", "vehicle_breakdown"];
+    if (!orderId || !validTypes.includes(issueType)) {
+      return res.status(400).json({ message: "Valid orderId and issueType are required." });
+    }
+
+    const [del] = await db
+      .select()
+      .from(orderDeliveries)
+      .where(and(eq(orderDeliveries.orderId, orderId), eq(orderDeliveries.riderId, user.id)))
+      .limit(1);
+
+    if (!del) {
+      return res.status(404).json({ message: "Active delivery assignment not found for this rider." });
+    }
+
+    const [ord] = await db.select().from(orders).where(eq(orders.id, orderId)).limit(1);
+    const now = new Date();
+
+    if (issueType === "vehicle_breakdown") {
+      // If not yet picked up, release order back to dispatch pool; if already picked up, re-open as rescue handover offer
+      if (del.status === "assigned" || del.status === "arrived_at_store") {
+        await db.delete(orderDeliveries).where(eq(orderDeliveries.id, del.id));
+        invalidateDispatchCache();
+      } else {
+        await db
+          .update(orderDeliveries)
+          .set({ riderId: null as any, status: "offered", updatedAt: now })
+          .where(eq(orderDeliveries.id, del.id));
+        invalidateDispatchCache();
+        emitToOrder(orderId, "order-sla-update", {
+          orderId,
+          phase: "RIDER_BREAKDOWN",
+          message: "Delivery partner reported a vehicle breakdown. A rescue rider is being dispatched.",
+        });
+      }
+      await db.update(deliveryRiders).set({ status: "offline", updatedAt: now }).where(eq(deliveryRiders.id, user.id));
+      if (ord) {
+        emitToRestaurant(ord.restaurantId, "delivery-issue", {
+          orderId,
+          issueType,
+          message: issueNotes || "Rider reported vehicle breakdown.",
+        });
+      }
+      return res.status(200).json({ success: true, message: "Breakdown reported. Support & dispatch notified." });
+    }
+
+    if (issueType === "store_closed" || issueType === "cod_refused") {
+      const reasonCode = issueType === "store_closed" ? "restaurant_closed_on_arrival" : "customer_refused_cod";
+      await db
+        .update(orders)
+        .set({
+          status: "cancelled",
+          cancelledBy: "system",
+          cancellationReason: reasonCode,
+          updatedAt: now,
+        })
+        .where(eq(orders.id, orderId));
+
+      await db
+        .delete(orderDeliveries)
+        .where(eq(orderDeliveries.id, del.id));
+
+      await db
+        .update(deliveryRiders)
+        .set({ status: "available", updatedAt: now })
+        .where(eq(deliveryRiders.id, user.id));
+
+      if (issueType === "store_closed" && ord) {
+        const { ensureAutomaticOrderRefund } = await import("../services/orderWatchdog.js");
+        await ensureAutomaticOrderRefund(ord).catch(() => {});
+      }
+
+      emitToOrder(orderId, "order-status-update", {
+        orderId,
+        status: "cancelled",
+        reason: reasonCode,
+        updatedAt: now.toISOString(),
+      });
+      if (ord) {
+        emitToRestaurant(ord.restaurantId, "order-updated", {
+          orderId,
+          status: "cancelled",
+          reason: reasonCode,
+        });
+      }
+      return res.status(200).json({
+        success: true,
+        message:
+          issueType === "cod_refused"
+            ? "COD refusal recorded. You will not be charged for uncollected cash."
+            : "Store closed reported. Customer refund initiated and you are back available.",
+      });
+    }
+
+    // customer_unreachable: mark delivered/closed without adding COD liability if COD
+    await db
+      .update(orderDeliveries)
+      .set({ status: "delivered", updatedAt: now })
+      .where(eq(orderDeliveries.id, del.id));
+    await db.update(orders).set({ status: "served", updatedAt: now }).where(eq(orders.id, orderId));
+    await db
+      .update(deliveryRiders)
+      .set({ status: "available", updatedAt: now })
+      .where(eq(deliveryRiders.id, user.id));
+
+    emitToOrder(orderId, "order-status-update", {
+      orderId,
+      status: "delivered",
+      deliveryStatus: "delivered",
+      note: issueNotes || "Customer unreachable after 5-minute wait.",
+      updatedAt: now.toISOString(),
+    });
+
+    return res.status(200).json({
+      success: true,
+      message: "Customer unreachable logged and trip closed.",
+    });
+  } catch (err) {
+    console.error("❌ POST /report-issue error:", err);
+    return res.status(500).json({ message: "Failed to report delivery issue" });
+  }
+});
+
+// POST /api/delivery/door-upi-qr — Generate dynamic single-use UPI QR at door for COD order
+router.post("/door-upi-qr", requireAuth, async (req: any, res) => {
+  try {
+    const user = req.user;
+    const { orderId } = req.body || {};
+    if (!orderId) {
+      return res.status(400).json({ message: "orderId is required" });
+    }
+    const [ord] = await db.select().from(orders).where(eq(orders.id, orderId)).limit(1);
+    if (!ord) {
+      return res.status(404).json({ message: "Order not found" });
+    }
+    const amountPaise = Math.max(100, Number((ord as any).grandTotal || 0));
+    const amountRupees = Number((amountPaise / 100).toFixed(2));
+
+    if (isRazorpayConfigured()) {
+      try {
+        const qr = await createRazorpayQrCode({
+          name: `MyQuro Order #${String(orderId).slice(-6)}`,
+          paymentAmountPaise: amountPaise,
+          description: `Doorstep UPI Payment for Order #${String(orderId).slice(-6)}`,
+          notes: { orderId: String(orderId), riderId: String(user.id) },
+        });
+        return res.status(200).json({
+          success: true,
+          mode: "razorpay_qr",
+          qrId: qr.qrId,
+          imageUrl: qr.imageUrl,
+          amountRupees,
+        });
+      } catch (qrErr) {
+        console.warn("[DoorUPI] Razorpay QR creation failed, falling back to UPI intent:", qrErr);
+      }
+    }
+
+    const vpa = process.env.MYQURO_MERCHANT_UPI_VPA?.trim() || "myquro@icici";
+    const upiUri = `upi://pay?pa=${encodeURIComponent(vpa)}&pn=${encodeURIComponent("MyQuro")}&am=${amountRupees}&cu=INR&tn=${encodeURIComponent(`Order_${String(orderId).slice(-6)}`)}`;
+    return res.status(200).json({
+      success: true,
+      mode: "upi_intent",
+      upiUri,
+      vpa,
+      amountRupees,
+    });
+  } catch (err) {
+    console.error("❌ POST /door-upi-qr error:", err);
+    return res.status(500).json({ message: "Failed to generate door UPI QR" });
+  }
+});
+
 // POST /api/delivery/status/update
 router.post("/status/update", requireAuth, async (req: any, res) => {
   try {
@@ -1827,6 +2035,49 @@ router.post("/status/update", requireAuth, async (req: any, res) => {
 
     const wasAlreadyDelivered = delList[0]?.status === "delivered";
     const nextDeliveryStatus = status;
+
+    // Optional Delivery OTP enforcement if the order specifies a deliveryOtp in notes
+    if (nextDeliveryStatus === "delivered" && !req.body?.issueOverride) {
+      const [ordRow] = await db.select({ notes: orders.notes }).from(orders).where(eq(orders.id, orderId)).limit(1);
+      const ordMeta = parseOrderNotesMeta(ordRow?.notes);
+      if (ordMeta?.deliveryOtp) {
+        const providedOtp = String(req.body?.deliveryOtp || "").trim();
+        if (!providedOtp || providedOtp !== String(ordMeta.deliveryOtp).trim()) {
+          return res.status(400).json({
+            message: "Delivery OTP required from customer to complete this high-value/flagged order.",
+            code: "DELIVERY_OTP_REQUIRED",
+          });
+        }
+      }
+    }
+
+    // Enforce 350m dropoff geofence on 'delivered' unless explicitly overridden by an issue/support flow
+    if (nextDeliveryStatus === "delivered" && !req.body?.issueOverride) {
+      const dRow = delList[0];
+      const custLat = Number(dRow?.customerLat);
+      const custLng = Number(dRow?.customerLng);
+      let rLat = Number(req.body?.latitude);
+      let rLng = Number(req.body?.longitude);
+      if (!isValidCoordinatePair(rLat, rLng)) {
+        const [rProfile] = await db
+          .select({ latitude: deliveryRiders.latitude, longitude: deliveryRiders.longitude })
+          .from(deliveryRiders)
+          .where(eq(deliveryRiders.id, user.id))
+          .limit(1);
+        rLat = Number(rProfile?.latitude);
+        rLng = Number(rProfile?.longitude);
+      }
+      if (isValidCoordinatePair(custLat, custLng) && isValidCoordinatePair(rLat, rLng)) {
+        const distKm = haversineDistance(rLat, rLng, custLat, custLng);
+        if (distKm > 0.35) {
+          return res.status(400).json({
+            message: `You are ${Math.round(distKm * 1000)}m away from the dropoff pin. Move within 350m or report a delivery issue.`,
+            code: "DROPOFF_GEOFENCE",
+            distanceMeters: Math.round(distKm * 1000),
+          });
+        }
+      }
+    }
 
     await db
       .update(orderDeliveries)
@@ -2061,7 +2312,13 @@ router.post("/status/update", requireAuth, async (req: any, res) => {
 router.post("/location/update", requireAuth, async (req: any, res) => {
   try {
     const user = req.user;
-    const { latitude, longitude, orderId } = req.body;
+    const { latitude, longitude, orderId, isMocked } = req.body;
+    if (isMocked === true) {
+      return res.status(403).json({
+        message: "Mock GPS / Location Spoofing detected. Please disable mock location apps to stay online.",
+        code: "MOCK_GPS_DETECTED",
+      });
+    }
     if (latitude === undefined || longitude === undefined) {
       return res.status(400).json({ message: "Missing coordinates" });
     }
