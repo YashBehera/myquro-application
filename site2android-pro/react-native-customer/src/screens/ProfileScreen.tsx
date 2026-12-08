@@ -336,6 +336,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
         } catch (e) {}
       }
 
+      let fetchSucceeded = false;
       if (userId && sessionToken) {
         try {
           const res = await fetch(`${BACKEND_URL}/api/orders/${userId}/user-orders`, {
@@ -344,6 +345,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
             },
           });
           if (res.ok) {
+            fetchSucceeded = true;
             const data = await res.json();
             if (data.orders && Array.isArray(data.orders)) {
               remoteOrders = data.orders;
@@ -356,7 +358,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
         }
       }
 
-      if (remoteOrders.length > 0) {
+      if (fetchSucceeded || remoteOrders.length > 0) {
         const enrichedOrders = remoteOrders.map((o: any) => {
           let deliveryAddress = o.deliveryAddress;
           let customerLatitude = o.customerLatitude || o.customer_latitude || o.latitude;
@@ -390,7 +392,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
           await AsyncStorage.setItem('@myquro_persisted_user_orders', JSON.stringify(sorted));
         } catch (e) {}
       } else {
-        // If remote response had latency or was momentarily empty, retain existing orders and fallback to cache
+        // Only fall back to cache if the server request failed
         try {
           const cached = await AsyncStorage.getItem('@myquro_persisted_user_orders');
           if (cached) {

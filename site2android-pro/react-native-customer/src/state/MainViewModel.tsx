@@ -334,12 +334,14 @@ export const ViewModelProvider: React.FC<{ children: ReactNode }> = ({ children 
         } catch (e) {}
       }
 
+      let fetchSucceeded = false;
       if (userId && sessionToken) {
         try {
           const res = await fetch(`${BACKEND_URL}/api/orders/${userId}/user-orders`, {
             headers: { Authorization: `Bearer ${sessionToken}` },
           });
           if (res.ok) {
+            fetchSucceeded = true;
             const data = await res.json();
             if (data.orders && Array.isArray(data.orders)) {
               remoteOrders = data.orders;
@@ -375,14 +377,14 @@ export const ViewModelProvider: React.FC<{ children: ReactNode }> = ({ children 
         };
       });
 
-      // Persist orders reliably and guard against accidental clearing
-      if (remoteOrders.length > 0) {
+      // Persist authoritative server response (including empty list when orders are deleted)
+      if (fetchSucceeded || remoteOrders.length > 0) {
         setUserOrders(remoteOrders);
         try {
           await AsyncStorage.setItem('@myquro_persisted_user_orders', JSON.stringify(remoteOrders));
         } catch (e) {}
       } else {
-        // If remote call returned empty or failed due to network latency, preserve cached orders
+        // Only fall back to cached orders if the network request failed
         try {
           const cached = await AsyncStorage.getItem('@myquro_persisted_user_orders');
           if (cached) {
